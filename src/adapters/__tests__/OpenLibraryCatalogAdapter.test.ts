@@ -47,6 +47,77 @@ describe('OpenLibraryCatalogAdapter', () => {
     });
   });
 
+  it('falls back to /search.json number_of_pages_median when number_of_pages is missing', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            'ISBN:9780735211292': {
+              title: 'Atomic Habits',
+              authors: [{ name: 'James Clear' }],
+              publish_date: '2018',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            docs: [{ number_of_pages_median: 322 }],
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const adapter = new OpenLibraryCatalogAdapter({ fetchImpl: fetchMock });
+    const result = await adapter.lookupByIsbn('9780735211292');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
+      'https://openlibrary.org/search.json?isbn=9780735211292&limit=1&fields=number_of_pages_median',
+    );
+    expect(result).toEqual({
+      status: 'found',
+      book: {
+        isbn13: '9780735211292',
+        isbn10: null,
+        title: 'Atomic Habits',
+        authors: ['James Clear'],
+        coverUrl: null,
+        publishedYear: 2018,
+        pageCount: 322,
+        source: 'open-library',
+      },
+    });
+  });
+
+  it('still returns found with pageCount null if the median fallback fails', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            'ISBN:9780735211292': {
+              title: 'Atomic Habits',
+              authors: [{ name: 'James Clear' }],
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const adapter = new OpenLibraryCatalogAdapter({ fetchImpl: fetchMock });
+    const result = await adapter.lookupByIsbn('9780735211292');
+
+    expect(result.status).toBe('found');
+    if (result.status === 'found') {
+      expect(result.book.pageCount).toBeNull();
+    }
+  });
+
   it('returns not_found when Open Library returns empty object', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({}), { status: 200 }),

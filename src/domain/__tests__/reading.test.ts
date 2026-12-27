@@ -23,7 +23,7 @@ describe('reading domain helpers', () => {
     expect(() => validatePageCount(12.5)).toThrow(InvalidPageCountError);
   });
 
-  it('normalizes percentage, chapter, and page progress with bounds checks', () => {
+  it('normalizes percentage and page progress with bounds checks', () => {
     expect(normalizeReadingProgress({ unit: 'percentage', value: 45 })).toEqual({
       unit: 'percentage',
       value: 45,
@@ -37,23 +37,6 @@ describe('reading domain helpers', () => {
     expect(() => normalizeReadingProgress({ unit: 'percentage', value: 42.5 })).toThrow(
       InvalidReadingProgressError,
     );
-
-    expect(normalizeReadingProgress({ unit: 'chapter', current: 5 })).toEqual({
-      unit: 'chapter',
-      current: 5,
-      total: null,
-    });
-    expect(normalizeReadingProgress({ unit: 'chapter', current: 5, total: 20 })).toEqual({
-      unit: 'chapter',
-      current: 5,
-      total: 20,
-    });
-    expect(() =>
-      normalizeReadingProgress({ unit: 'chapter', current: 21, total: 20 }),
-    ).toThrow(InvalidReadingProgressError);
-    expect(() =>
-      normalizeReadingProgress({ unit: 'chapter', current: 0, total: 0 }),
-    ).toThrow(InvalidReadingProgressError);
 
     // Page unit auto-fills total from bookPageCount when omitted and current <= bookPageCount
     expect(normalizeReadingProgress({ unit: 'page', current: 142 }, 320)).toEqual({
@@ -86,19 +69,6 @@ describe('reading domain helpers', () => {
     expect(formatReadingProgress({ unit: 'percentage', value: 64 })).toBe('64%');
 
     expect(
-      computeProgressPercentage({ unit: 'chapter', current: 5, total: 20 }),
-    ).toBe(25);
-    expect(
-      computeProgressPercentage({ unit: 'chapter', current: 5, total: null }),
-    ).toBeNull();
-    expect(formatReadingProgress({ unit: 'chapter', current: 5, total: 20 })).toBe(
-      'Ch. 5 / 20',
-    );
-    expect(formatReadingProgress({ unit: 'chapter', current: 5, total: null })).toBe(
-      'Ch. 5',
-    );
-
-    expect(
       computeProgressPercentage({ unit: 'page', current: 160, total: null }, 320),
     ).toBe(50);
     expect(formatReadingProgress({ unit: 'page', current: 160, total: 320 })).toBe(
@@ -122,35 +92,43 @@ describe('reading domain helpers', () => {
     const reading = transitionReadingStatus(initial, 'reading', T1);
     expect(reading).toEqual({
       status: 'reading',
-      progress: null,
+      progress: { unit: 'percentage', value: 0 },
       startedAt: T1,
       finishedAt: null,
       updatedAt: T1,
     });
 
-    const withChapter = applyReadingProgress(reading, { unit: 'chapter', current: 4, total: 10 }, T2);
-    expect(withChapter.status).toBe('reading');
-    expect(withChapter.startedAt).toBe(T1);
+    const withPage = applyReadingProgress(reading, { unit: 'page', current: 120, total: 300 }, T2);
+    expect(withPage.status).toBe('reading');
+    expect(withPage.startedAt).toBe(T1);
 
     // DNF preserves where the user stopped
-    const dnf = transitionReadingStatus(withChapter, 'dnf', T3);
+    const dnf = transitionReadingStatus(withPage, 'dnf', T3);
     expect(dnf).toEqual({
       status: 'dnf',
-      progress: { unit: 'chapter', current: 4, total: 10 },
+      progress: { unit: 'page', current: 120, total: 300 },
       startedAt: T1,
       finishedAt: null,
       updatedAt: T3,
     });
 
-    // Read snaps bounded progress to complete
-    const read = transitionReadingStatus(withChapter, 'read', T3);
+    // Read preserves stated page progress rather than wiping current page
+    const read = transitionReadingStatus(withPage, 'read', T3);
     expect(read).toEqual({
       status: 'read',
-      progress: { unit: 'chapter', current: 10, total: 10 },
+      progress: { unit: 'page', current: 120, total: 300 },
       startedAt: T1,
       finishedAt: T3,
       updatedAt: T3,
     });
+
+    // Read still snaps percentage progress to 100%
+    const readFromPct = transitionReadingStatus(
+      { ...reading, progress: { unit: 'percentage', value: 40 } },
+      'read',
+      T3,
+    );
+    expect(readFromPct.progress).toEqual({ unit: 'percentage', value: 100 });
 
     // Unread resets progress and timestamps
     const backToUnread = transitionReadingStatus(read, 'unread', T3);
@@ -188,7 +166,11 @@ describe('reading domain helpers', () => {
     expect(dnfUpdated.status).toBe('dnf');
     expect(dnfUpdated.progress).toEqual({ unit: 'page', current: 120, total: 300 });
 
-    // Clearing progress with null preserves status
+    // Clearing progress with null resets reading to 0%, and clears dnf to null
+    const resetReading = applyReadingProgress(reopened, null, T3);
+    expect(resetReading.status).toBe('reading');
+    expect(resetReading.progress).toEqual({ unit: 'percentage', value: 0 });
+
     const cleared = applyReadingProgress(dnfUpdated, null, T3);
     expect(cleared.status).toBe('dnf');
     expect(cleared.progress).toBeNull();

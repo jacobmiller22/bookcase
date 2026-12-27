@@ -289,7 +289,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       schemaVersion: number;
       library: { name: string; books: unknown[] };
     };
-    expect(parsedBackup.schemaVersion).toBe(4);
+    expect(parsedBackup.schemaVersion).toBe(5);
     expect(parsedBackup.library.name).toBe('My Home Library');
     expect(parsedBackup.library.books).toHaveLength(1);
 
@@ -729,7 +729,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(coverFetchCount).toBe(fetchesBeforeReload);
   });
 
-  test('tracks reading status and flexible progress (% / chapter / page) in BookDetailSheet and persists across reload', async ({
+  test('tracks reading status and unified slider + page progress in BookDetailSheet and persists across reload', async ({
     page,
   }) => {
     await stubOpenLibraryRoutes(page);
@@ -750,40 +750,62 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('book-detail-sheet')).toContainText('616 pages');
     await expect(page.getByTestId('reading-status-unread')).toHaveAttribute('aria-pressed', 'true');
 
-    // Switch to Reading -> log percentage
+    // Switch to Reading -> defaults to 0%, pre-fills 616 total pages, no Save/Reset/Chapter buttons
     await page.getByTestId('reading-status-reading').click();
-    await page.getByTestId('progress-value-input').fill('35');
-    await page.getByTestId('save-progress-button').click();
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('0%');
+    await expect(page.getByTestId('progress-slider')).toHaveValue('0');
+    await expect(page.getByTestId('progress-slider-value')).toHaveText('0%');
+    await expect(page.getByTestId('progress-total-pages-input')).toHaveValue('616');
+    await expect(page.getByTestId('progress-unit-chapter')).toHaveCount(0);
+    await expect(page.getByTestId('save-progress-button')).toHaveCount(0);
+    await expect(page.getByTestId('clear-progress-button')).toHaveCount(0);
+
+    // Move slider to 35% -> auto-saves 35% and syncs page input to 216
+    await page.getByTestId('progress-slider').fill('35');
+    await expect(page.getByTestId('progress-slider-value')).toHaveText('35%');
+    await expect(page.getByTestId('progress-page-input')).toHaveValue('216');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('35%');
 
-    // Switch to Chapter -> log Ch. 5 / 12
-    await page.getByTestId('progress-unit-chapter').click();
-    await page.getByTestId('progress-current-input').fill('5');
-    await page.getByTestId('progress-total-input').fill('12');
-    await page.getByTestId('save-progress-button').click();
-    await expect(page.getByTestId('reading-progress-summary')).toHaveText('Ch. 5 / 12 (42%)');
+    // Type page 150 -> auto-saves p. 150 / 616 (24%) and syncs slider to 24%
+    await page.getByTestId('progress-page-input').fill('150');
+    await expect(page.getByTestId('progress-slider')).toHaveValue('24');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 150 / 616 (24%)');
 
-    // Switch to Page -> auto-fills 616 total pages -> log p. 308 / 616 (50%)
-    await page.getByTestId('progress-unit-page').click();
-    await expect(page.getByTestId('progress-total-input')).toHaveValue('616');
-    await page.getByTestId('progress-current-input').fill('308');
-    await page.getByTestId('save-progress-button').click();
-    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
-
-    // Mark DNF -> preserves progress
+    // Tap DNF -> preserves p. 150 / 616 (24%) and keeps 150 in input
     await page.getByTestId('reading-status-dnf').click();
     await expect(page.getByTestId('reading-status-dnf')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 150 / 616 (24%)');
+    await expect(page.getByTestId('progress-page-input')).toHaveValue('150');
+
+    // Tap Read -> preserves p. 150 / 616 (24%) without wiping page number
+    await page.getByTestId('reading-status-read').click();
+    await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 150 / 616 (24%)');
+
+    // Switch back to Reading -> still has 150 in input; type 308 -> auto-saves p. 308 / 616 (50%)
+    await page.getByTestId('reading-status-reading').click();
+    await expect(page.getByTestId('progress-page-input')).toHaveValue('150');
+    await page.getByTestId('progress-page-input').fill('308');
+    await expect(page.getByTestId('progress-slider')).toHaveValue('50');
+    await expect(page.getByTestId('progress-slider-value')).toHaveText('50%');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
 
-    // Reload and verify persistence
+    // Mark DNF, reload, and verify persistence
+    await page.getByTestId('reading-status-dnf').click();
     await page.reload();
     await page.getByTestId('open-unorganized-shelf').click();
     await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
     await expect(page.getByTestId('reading-status-dnf')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
 
-    // Mark Read -> snaps bounded progress to 616 / 616 (100%)
+    // Mark Read -> still preserves p. 308 / 616 (50%)
     await page.getByTestId('reading-status-read').click();
+    await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
+
+    // Switch back to Reading and type final page 616 -> auto-completes to Read at p. 616 / 616 (100%)
+    await page.getByTestId('reading-status-reading').click();
+    await page.getByTestId('progress-page-input').fill('616');
     await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 616 / 616 (100%)');
   });

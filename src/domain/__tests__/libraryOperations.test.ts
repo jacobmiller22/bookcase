@@ -343,7 +343,7 @@ describe('libraryOperations', () => {
     lib = addBookToLibrary(lib, {
       bookId: 'b3',
       catalogBook: sampleBook({ title: 'Book C', isbn13: null }),
-      initialReading: { status: 'dnf', progress: { unit: 'chapter', current: 3, total: 12 } },
+      initialReading: { status: 'dnf', progress: { unit: 'percentage', value: 25 } },
       now: NOW,
     });
 

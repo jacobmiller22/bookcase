@@ -57,10 +57,10 @@ const GOLDEN_V0_SNAPSHOT = {
 };
 
 describe('migrateLibrarySnapshot', () => {
-  it('migrates the golden V0 schemaVersion 1 fixture losslessly to schemaVersion 4', () => {
+  it('migrates the golden V0 schemaVersion 1 fixture losslessly to schemaVersion 5', () => {
     const result = migrateLibrarySnapshot(GOLDEN_V0_SNAPSHOT);
 
-    expect(CURRENT_SCHEMA_VERSION).toBe(4);
+    expect(CURRENT_SCHEMA_VERSION).toBe(5);
     expect(result.migratedFromVersion).toBe(1);
     expect(result.library.name).toBe('My Library');
     expect(result.library.cases).toEqual(GOLDEN_V0_SNAPSHOT.library.cases);
@@ -90,7 +90,7 @@ describe('migrateLibrarySnapshot', () => {
     ]);
   });
 
-  it('migrates schemaVersion 2 snapshots to schemaVersion 4 and preserves reading progress', () => {
+  it('migrates schemaVersion 2 snapshots to schemaVersion 5 and converts chapter progress to percentage', () => {
     const v2Snapshot = {
       schemaVersion: 2,
       library: {
@@ -116,7 +116,7 @@ describe('migrateLibrarySnapshot', () => {
     expect(result.library.books[0].pageCount).toBe(616);
     expect(result.library.books[0].reading).toEqual({
       status: 'reading',
-      progress: { unit: 'chapter', current: 7, total: 12 },
+      progress: { unit: 'percentage', value: 58 },
       startedAt: '2026-12-27T15:10:00.000Z',
       finishedAt: null,
       updatedAt: '2026-12-27T15:20:00.000Z',
@@ -195,7 +195,7 @@ describe('migrateLibrarySnapshot', () => {
     });
   });
 
-  it('passes schemaVersion 4 snapshots with migratedFromVersion null and supports shelfless placements', () => {
+  it('migrates schemaVersion 4 reading-null and legacy chapter progress to schemaVersion 5', () => {
     const v4Snapshot = {
       schemaVersion: 4,
       library: {
@@ -230,6 +230,98 @@ describe('migrateLibrarySnapshot', () => {
             },
             pageCount: null,
             reading: {
+              status: 'reading',
+              progress: null,
+              startedAt: '2026-12-27T15:10:00.000Z',
+              finishedAt: null,
+              updatedAt: '2026-12-27T15:10:00.000Z',
+            },
+          },
+          {
+            id: 'book-unbounded-reading',
+            isbn13: null,
+            isbn10: null,
+            title: 'Unbounded Reading',
+            authors: [],
+            coverUrl: null,
+            publishedYear: null,
+            pageCount: null,
+            placement: null,
+            reading: {
+              status: 'reading',
+              progress: { unit: 'chapter', current: 4, total: null },
+              startedAt: '2026-12-27T15:10:00.000Z',
+              finishedAt: null,
+              updatedAt: '2026-12-27T15:15:00.000Z',
+            },
+            addedAt: '2026-12-27T15:05:00.000Z',
+          },
+          {
+            id: 'book-unbounded-dnf',
+            isbn13: null,
+            isbn10: null,
+            title: 'Unbounded DNF',
+            authors: [],
+            coverUrl: null,
+            publishedYear: null,
+            pageCount: null,
+            placement: null,
+            reading: {
+              status: 'dnf',
+              progress: { unit: 'chapter', current: 4, total: null },
+              startedAt: '2026-12-27T15:10:00.000Z',
+              finishedAt: null,
+              updatedAt: '2026-12-27T15:15:00.000Z',
+            },
+            addedAt: '2026-12-27T15:05:00.000Z',
+          },
+        ],
+      },
+    };
+
+    const result = migrateLibrarySnapshot(v4Snapshot);
+    expect(result.migratedFromVersion).toBe(4);
+    expect(result.library.books[0].reading.progress).toEqual({ unit: 'percentage', value: 58 });
+    expect(result.library.books[1].reading.progress).toEqual({ unit: 'percentage', value: 0 });
+    expect(result.library.books[2].reading.progress).toEqual({ unit: 'percentage', value: 0 });
+    expect(result.library.books[3].reading.progress).toBeNull();
+  });
+
+  it('passes schemaVersion 5 snapshots with migratedFromVersion null and supports shelfless placements', () => {
+    const v5Snapshot = {
+      schemaVersion: 5,
+      library: {
+        ...GOLDEN_V0_SNAPSHOT.library,
+        cases: [
+          ...GOLDEN_V0_SNAPSHOT.library.cases,
+          {
+            id: 'case-nightstand',
+            name: 'Nightstand',
+            order: 2,
+            shelves: [],
+          },
+        ],
+        books: [
+          {
+            ...GOLDEN_V0_SNAPSHOT.library.books[0],
+            pageCount: 616,
+            reading: {
+              status: 'reading',
+              progress: { unit: 'percentage', value: 58 },
+              startedAt: '2026-12-27T15:10:00.000Z',
+              finishedAt: null,
+              updatedAt: '2026-12-27T15:20:00.000Z',
+            },
+          },
+          {
+            ...GOLDEN_V0_SNAPSHOT.library.books[1],
+            placement: {
+              caseId: 'case-nightstand',
+              shelfId: null,
+              position: 1,
+            },
+            pageCount: null,
+            reading: {
               status: 'unread',
               progress: null,
               startedAt: null,
@@ -241,7 +333,7 @@ describe('migrateLibrarySnapshot', () => {
       },
     };
 
-    const result = migrateLibrarySnapshot(v4Snapshot);
+    const result = migrateLibrarySnapshot(v5Snapshot);
     expect(result.migratedFromVersion).toBeNull();
     expect(result.library.cases[1].shelves).toEqual([]);
     expect(result.library.books[1].placement).toEqual({

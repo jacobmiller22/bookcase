@@ -819,13 +819,6 @@ function validateSnapshotProgress(rawProgress: unknown, fieldPrefix: string): Re
         value: rawProgress.value as number,
       });
     }
-    if (rawProgress.unit === 'chapter') {
-      return normalizeReadingProgress({
-        unit: 'chapter',
-        current: rawProgress.current as number,
-        total: rawProgress.total as number | null,
-      });
-    }
     if (rawProgress.unit === 'page') {
       if (rawProgress.total === undefined) {
         throw new InvalidLibrarySnapshotError(`${fieldPrefix}.total must be an integer or null`);
@@ -840,7 +833,7 @@ function validateSnapshotProgress(rawProgress: unknown, fieldPrefix: string): Re
     const reason = error instanceof Error ? error.message : 'Invalid reading progress';
     throw new InvalidLibrarySnapshotError(`${fieldPrefix}: ${reason}`);
   }
-  throw new InvalidLibrarySnapshotError(`${fieldPrefix}.unit must be percentage, chapter, or page`);
+  throw new InvalidLibrarySnapshotError(`${fieldPrefix}.unit must be percentage or page`);
 }
 
 function validateSnapshotReading(rawReading: unknown, fieldPrefix: string): ReadingState {

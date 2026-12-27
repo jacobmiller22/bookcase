@@ -196,6 +196,21 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
         : undefined;
       const normalizedIsbn10 = rawIsbn10 ? normalizeIsbn(rawIsbn10)?.isbn10 ?? null : null;
 
+      let pageCount = parsePageCount(entry.number_of_pages);
+      if (pageCount === null) {
+        try {
+          const searchUrl = `${this.baseUrl}/search.json?isbn=${encodeURIComponent(lookupIsbn13)}&limit=1&fields=number_of_pages_median`;
+          const searchResponse = await this.fetchImpl(searchUrl, { signal: combined.signal });
+          if (searchResponse.ok) {
+            const searchPayload = (await searchResponse.json()) as OpenLibrarySearchResponse;
+            const median = searchPayload?.docs?.[0]?.number_of_pages_median;
+            pageCount = parsePageCount(median);
+          }
+        } catch {
+          // Best-effort fallback; ignore failures and keep pageCount null
+        }
+      }
+
       const book: CatalogBook = {
         isbn13: lookupIsbn13,
         isbn10: normalizedIsbn10 ?? normalizedInput?.isbn10 ?? null,
@@ -203,7 +218,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
         authors,
         coverUrl,
         publishedYear: parsePublishYear(entry.publish_date),
-        pageCount: parsePageCount(entry.number_of_pages),
+        pageCount,
         source: 'open-library',
       };
 

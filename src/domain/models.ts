@@ -1,22 +1,20 @@
 export const DEFAULT_UNORGANIZED_CASE_NAME = 'Unorganized';
 export const DEFAULT_UNORGANIZED_CASE_ID = 'system:unorganized';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 export const READING_STATUSES = ['unread', 'reading', 'read', 'dnf'] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
 
-export const READING_PROGRESS_UNITS = ['percentage', 'chapter', 'page'] as const;
+export const READING_PROGRESS_UNITS = ['percentage', 'page'] as const;
 export type ReadingProgressUnit = (typeof READING_PROGRESS_UNITS)[number];
 
 export type ReadingProgress =
   | { readonly unit: 'percentage'; readonly value: number }
-  | { readonly unit: 'chapter'; readonly current: number; readonly total: number | null }
   | { readonly unit: 'page'; readonly current: number; readonly total: number | null };
 
 export type ReadingProgressInput =
   | { readonly unit: 'percentage'; readonly value: number }
-  | { readonly unit: 'chapter'; readonly current: number; readonly total?: number | null }
   | { readonly unit: 'page'; readonly current: number; readonly total?: number | null };
 
 export interface ReadingState {

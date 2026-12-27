@@ -129,15 +129,79 @@ function migrateV3ToV4(rawEnvelope: Record<string, unknown>): Record<string, unk
   };
 }
 
+function migrateV4ToV5(rawEnvelope: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(rawEnvelope.library)) {
+    return { ...rawEnvelope, schemaVersion: 5 };
+  }
+  const lib = rawEnvelope.library;
+  if (!Array.isArray(lib.books)) {
+    return { ...rawEnvelope, schemaVersion: 5 };
+  }
+
+  const migratedBooks = lib.books.map((rawBook) => {
+    if (!isRecord(rawBook) || !isRecord(rawBook.reading)) {
+      return rawBook;
+    }
+
+    const rawReading = rawBook.reading;
+    const rawProgress = rawReading.progress;
+
+    if (isRecord(rawProgress) && rawProgress.unit === 'chapter') {
+      const { current, total } = rawProgress;
+      const convertedProgress =
+        typeof current === 'number' &&
+        Number.isInteger(current) &&
+        current >= 0 &&
+        typeof total === 'number' &&
+        Number.isInteger(total) &&
+        total > 0
+          ? { unit: 'percentage', value: Math.min(100, Math.round((current / total) * 100)) }
+          : rawReading.status === 'reading'
+            ? { unit: 'percentage', value: 0 }
+            : null;
+
+      return {
+        ...rawBook,
+        reading: {
+          ...rawReading,
+          progress: convertedProgress,
+        },
+      };
+    }
+
+    if (rawReading.status === 'reading' && rawProgress === null) {
+      return {
+        ...rawBook,
+        reading: {
+          ...rawReading,
+          progress: { unit: 'percentage', value: 0 },
+        },
+      };
+    }
+
+    return rawBook;
+  });
+
+  return {
+    ...rawEnvelope,
+    schemaVersion: 5,
+    library: {
+      ...lib,
+      books: migratedBooks,
+    },
+  };
+}
+
 /**
  * Step-by-step migration registry from version N to N+1.
- * Future schema versions add a pure function here (e.g. `4: migrateV4ToV5`)
+ * Future schema versions add a pure function here (e.g. `5: migrateV5ToV6`)
  * without ever changing the primary LocalStorage key or wiping user data.
  */
 const MIGRATORS: Readonly<Record<number, SchemaMigrator>> = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
   3: migrateV3ToV4,
+  4: migrateV4ToV5,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

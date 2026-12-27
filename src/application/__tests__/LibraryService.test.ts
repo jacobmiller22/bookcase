@@ -227,7 +227,7 @@ describe('LibraryService', () => {
     });
 
     clock.advanceByMs(60_000);
-    service.updateReadingProgress(bookId, { unit: 'chapter', current: 10, total: 34 });
+    service.updateReadingProgress(bookId, { unit: 'percentage', value: 30 });
     expect(service.getBooksByReadingStatus('reading')).toHaveLength(1);
     expect(service.getReadingStats()).toEqual({
       total: 1,
@@ -239,6 +239,13 @@ describe('LibraryService', () => {
 
     service.setReadingStatus(bookId, 'dnf');
     expect(service.filterBooks({ status: 'dnf', query: 'Clean' })).toHaveLength(1);
+
+    service.setReadingStatus(bookId, 'unread');
+    service.setReadingStatus(bookId, 'reading');
+    expect(service.getBookLocation(bookId)?.book.reading.progress).toEqual({
+      unit: 'percentage',
+      value: 0,
+    });
 
     service.updateBookPageCount(bookId, 440);
     expect(service.getBookLocation(bookId)?.book.pageCount).toBe(440);

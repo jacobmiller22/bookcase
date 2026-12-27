@@ -60,15 +60,6 @@ export function normalizeReadingProgress(
     return { unit: 'percentage', value };
   }
 
-  if (input.unit === 'chapter') {
-    const current = assertNonNegativeInteger(input.current, 'chapter current');
-    const total = assertPositiveIntegerOrNull(input.total ?? null, 'chapter total');
-    if (total !== null && current > total) {
-      throw new InvalidReadingProgressError('chapter current cannot exceed total');
-    }
-    return { unit: 'chapter', current, total };
-  }
-
   if (input.unit === 'page') {
     const current = assertNonNegativeInteger(input.current, 'page current');
     let total: number | null;
@@ -104,12 +95,6 @@ export function computeProgressPercentage(
   if (progress.unit === 'percentage') {
     return progress.value;
   }
-  if (progress.unit === 'chapter') {
-    if (progress.total === null || progress.total <= 0) {
-      return null;
-    }
-    return Math.round((progress.current / progress.total) * 100);
-  }
   const total = progress.total ?? bookPageCount ?? null;
   if (total === null || total <= 0) {
     return null;
@@ -124,11 +109,6 @@ export function formatReadingProgress(progress: ReadingProgress | null): string 
   if (progress.unit === 'percentage') {
     return `${progress.value}%`;
   }
-  if (progress.unit === 'chapter') {
-    return progress.total !== null
-      ? `Ch. ${progress.current} / ${progress.total}`
-      : `Ch. ${progress.current}`;
-  }
   return progress.total !== null
     ? `p. ${progress.current} / ${progress.total}`
     : `p. ${progress.current}`;
@@ -140,9 +120,6 @@ function snapProgressToComplete(progress: ReadingProgress | null): ReadingProgre
   }
   if (progress.unit === 'percentage') {
     return { unit: 'percentage', value: 100 };
-  }
-  if (progress.total !== null) {
-    return { ...progress, current: progress.total };
   }
   return progress;
 }
@@ -169,7 +146,7 @@ export function transitionReadingStatus(
   if (nextStatus === 'reading') {
     return {
       status: 'reading',
-      progress: current.progress,
+      progress: current.progress ?? { unit: 'percentage', value: 0 },
       startedAt: current.startedAt ?? now,
       finishedAt: null,
       updatedAt: now,
@@ -204,7 +181,7 @@ export function applyReadingProgress(
   if (progressInput === null) {
     return {
       ...current,
-      progress: null,
+      progress: current.status === 'reading' ? { unit: 'percentage', value: 0 } : null,
       updatedAt: now,
     };
   }
