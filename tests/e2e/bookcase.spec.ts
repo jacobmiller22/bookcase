@@ -279,4 +279,90 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('library-title')).toHaveText('My Home Library');
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
   });
+
+  test('preserves pre-existing V0 localStorage data across app updates and reloads', async ({
+    page,
+  }) => {
+    const preExistingV0 = {
+      schemaVersion: 1,
+      library: {
+        id: 'lib-existing-v0',
+        ownerId: 'local-user',
+        name: 'Pre-Update Library',
+        cases: [
+          {
+            id: 'case-1',
+            name: 'Study Bookcase',
+            order: 1,
+            shelves: [
+              {
+                id: 'shelf-1',
+                caseId: 'case-1',
+                name: 'Middle Shelf',
+                order: 1,
+              },
+            ],
+          },
+        ],
+        books: [
+          {
+            id: 'book-shelved-1',
+            isbn13: ISBN_1,
+            isbn10: '1449373321',
+            title: 'Designing Data-Intensive Applications',
+            authors: ['Martin Kleppmann'],
+            coverUrl: null,
+            publishedYear: 2017,
+            placement: {
+              caseId: 'case-1',
+              shelfId: 'shelf-1',
+              position: 2,
+            },
+            addedAt: '2026-12-27T15:00:00.000Z',
+          },
+          {
+            id: 'book-unorg-1',
+            isbn13: ISBN_2,
+            isbn10: null,
+            title: 'Effective Java',
+            authors: ['Joshua Bloch'],
+            coverUrl: null,
+            publishedYear: 2018,
+            placement: null,
+            addedAt: '2026-12-27T15:05:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-27T14:55:00.000Z',
+        updatedAt: '2026-12-27T15:05:00.000Z',
+      },
+    };
+
+    await page.addInitScript((payload) => {
+      const key = 'bookcase:library:v1:local-user';
+      if (!window.localStorage.getItem(key)) {
+        window.localStorage.setItem(key, payload);
+      }
+    }, JSON.stringify(preExistingV0));
+
+    await page.goto('/');
+
+    await expect(page.getByTestId('library-title')).toHaveText('Pre-Update Library');
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await expect(page.getByTestId('cases-list')).toContainText('Study Bookcase');
+
+    await page.getByTestId('cases-list').getByText('Study Bookcase').click();
+    await expect(page.getByTestId('shelves-list')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('shelves-list')).toContainText('#2');
+
+    // Reload simulates reopening after an app/Service Worker refresh
+    await page.reload();
+    await expect(page.getByTestId('library-title')).toHaveText('Pre-Update Library');
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await page.getByTestId('cases-list').getByText('Study Bookcase').click();
+    await expect(page.getByTestId('shelves-list')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+  });
 });

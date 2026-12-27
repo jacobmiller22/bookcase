@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import type { Library } from '../../domain/models';
 import {
+  LAST_GOOD_KEY_PREFIX,
   LocalStorageLibraryRepository,
   STORAGE_KEY_PREFIX,
 } from '../storage/LocalStorageLibraryRepository';
@@ -113,13 +114,46 @@ describe('LocalStorageLibraryRepository', () => {
     expect(imported).toEqual(library);
   });
 
-  it('throws InvalidLibrarySnapshotError on corrupt JSON', () => {
+  it('throws InvalidLibrarySnapshotError on corrupt JSON and preserves raw data untouched', () => {
     const storage = new MemoryStorage();
     const repo = new LocalStorageLibraryRepository(storage);
-    storage.setItem(`${STORAGE_KEY_PREFIX}local-user`, '{not-valid-json');
+    const corruptPayload = '{not-valid-json';
+    storage.setItem(`${STORAGE_KEY_PREFIX}local-user`, corruptPayload);
 
     expect(() => repo.load('local-user')).toThrow(InvalidLibrarySnapshotError);
+    expect(storage.getItem(`${STORAGE_KEY_PREFIX}local-user`)).toBe(corruptPayload);
     expect(() => repo.parseImportJson('{{')).toThrow(InvalidLibrarySnapshotError);
+  });
+
+  it('maintains a rolling last-good backup and auto-recovers if primary storage is corrupted', () => {
+    const storage = new MemoryStorage();
+    const repo = new LocalStorageLibraryRepository(storage);
+    const v1Library = makeSampleLibrary();
+    repo.save(v1Library);
+
+    const v2Library: Library = { ...v1Library, name: 'Updated Home Library' };
+    repo.save(v2Library);
+
+    expect(storage.getItem(`${LAST_GOOD_KEY_PREFIX}local-user`)).not.toBeNull();
+
+    // Corrupt primary key
+    storage.setItem(`${STORAGE_KEY_PREFIX}local-user`, 'corrupt-after-update');
+    const recovered = repo.load('local-user');
+
+    expect(recovered).toEqual(v1Library);
+  });
+
+  it('never wipes future schemaVersion data when load() throws', () => {
+    const storage = new MemoryStorage();
+    const repo = new LocalStorageLibraryRepository(storage);
+    const futurePayload = JSON.stringify({
+      schemaVersion: 99,
+      library: makeSampleLibrary(),
+    });
+    storage.setItem(`${STORAGE_KEY_PREFIX}local-user`, futurePayload);
+
+    expect(() => repo.load('local-user')).toThrow(InvalidLibrarySnapshotError);
+    expect(storage.getItem(`${STORAGE_KEY_PREFIX}local-user`)).toBe(futurePayload);
   });
 
   it('throws InvalidLibrarySnapshotError on unsupported schemaVersion or invalid structure', () => {

@@ -1,12 +1,14 @@
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
-import { validateLibrarySnapshot } from '../../domain/libraryOperations';
+import { CURRENT_SCHEMA_VERSION, migrateLibrarySnapshot } from '../../domain/migrations';
 import type { Library } from '../../domain/models';
 import type { LibraryRepositoryPort } from '../../ports/LibraryRepositoryPort';
 
 export const STORAGE_KEY_PREFIX = 'bookcase:library:v1:';
+export const LAST_GOOD_KEY_PREFIX = 'bookcase:library:last-good:';
+export const PRE_MIGRATION_BACKUP_PREFIX = 'bookcase:library:backup:';
 
 export interface PersistedLibraryV1 {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: typeof CURRENT_SCHEMA_VERSION;
   readonly library: Library;
 }
 
@@ -27,6 +29,21 @@ function isQuotaExceededError(error: unknown): boolean {
   );
 }
 
+/**
+ * Best-effort request for persistent browser storage so OS storage pressure
+ * does not evict the user's local library.
+ */
+export function requestPersistentStorage(): void {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
+    return;
+  }
+  try {
+    void navigator.storage.persist();
+  } catch {
+    // Ignore in environments where StorageManager.persist is unavailable.
+  }
+}
+
 export class LocalStorageLibraryRepository implements LibraryRepositoryPort {
   private readonly storage: Storage;
 
@@ -44,23 +61,87 @@ export class LocalStorageLibraryRepository implements LibraryRepositoryPort {
     return `${STORAGE_KEY_PREFIX}${ownerId}`;
   }
 
-  load(ownerId: string): Library | null {
-    const raw = this.storage.getItem(this.getKey(ownerId));
+  private getLastGoodKey(ownerId: string): string {
+    return `${LAST_GOOD_KEY_PREFIX}${ownerId}`;
+  }
+
+  private getPreMigrationBackupKey(version: number, ownerId: string): string {
+    return `${PRE_MIGRATION_BACKUP_PREFIX}v${version}:${ownerId}`;
+  }
+
+  private tryLoadFromKey(key: string): Library | null {
+    const raw = this.storage.getItem(key);
     if (raw === null) {
       return null;
     }
-    return this.parseImportJson(raw);
+    try {
+      return this.parseImportJson(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  load(ownerId: string): Library | null {
+    const primaryKey = this.getKey(ownerId);
+    const raw = this.storage.getItem(primaryKey);
+
+    if (raw === null) {
+      const recovered = this.tryLoadFromKey(this.getLastGoodKey(ownerId));
+      if (recovered) {
+        this.save(recovered);
+        return recovered;
+      }
+      return null;
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      const { library, migratedFromVersion } = migrateLibrarySnapshot(parsed);
+      if (migratedFromVersion !== null) {
+        try {
+          this.storage.setItem(
+            this.getPreMigrationBackupKey(migratedFromVersion, ownerId),
+            raw,
+          );
+        } catch {
+          // Best-effort pre-migration backup.
+        }
+        this.save(library);
+      }
+      return library;
+    } catch (error) {
+      const recovered = this.tryLoadFromKey(this.getLastGoodKey(ownerId));
+      if (recovered) {
+        this.save(recovered);
+        return recovered;
+      }
+      // Never wipe or overwrite primaryKey when unrecoverable — preserve user data intact.
+      if (error instanceof InvalidLibrarySnapshotError) {
+        throw error;
+      }
+      throw new InvalidLibrarySnapshotError('Corrupt JSON payload in LocalStorage');
+    }
   }
 
   save(library: Library): void {
+    const primaryKey = this.getKey(library.ownerId);
+    const existingRaw = this.storage.getItem(primaryKey);
+    if (existingRaw && existingRaw.trim().length > 0) {
+      try {
+        this.storage.setItem(this.getLastGoodKey(library.ownerId), existingRaw);
+      } catch {
+        // Backup write failure must never block the primary save.
+      }
+    }
+
     const envelope: PersistedLibraryV1 = {
-      schemaVersion: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       library,
     };
     const serialized = JSON.stringify(envelope);
 
     try {
-      this.storage.setItem(this.getKey(library.ownerId), serialized);
+      this.storage.setItem(primaryKey, serialized);
     } catch (error) {
       if (isQuotaExceededError(error)) {
         throw new Error(
@@ -73,7 +154,7 @@ export class LocalStorageLibraryRepository implements LibraryRepositoryPort {
 
   exportJson(library: Library): string {
     const envelope: PersistedLibraryV1 = {
-      schemaVersion: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       library,
     };
     return JSON.stringify(envelope, null, 2);
@@ -87,15 +168,15 @@ export class LocalStorageLibraryRepository implements LibraryRepositoryPort {
       throw new InvalidLibrarySnapshotError('Corrupt JSON payload');
     }
 
-    if (
-      typeof parsed !== 'object' ||
-      parsed === null ||
-      !('schemaVersion' in parsed) ||
-      (parsed as { schemaVersion?: unknown }).schemaVersion !== 1
-    ) {
-      throw new InvalidLibrarySnapshotError('Unsupported or missing schemaVersion (expected 1)');
-    }
+    return migrateLibrarySnapshot(parsed).library;
+  }
 
-    return validateLibrarySnapshot(parsed);
+  exportRawStoredSnapshot(ownerId: string): string | null {
+    return this.storage.getItem(this.getKey(ownerId));
+  }
+
+  clearCorruptStorage(ownerId: string): void {
+    this.storage.removeItem(this.getKey(ownerId));
+    this.storage.removeItem(this.getLastGoodKey(ownerId));
   }
 }

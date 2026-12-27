@@ -83,7 +83,7 @@ A single search bar queries both your personal inventory and the external catalo
   - 3-tab thumb-reachable bottom navigation: **Library** (including the built-in **Unorganized** default bookshelf), **Scan**, **Search**, plus a top-right **Settings** button.
 - **Privacy**: All camera frames and barcode decoding stay strictly on-device. No analytics, tracking, or image uploads.
 - **HTTPS Secure Context Requirement**: iOS Safari requires HTTPS for `getUserMedia` (camera) and Service Workers on LAN or remote origins (`http://localhost` is exempt on desktop). Local iPhone testing uses HTTPS dev serving (`dev:https`), and production hosting uses standard HTTPS.
-- **Offline Resilience**: Browsing Cases/Shelves, organizing books, searching **In Your Library**, manual book entry, and JSON export/import all work 100% offline. External Open Library lookups degrade cleanly to manual entry when offline.
+- **Offline & Update Persistence**: Browsing Cases/Shelves, organizing books, searching **In Your Library**, manual book entry, and JSON export/import all work 100% offline. App deployments and schema updates never wipe `localStorage`—all updates preserve the primary storage key, maintain a rolling last-good backup, run forward schema migrations, and surface a non-destructive recovery screen if stored data cannot be read. (Note: on iOS, Safari browser tabs and Add-to-Home-Screen PWAs maintain separate `localStorage` containers; use JSON Export/Import in Settings if moving between them.)
 
 ---
 

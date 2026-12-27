@@ -394,7 +394,10 @@ export interface CatalogSearchItem {
 ## 7. Adapter Designs (`src/adapters/`)
 
 ### 7.1 `LocalStorageLibraryRepository` (`src/adapters/storage/LocalStorageLibraryRepository.ts`)
-- **Key**: `bookcase:library:v1:<ownerId>` (V0 default: `bookcase:library:v1:local-user`).
+- **Primary Key**: `bookcase:library:v1:<ownerId>` (V0 default: `bookcase:library:v1:local-user`) — kept stable across app updates.
+- **Backup Keys**:
+  - `bookcase:library:last-good:<ownerId>`: rolling previous valid snapshot saved before each overwrite.
+  - `bookcase:library:backup:v<N>:<ownerId>`: pre-migration snapshot preserved before any schema upgrade.
 - **Envelope**:
   ```ts
   export interface PersistedLibraryV1 {
@@ -402,7 +405,10 @@ export interface CatalogSearchItem {
     readonly library: Library;
   }
   ```
-- **Hydration & Import**: Parses JSON, checks `schemaVersion === 1`, and runs `validateLibrarySnapshot` before returning. Throws `InvalidLibrarySnapshotError` on corrupt JSON or invalid structure.
+- **Migration & Never-Wipe Guarantee**:
+  - `migrateLibrarySnapshot` (`src/domain/migrations.ts`) normalizes missing optional fields, runs step-by-step `vN -> vN+1` migrators, and validates all invariants via `validateLibrarySnapshot`.
+  - On load error, `LocalStorageLibraryRepository.load` attempts recovery from `last-good`, and if unrecoverable or a newer future `schemaVersion` is found, throws `InvalidLibrarySnapshotError` **without deleting or overwriting** the primary key.
+  - `src/main.tsx` catches boot-time `InvalidLibrarySnapshotError` and renders `StorageRecoveryScreen` (allowing raw JSON export, reload, or explicit typed-phrase `"reset local library"` reset), and calls `requestPersistentStorage()` (`navigator.storage.persist()`).
 - **Save**: Serializes `PersistedLibraryV1` and catches `QuotaExceededError` cleanly with a descriptive error.
 
 ### 7.2 `OpenLibraryCatalogAdapter` (`src/adapters/catalog/OpenLibraryCatalogAdapter.ts`)
