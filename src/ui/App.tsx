@@ -333,7 +333,7 @@ export const App: React.FC = () => {
 
       <main
         {...swipeToOpenHandlers}
-        className="relative flex-1"
+        className="relative flex flex-1 flex-col"
         style={{
           paddingTop: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',

@@ -1273,3 +1273,195 @@ test.describe('Bookcase PWA Update E2E', () => {
     await expect(toggle).toHaveAttribute('data-state', 'closed');
   });
 });
+
+test.describe('Library View Switcher E2E', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: 'block',
+  });
+
+  test('switches between Bookcases, Netflix-style Showcase, and Grid views with persistence and search', async ({
+    page,
+  }) => {
+    const coverUrl = 'https://covers.openlibrary.org/b/id/888888-L.jpg';
+
+    await page.goto('/');
+    const pngBase64 = await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(200, 300);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 200, 300);
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(20, 20, 160, 260);
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i += 1) {
+        binary += String.fromCharCode(buf[i]!);
+      }
+      return btoa(binary);
+    });
+    const pngBuffer = Buffer.from(pngBase64, 'base64');
+
+    await page.route('https://openlibrary.org/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/books') {
+        const bibkeys = url.searchParams.get('bibkeys') ?? '';
+        if (bibkeys.includes(ISBN_1)) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              [`ISBN:${ISBN_1}`]: {
+                title: 'Designing Data-Intensive Applications',
+                authors: [{ name: 'Martin Kleppmann' }],
+                cover: { large: coverUrl },
+                publish_date: '2017',
+                number_of_pages: 616,
+                identifiers: { isbn_13: [ISBN_1] },
+              },
+            }),
+          });
+          return;
+        }
+        if (bibkeys.includes(ISBN_2)) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              [`ISBN:${ISBN_2}`]: {
+                title: 'Effective Java',
+                authors: [{ name: 'Joshua Bloch' }],
+                publish_date: '2018',
+                number_of_pages: 412,
+                identifiers: { isbn_13: [ISBN_2] },
+              },
+            }),
+          });
+          return;
+        }
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: pngBuffer,
+      });
+    });
+
+    // 1. Default view is Bookcases; switching to Showcase shows empty state
+    await expect(page.getByTestId('library-view-switcher')).toBeVisible();
+    await expect(page.getByTestId('library-view-cases')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('cases-list-view')).toBeVisible();
+
+    await page.getByTestId('library-view-showcase').click();
+    await expect(page.getByTestId('library-view-showcase')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('library-showcase-view')).toBeVisible();
+    await expect(page.getByTestId('showcase-empty-state')).toBeVisible();
+
+    await page.getByTestId('showcase-empty-switch-cases').click();
+    await expect(page.getByTestId('cases-list-view')).toBeVisible();
+
+    // 2. Create a bookcase and add two books (one placed + reading with cover, one unorganized)
+    await page.getByTestId('new-case-button').click();
+    await page.getByTestId('new-case-input').fill('Studio');
+    await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
+    await page.getByTestId('new-case-submit').click();
+
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await page.getByTestId('toast-place-on-shelf').click();
+    await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
+
+    await page.getByTestId('manual-isbn-input').fill(ISBN_2);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText('Effective Java');
+
+    // Mark DDIA as reading with progress
+    await navigateViaSidebar(page, 'sidebar-nav-library');
+    await page.getByTestId('cases-list').getByText('Studio').click();
+    await page
+      .getByTestId('shelves-list')
+      .getByText('Designing Data-Intensive Applications')
+      .click();
+    await page.getByTestId('reading-status-reading').click();
+    await page.getByTestId('progress-slider').fill('45');
+    await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
+    await page.getByTestId('back-to-cases').click();
+
+    // 3. Switch to Showcase: verify dark cinematic background, hero, rails, See all drill-down, and detail sheet
+    await page.getByTestId('library-view-showcase').click();
+    const showcaseView = page.getByTestId('library-showcase-view');
+    await expect(showcaseView).toBeVisible();
+
+    const showcaseBg = await showcaseView.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    expect(['oklch(0.129 0.042 264.695)', 'rgb(2, 6, 23)']).toContain(showcaseBg);
+
+    const hero = page.getByTestId('showcase-hero');
+    await expect(hero).toBeVisible();
+    await expect(hero).toContainText('Designing Data-Intensive Applications');
+    await expect(hero).toContainText('Continue Reading · 45%');
+    await expect(hero.getByTestId('book-cover-img')).toBeVisible();
+
+    await expect(page.getByTestId('showcase-row-continue-reading')).toBeVisible();
+    await expect(page.getByTestId('showcase-row-recently-added')).toBeVisible();
+
+    const studioRowAction = page.locator('[data-testid^="showcase-row-action-case-"]').first();
+    await expect(studioRowAction).toBeVisible();
+    await studioRowAction.click();
+    await expect(page.getByTestId('case-detail-view')).toBeVisible();
+    await page.getByTestId('back-to-cases').click();
+
+    await page.getByTestId('showcase-hero-cta').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect(page.getByTestId('book-detail-sheet')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
+
+    // 4. Switch to Grid: verify 3-column poster grid, filter pills, and book detail
+    await page.getByTestId('library-view-grid').click();
+    await expect(page.getByTestId('library-grid-view')).toBeVisible();
+    await expect(page.getByTestId('library-grid-list')).toBeVisible();
+    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 2 of 2 books');
+
+    await page.getByTestId('grid-filter-reading').click();
+    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 1 of 2 books');
+    await expect(page.getByTestId('library-grid-list')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    await page.getByTestId('grid-filter-all').click();
+    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 2 of 2 books');
+
+    // 5. Persistence across reload + search works cleanly in any view mode
+    await page.reload();
+    await expect(page.getByTestId('library-view-grid')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('library-grid-view')).toBeVisible();
+
+    await page.getByTestId('search-input').fill('Effective');
+    await expect(page.getByTestId('library-view-switcher')).toHaveCount(0);
+    await expect(page.getByTestId('local-search-results')).toContainText('Effective Java');
+    await page.getByTestId('clear-search-button').click();
+    await expect(page.getByTestId('library-grid-view')).toBeVisible();
+  });
+});

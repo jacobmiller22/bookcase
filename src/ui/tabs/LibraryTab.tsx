@@ -12,6 +12,8 @@ import {
   Info,
   Search,
   X,
+  GalleryHorizontalEnd,
+  LayoutGrid,
 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type {
@@ -21,7 +23,14 @@ import type {
   LibraryBook,
 } from '../../domain/models';
 import { BookCover } from '../components/BookCover';
+import { LibraryGridView } from '../components/LibraryGridView';
 import { LibrarySearchResults } from '../components/LibrarySearchResults';
+import { LibraryShowcaseView } from '../components/LibraryShowcaseView';
+import {
+  readStoredLibraryViewMode,
+  writeStoredLibraryViewMode,
+  type LibraryViewMode,
+} from '../components/libraryShowcaseModel';
 
 type LibraryView =
   | null
@@ -66,6 +75,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   const libraryService = useLibraryService();
 
   const [selectedView, setSelectedView] = useState<LibraryView>(null);
+  const [viewMode, setViewMode] = useState<LibraryViewMode>(() =>
+    readStoredLibraryViewMode(),
+  );
   const [expandedShelfId, setExpandedShelfId] = useState<string | null>(null);
   const [isOrganizing, setIsOrganizing] = useState(false);
   const [selectedBookIds, setSelectedBookIds] = useState<ReadonlySet<string>>(
@@ -118,6 +130,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     selectedView?.kind === 'case'
       ? sortedCases.find((c) => c.id === selectedView.caseId) ?? null
       : null;
+
+  const handleChangeViewMode = (nextMode: LibraryViewMode) => {
+    setViewMode(nextMode);
+    writeStoredLibraryViewMode(nextMode);
+  };
 
   const handleCreateCase = (e: React.FormEvent) => {
     e.preventDefault();
@@ -801,7 +818,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   }
 
   return (
-    <div className="flex flex-col" data-testid="library-tab">
+    <div className="flex flex-1 flex-col" data-testid="library-tab">
       <div
         className="sticky z-10 border-b border-slate-200 bg-slate-50 px-4 py-3"
         style={{ top: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))' }}
@@ -831,6 +848,42 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             </button>
           )}
         </div>
+
+        {!trimmedSearchQuery && (
+          <div
+            role="group"
+            aria-label="Library view"
+            data-testid="library-view-switcher"
+            className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl bg-slate-200/80 p-1"
+          >
+            {(
+              [
+                { id: 'cases', label: 'Bookcases', Icon: Layers },
+                { id: 'showcase', label: 'Showcase', Icon: GalleryHorizontalEnd },
+                { id: 'grid', label: 'Grid', Icon: LayoutGrid },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const isActive = viewMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleChangeViewMode(id)}
+                  aria-pressed={isActive}
+                  data-testid={`library-view-${id}`}
+                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-all ${
+                    isActive
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {trimmedSearchQuery ? (
@@ -841,6 +894,28 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           onOpenShelfPickerForCatalog={onOpenShelfPickerForCatalog}
           onOpenDuplicate={onOpenDuplicate}
           onOpenManualBook={onOpenManualBook}
+        />
+      ) : viewMode === 'showcase' ? (
+        <LibraryShowcaseView
+          library={library}
+          defaultCaseName={defaultCaseName}
+          onOpenBookDetail={onOpenBookDetail}
+          onOpenCase={(caseId) => {
+            const targetCase = sortedCases.find((c) => c.id === caseId);
+            setSelectedView({ kind: 'case', caseId });
+            const firstShelf = targetCase
+              ? [...targetCase.shelves].sort((a, b) => a.order - b.order)[0]
+              : undefined;
+            setExpandedShelfId(firstShelf?.id ?? null);
+          }}
+          onOpenUnorganized={() => setSelectedView({ kind: 'unorganized' })}
+          onSwitchToCases={() => handleChangeViewMode('cases')}
+        />
+      ) : viewMode === 'grid' ? (
+        <LibraryGridView
+          books={library.books}
+          onOpenBookDetail={onOpenBookDetail}
+          onSwitchToCases={() => handleChangeViewMode('cases')}
         />
       ) : (
         <div className="space-y-4 p-4" data-testid="cases-list-view">

@@ -26,10 +26,12 @@ interface TouchTrackingState {
   latestOffset: number;
 }
 
-function isInteractiveTextTarget(target: EventTarget | null): boolean {
+function shouldIgnoreSwipeTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
-    target.closest('input, textarea, select, [contenteditable="true"]'),
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], [data-horizontal-scroll="true"]',
+    ),
   );
 }
 
@@ -44,7 +46,7 @@ export function useSwipeToOpenSidebar({
   const onTouchStart = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
       if (isOpen || disabled || e.touches.length !== 1) return;
-      if (isInteractiveTextTarget(e.target)) return;
+      if (shouldIgnoreSwipeTarget(e.target)) return;
 
       const touch = e.touches[0];
       if (!touch) return;

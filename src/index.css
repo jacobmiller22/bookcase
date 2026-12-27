@@ -39,6 +39,14 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Animated handful-of-books toggle icon (closed: packed upright, open: fanned open) */
 [data-bookshelf-toggle] [data-book-part] {
   transform-box: view-box;

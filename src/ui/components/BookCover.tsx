@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { BookOpen } from 'lucide-react';
-import { useCoverCache } from '../../composition/AppContext';
+import { useResolvedCoverUrl } from './useResolvedCoverUrl';
 
 export type BookCoverSize = 'sm' | 'md' | 'lg';
 
@@ -26,36 +26,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
   size = 'sm',
   className = '',
 }) => {
-  const coverCache = useCoverCache();
-  const [resolvedUrl, setResolvedUrl] = useState<string | null>(() =>
-    coverUrl ? coverCache.getCachedUrl(coverUrl) : null,
-  );
-
-  useEffect(() => {
-    if (!coverUrl) {
-      setResolvedUrl(null);
-      return;
-    }
-
-    const cached = coverCache.getCachedUrl(coverUrl);
-    if (cached) {
-      setResolvedUrl(cached);
-      return;
-    }
-
-    let cancelled = false;
-    setResolvedUrl(null);
-
-    void coverCache.resolveCoverUrl(coverUrl).then((url) => {
-      if (!cancelled) {
-        setResolvedUrl(url);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [coverUrl, coverCache]);
+  const { resolvedUrl } = useResolvedCoverUrl(coverUrl);
 
   const { box, icon } = SIZE_CLASSES[size];
   const baseClass = `shrink-0 border border-slate-200 bg-slate-100 ${box} ${className}`.trim();

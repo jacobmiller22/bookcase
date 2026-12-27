@@ -26,6 +26,11 @@ const SwipeHarness: React.FC<HarnessProps> = ({
   return (
     <div data-testid="swipe-surface" {...handlers}>
       <input data-testid="swipe-input" />
+      <div data-horizontal-scroll="true">
+        <button type="button" data-testid="swipe-carousel-item">
+          Item
+        </button>
+      </div>
     </div>
   );
 };
@@ -126,6 +131,13 @@ describe('useSwipeToOpenSidebar', () => {
     fireEvent.touchStart(input, { touches: [{ clientX: 20, clientY: 200 }] });
     fireEvent.touchMove(input, { touches: [{ clientX: 120, clientY: 200 }] });
     fireEvent.touchEnd(input);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    const carouselItem = screen.getByTestId('swipe-carousel-item');
+    fireEvent.touchStart(carouselItem, { touches: [{ clientX: 20, clientY: 200 }] });
+    fireEvent.touchMove(carouselItem, { touches: [{ clientX: 120, clientY: 200 }] });
+    fireEvent.touchEnd(carouselItem);
+    expect(onDragOffsetChange).not.toHaveBeenCalledWith(expect.any(Number));
     expect(onOpen).not.toHaveBeenCalled();
   });
 });
