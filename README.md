@@ -36,7 +36,7 @@ src/
 ├── application/   # Framework-agnostic LibraryService use cases
 ├── adapters/      # LocalStorage, OpenLibrary, WASM BarcodeDetector, BrowserHaptics, InMemory test doubles
 ├── composition/   # DI container (createAppContainer) & React Context (AppContext)
-└── ui/            # Thin iPhone-first React + Tailwind v4 PWA (Library, Scan, Search + bottom sheets)
+└── ui/            # Thin iPhone-first React + Tailwind v4 PWA (Library with integrated search, Scan + bottom sheets)
 ```
 
 ---

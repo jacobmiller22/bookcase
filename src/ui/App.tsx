@@ -2,7 +2,6 @@ import React, { useState, useCallback, useEffect } from 'react';
 import {
   Library as LibraryIcon,
   ScanBarcode,
-  Search,
   Settings,
   X,
 } from 'lucide-react';
@@ -15,7 +14,6 @@ import type {
 } from '../domain/models';
 import { LibraryTab } from './tabs/LibraryTab';
 import { ScanTab } from './tabs/ScanTab';
-import { SearchTab } from './tabs/SearchTab';
 import { BookDetailSheet } from './components/BookDetailSheet';
 import { ShelfPickerSheet } from './components/ShelfPickerSheet';
 import { DuplicateBookSheet } from './components/DuplicateBookSheet';
@@ -23,7 +21,7 @@ import { ManualBookSheet, type ManualBookInput } from './components/ManualBookSh
 import { DeleteConfirmSheet } from './components/DeleteConfirmSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 
-type TabId = 'library' | 'scan' | 'search';
+type TabId = 'library' | 'scan';
 
 type ShelfPickerState =
   | { mode: 'move-existing'; books: readonly LibraryBook[] }
@@ -42,6 +40,7 @@ export const App: React.FC = () => {
   const defaultCaseName = libraryService.getDefaultCaseName();
 
   const [activeTab, setActiveTab] = useState<TabId>('library');
+  const [libraryResetSignal, setLibraryResetSignal] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const [detailBookId, setDetailBookId] = useState<string | null>(null);
@@ -247,24 +246,12 @@ export const App: React.FC = () => {
       >
         {activeTab === 'library' && (
           <LibraryTab
+            resetSignal={libraryResetSignal}
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
             onPlaceBooksOnShelf={(books) =>
               setShelfPickerState({ mode: 'move-existing', books })
             }
             onOpenDeleteConfirm={(opts) => setDeleteConfirmState(opts)}
-          />
-        )}
-        {activeTab === 'scan' && (
-          <ScanTab
-            isScannerPaused={isScannerPaused}
-            onShowToast={showToast}
-            onOpenDuplicate={openDuplicate}
-            onOpenManualBook={(opts) => setManualBookState(opts)}
-          />
-        )}
-        {activeTab === 'search' && (
-          <SearchTab
-            onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
             onShowToast={showToast}
             onOpenShelfPickerForCatalog={(catalogBook, allowDuplicate) =>
               setShelfPickerState({
@@ -273,6 +260,14 @@ export const App: React.FC = () => {
                 allowDuplicate,
               })
             }
+            onOpenDuplicate={openDuplicate}
+            onOpenManualBook={(opts) => setManualBookState(opts)}
+          />
+        )}
+        {activeTab === 'scan' && (
+          <ScanTab
+            isScannerPaused={isScannerPaused}
+            onShowToast={showToast}
             onOpenDuplicate={openDuplicate}
             onOpenManualBook={(opts) => setManualBookState(opts)}
           />
@@ -318,12 +313,18 @@ export const App: React.FC = () => {
 
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 mx-auto grid w-full max-w-lg grid-cols-3 border-t border-slate-200 bg-white"
+        className="fixed inset-x-0 bottom-0 z-30 mx-auto grid w-full max-w-lg grid-cols-2 border-t border-slate-200 bg-white"
         style={{ paddingBottom: 'var(--bottom-nav-pad)' }}
       >
         <button
           type="button"
-          onClick={() => setActiveTab('library')}
+          onClick={() => {
+            if (activeTab === 'library') {
+              setLibraryResetSignal((prev) => prev + 1);
+            } else {
+              setActiveTab('library');
+            }
+          }}
           data-testid="tab-library"
           aria-current={activeTab === 'library' ? 'page' : undefined}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
@@ -345,19 +346,6 @@ export const App: React.FC = () => {
         >
           <ScanBarcode className="h-5 w-5" />
           <span>Scan</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('search')}
-          data-testid="tab-search"
-          aria-current={activeTab === 'search' ? 'page' : undefined}
-          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
-            activeTab === 'search' ? 'text-slate-900' : 'text-slate-500'
-          }`}
-        >
-          <Search className="h-5 w-5" />
-          <span>Search</span>
         </button>
       </nav>
 

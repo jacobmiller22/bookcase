@@ -162,9 +162,10 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('back-to-cases').click();
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
 
-    // 4. Unified Search -> verifies "In Your Library" location badge AND external "Add to Library" quick-ingest into Top Shelf (#2)
-    await page.getByTestId('tab-search').click();
+    // 4. Unified Search in Library -> verifies "In Your Library" location badge AND external "Add to Library" quick-ingest into Top Shelf (#2)
+    await expect(page.getByTestId('tab-search')).toHaveCount(0);
     await page.getByTestId('search-input').fill('Designing');
+    await expect(page.getByTestId('cases-list-view')).toHaveCount(0);
     await expect(page.getByTestId('local-search-results')).toContainText(
       'Living Room Case › Top Shelf',
     );
@@ -178,8 +179,10 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('quick-ingest-place').click();
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
+    await page.getByTestId('clear-search-button').click();
+    await expect(page.getByTestId('cases-list')).toBeVisible();
+
     // 5. Removing book #1 does NOT shift book #2's position (#2 preserved)
-    await page.getByTestId('tab-library').click();
     await page.getByTestId('cases-list').getByText('Living Room Case').click();
     await expect(page.getByTestId('shelves-list')).toContainText('Effective Java');
     await expect(page.getByTestId('shelves-list')).toContainText('#2');
@@ -370,15 +373,16 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('tab-scan').click();
     await expect(page.getByTestId('scan-tab')).toContainText('instant save to Reading Pile');
 
-    await page.getByTestId('tab-search').click();
+    await page.getByTestId('tab-library').click();
     await page.getByTestId('search-input').fill('Designing');
     await expect(page.getByTestId('local-search-results')).toContainText('Reading Pile');
     await page.getByTestId('local-search-results').locator('button').first().click();
     await expect(page.getByTestId('book-detail-location')).toHaveText('Reading Pile');
     await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
 
-    // 5. Create custom case & organize the only book out -> default bookcase card hides again
+    // 5. Tap active Library tab to clear search, create custom case & organize the only book out -> default bookcase card hides again
     await page.getByTestId('tab-library').click();
+    await expect(page.getByTestId('cases-list-view')).toBeVisible();
     await page.getByTestId('new-case-button').click();
     await page.getByTestId('new-case-input').fill('Study');
     await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
@@ -572,7 +576,10 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(navBox!.height).toBeGreaterThanOrEqual(44);
     expect(navBox!.height).toBeLessThanOrEqual(50);
 
-    for (const tabId of ['tab-library', 'tab-scan', 'tab-search']) {
+    await expect(page.getByTestId('tab-search')).toHaveCount(0);
+    await expect(page.getByTestId('search-input')).toBeVisible();
+
+    for (const tabId of ['tab-library', 'tab-scan']) {
       const tabBox = await page.getByTestId(tabId).boundingBox();
       expect(tabBox).not.toBeNull();
       expect(tabBox!.height).toBeGreaterThanOrEqual(44);

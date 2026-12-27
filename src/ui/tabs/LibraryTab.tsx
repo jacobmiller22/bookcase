@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronRight,
   ChevronLeft,
@@ -10,10 +10,18 @@ import {
   Inbox,
   ArrowRight,
   Info,
+  Search,
+  X,
 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
-import type { DeleteBookHandling, LibraryBook } from '../../domain/models';
+import type {
+  BookLocationSummary,
+  CatalogBook,
+  DeleteBookHandling,
+  LibraryBook,
+} from '../../domain/models';
 import { BookCover } from '../components/BookCover';
+import { LibrarySearchResults } from '../components/LibrarySearchResults';
 
 type LibraryView =
   | null
@@ -21,6 +29,7 @@ type LibraryView =
   | { readonly kind: 'case'; readonly caseId: string };
 
 interface LibraryTabProps {
+  resetSignal: number;
   onOpenBookDetail: (bookId: string) => void;
   onPlaceBooksOnShelf: (books: readonly LibraryBook[]) => void;
   onOpenDeleteConfirm: (opts: {
@@ -29,12 +38,28 @@ interface LibraryTabProps {
     bookCount: number;
     onConfirm: (bookHandling: DeleteBookHandling) => void;
   }) => void;
+  onShowToast: (message: string, bookId?: string) => void;
+  onOpenShelfPickerForCatalog: (
+    catalogBook: CatalogBook,
+    allowDuplicate?: boolean,
+  ) => void;
+  onOpenDuplicate: (
+    title: string,
+    matches: readonly BookLocationSummary[],
+    onAddAnotherCopy: () => void,
+  ) => void;
+  onOpenManualBook: (opts: { initialTitle?: string }) => void;
 }
 
 export const LibraryTab: React.FC<LibraryTabProps> = ({
+  resetSignal,
   onOpenBookDetail,
   onPlaceBooksOnShelf,
   onOpenDeleteConfirm,
+  onShowToast,
+  onOpenShelfPickerForCatalog,
+  onOpenDuplicate,
+  onOpenManualBook,
 }) => {
   const library = useLibrary();
   const libraryService = useLibraryService();
@@ -45,6 +70,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   const [selectedBookIds, setSelectedBookIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Create Case state
   const [showNewCaseForm, setShowNewCaseForm] = useState(false);
@@ -67,6 +93,20 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   const [renamingShelfId, setRenamingShelfId] = useState<string | null>(null);
   const [renameShelfValue, setRenameShelfValue] = useState('');
 
+  useEffect(() => {
+    if (resetSignal === 0) return;
+    setSelectedView(null);
+    setExpandedShelfId(null);
+    setIsOrganizing(false);
+    setSelectedBookIds(new Set());
+    setIsRenamingDefaultCase(false);
+    setRenameDefaultCaseValue('');
+    setShowNewShelfForm(false);
+    setShowNewCaseForm(false);
+    setSearchQuery('');
+  }, [resetSignal]);
+
+  const trimmedSearchQuery = searchQuery.trim();
   const sortedCases = [...library.cases].sort((a, b) => a.order - b.order);
   const unorganizedBooks = libraryService.getUnorganizedBooks();
   const defaultCaseName = libraryService.getDefaultCaseName();
@@ -673,7 +713,47 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   }
 
   return (
-    <div className="space-y-4 p-4" data-testid="cases-list-view">
+    <div className="flex flex-col" data-testid="library-tab">
+      <div
+        className="sticky z-10 border-b border-slate-200 bg-slate-50 px-4 py-3"
+        style={{ top: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))' }}
+      >
+        <div className="relative flex items-center">
+          <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-500" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search title, author, or ISBN..."
+            aria-label="Search library and Open Library"
+            data-testid="search-input"
+            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              data-testid="clear-search-button"
+              className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-500 hover:text-slate-900"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {trimmedSearchQuery ? (
+        <LibrarySearchResults
+          query={trimmedSearchQuery}
+          onOpenBookDetail={onOpenBookDetail}
+          onShowToast={onShowToast}
+          onOpenShelfPickerForCatalog={onOpenShelfPickerForCatalog}
+          onOpenDuplicate={onOpenDuplicate}
+          onOpenManualBook={onOpenManualBook}
+        />
+      ) : (
+        <div className="space-y-4 p-4" data-testid="cases-list-view">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Bookcases</h2>
@@ -858,6 +938,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               </>
             )}
           </p>
+        </div>
+      )}
         </div>
       )}
     </div>
