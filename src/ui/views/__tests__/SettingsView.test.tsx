@@ -4,29 +4,31 @@ import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { Library } from '../../../domain/models';
 import type { AppUpdateCheckResult, AppUpdatePort } from '../../../ports/AppUpdatePort';
-import { SettingsSheet } from '../SettingsSheet';
+import { SettingsView } from '../SettingsView';
 
 const TEST_LIBRARY: Library = {
   id: 'lib-1',
   ownerId: 'local-owner',
   name: 'My Library',
+  defaultCaseName: 'Unorganized',
   cases: [],
   books: [],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-function createTestContainer(appUpdater: AppUpdatePort): AppContainer {
+function createTestContainer(appUpdater: AppUpdatePort) {
+  const renameLibrary = vi.fn();
   const libraryService = {
     getLibrary: () => TEST_LIBRARY,
     subscribe: () => () => {},
-    renameLibrary: vi.fn(),
+    renameLibrary,
     exportBackupJson: vi.fn(() => '{}'),
     importBackupJson: vi.fn(() => TEST_LIBRARY),
     resetLibrary: vi.fn(),
   } as unknown as AppContainer['libraryService'];
 
-  return {
+  const container: AppContainer = {
     libraryService,
     barcodeScanner: {
       isSupported: () => false,
@@ -39,7 +41,7 @@ function createTestContainer(appUpdater: AppUpdatePort): AppContainer {
     },
     appMetadata: {
       getMetadata: () => ({
-        version: '0.5.0',
+        version: '0.10.0',
         buildId: 'abc1234',
         releasedAt: '2026-12-27T17:00:00.000Z',
         installedAt: '2026-12-27T17:00:00.000Z',
@@ -55,12 +57,38 @@ function createTestContainer(appUpdater: AppUpdatePort): AppContainer {
       clear: vi.fn(async () => undefined),
     },
   };
+
+  return { container, renameLibrary };
 }
 
-describe('SettingsSheet About Bookcase update check', () => {
+describe('SettingsView', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('renders as a dedicated page without a dialog wrapper and renames the library', () => {
+    const { container, renameLibrary } = createTestContainer({
+      checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })),
+    });
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    expect(screen.getByTestId('settings-view')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const input = screen.getByTestId('settings-library-name-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Study Collection' } });
+    fireEvent.click(screen.getByTestId('settings-save-name-button'));
+
+    expect(renameLibrary).toHaveBeenCalledWith('Study Collection');
+    expect(screen.getByTestId('settings-name-feedback').textContent).toContain(
+      'Library name updated.',
+    );
   });
 
   it('shows loading state while checking and renders each AppUpdateCheckResult status', async () => {
@@ -84,9 +112,10 @@ describe('SettingsSheet About Bookcase update check', () => {
         message: 'Unable to check for updates right now. Please try again.',
       });
 
+    const { container } = createTestContainer({ checkForUpdate });
     render(
-      <AppProvider container={createTestContainer({ checkForUpdate })}>
-        <SettingsSheet isOpen={true} onClose={vi.fn()} />
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
       </AppProvider>,
     );
 
@@ -102,7 +131,7 @@ describe('SettingsSheet About Bookcase update check', () => {
     resolveCheck({ status: 'up_to_date' });
     await waitFor(() => {
       expect(screen.getByTestId('app-update-status').textContent).toContain(
-        "You're on the latest version (v0.5.0).",
+        "You're on the latest version (v0.10.0).",
       );
     });
     expect(button.disabled).toBe(false);
@@ -140,7 +169,7 @@ describe('SettingsSheet About Bookcase update check', () => {
     });
   });
 
-  it('clears previous update status and ignores stale in-flight responses when closed and reopened', async () => {
+  it('ignores stale in-flight update responses when unmounted and remounted', async () => {
     let resolveFirstCheck!: (result: AppUpdateCheckResult) => void;
     const checkForUpdate = vi
       .fn<AppUpdatePort['checkForUpdate']>()
@@ -151,12 +180,12 @@ describe('SettingsSheet About Bookcase update check', () => {
           }),
       );
 
-    const container = createTestContainer({ checkForUpdate });
-    const onClose = vi.fn();
+    const { container } = createTestContainer({ checkForUpdate });
+    const onLibraryDeleted = vi.fn();
 
-    const { rerender } = render(
+    const { unmount } = render(
       <AppProvider container={container}>
-        <SettingsSheet isOpen={true} onClose={onClose} />
+        <SettingsView onLibraryDeleted={onLibraryDeleted} />
       </AppProvider>,
     );
 
@@ -164,19 +193,15 @@ describe('SettingsSheet About Bookcase update check', () => {
     fireEvent.click(button);
     expect(button.disabled).toBe(true);
 
-    // Close and reopen while first check is still pending
-    rerender(
+    unmount();
+
+    render(
       <AppProvider container={container}>
-        <SettingsSheet isOpen={false} onClose={onClose} />
-      </AppProvider>,
-    );
-    rerender(
-      <AppProvider container={container}>
-        <SettingsSheet isOpen={true} onClose={onClose} />
+        <SettingsView onLibraryDeleted={onLibraryDeleted} />
       </AppProvider>,
     );
 
-    // Resolve the stale first check — should be ignored
+    // Resolve the stale first check — should not affect the newly mounted instance
     resolveFirstCheck({ status: 'up_to_date' });
     await Promise.resolve();
     await Promise.resolve();

@@ -1,8 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  Library as LibraryIcon,
-  ScanBarcode,
-  Settings,
+  Plus,
   X,
 } from 'lucide-react';
 import { useCoverCache, useLibrary, useLibraryService } from '../composition/AppContext';
@@ -19,10 +17,14 @@ import { ShelfPickerSheet } from './components/ShelfPickerSheet';
 import { DuplicateBookSheet } from './components/DuplicateBookSheet';
 import { ManualBookSheet, type ManualBookInput } from './components/ManualBookSheet';
 import { DeleteConfirmSheet } from './components/DeleteConfirmSheet';
-import { SettingsSheet } from './components/SettingsSheet';
 import { AppSidebar } from './shell/AppSidebar';
 import { BookshelfToggleButton } from './shell/BookshelfToggleIcon';
 import type { AppViewId } from './shell/navigation';
+import {
+  getSidebarWidthPx,
+  useSwipeToOpenSidebar,
+} from './shell/useSidebarSwipeGesture';
+import { SettingsView } from './views/SettingsView';
 import { SocialView } from './views/SocialView';
 
 type ShelfPickerState =
@@ -47,6 +49,7 @@ export const App: React.FC = () => {
   const [sidebarDragOffsetX, setSidebarDragOffsetX] = useState<number | null>(
     null,
   );
+  const [openDragOffsetX, setOpenDragOffsetX] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const [detailBookId, setDetailBookId] = useState<string | null>(null);
@@ -70,16 +73,23 @@ export const App: React.FC = () => {
     keepInCaseName?: string;
     onConfirm: (bookHandling: DeleteBookHandling) => void;
   } | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const isScannerPaused = Boolean(
-    sidebarOpen ||
+  const hasOpenModal = Boolean(
+    detailBookId ||
+      shelfPickerState ||
       duplicateState ||
       manualBookState ||
-      shelfPickerState ||
-      detailBookId ||
-      settingsOpen,
+      deleteConfirmState,
   );
+
+  const isScannerPaused = Boolean(sidebarOpen || hasOpenModal);
+
+  const swipeToOpenHandlers = useSwipeToOpenSidebar({
+    isOpen: sidebarOpen,
+    disabled: hasOpenModal,
+    onOpen: useCallback(() => setSidebarOpen(true), []),
+    onDragOffsetChange: setOpenDragOffsetX,
+  });
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -94,14 +104,19 @@ export const App: React.FC = () => {
     setSidebarOpen(false);
   }, [activeView]);
 
+  const handleNavigateScan = useCallback(() => {
+    setActiveView('scan');
+    setSidebarOpen(false);
+  }, []);
+
   const handleNavigateSocial = useCallback(() => {
     setActiveView('social');
     setSidebarOpen(false);
   }, []);
 
-  const handleOpenSettings = useCallback(() => {
+  const handleNavigateSettings = useCallback(() => {
+    setActiveView('settings');
     setSidebarOpen(false);
-    setSettingsOpen(true);
   }, []);
 
   useEffect(() => {
@@ -260,17 +275,27 @@ export const App: React.FC = () => {
             className="min-w-0 flex-1 truncate px-2 text-center text-[17px] font-semibold tracking-tight text-slate-900"
             data-testid="library-title"
           >
-            {activeView === 'social' ? 'Social' : library.name}
+            {activeView === 'scan'
+              ? 'Scan'
+              : activeView === 'social'
+                ? 'Social'
+                : activeView === 'settings'
+                  ? 'Settings'
+                  : library.name}
           </h1>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Library settings"
-            data-testid="settings-button"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200"
-          >
-            <Settings className="h-5 w-5" />
-          </button>
+          {activeView === 'scan' ? (
+            <div className="h-11 w-11 shrink-0" aria-hidden="true" />
+          ) : (
+            <button
+              type="button"
+              onClick={handleNavigateScan}
+              aria-label="Scan book"
+              data-testid="header-scan-button"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-800 transition-all hover:bg-black/[0.05] active:scale-95 active:bg-black/[0.09]"
+            >
+              <Plus className="h-5 w-5" strokeWidth={2.1} />
+            </button>
+          )}
         </div>
       </header>
 
@@ -285,10 +310,13 @@ export const App: React.FC = () => {
               transitionTimingFunction: 'var(--ios-drawer-ease)',
               transform: sidebarOpen
                 ? `translate3d(calc(var(--sidebar-width) - 64px + ${sidebarDragOffsetX ?? 0}px), 0, 0)`
-                : 'translate3d(0px, 0, 0)',
+                : openDragOffsetX !== null && openDragOffsetX > 0
+                  ? `translate3d(calc((var(--sidebar-width) - 64px) * ${Math.min(1, openDragOffsetX / getSidebarWidthPx())}), 0, 0)`
+                  : 'translate3d(0px, 0, 0)',
             }}
             className={
-              sidebarDragOffsetX !== null
+              sidebarDragOffsetX !== null ||
+              (!sidebarOpen && openDragOffsetX !== null && openDragOffsetX > 0)
                 ? ''
                 : 'transition-transform duration-300'
             }
@@ -302,10 +330,11 @@ export const App: React.FC = () => {
       </div>
 
       <main
+        {...swipeToOpenHandlers}
         className="relative flex-1"
         style={{
           paddingTop: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))',
-          paddingBottom: 'var(--bottom-nav-height)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
         {activeView === 'library' && (
@@ -342,12 +371,20 @@ export const App: React.FC = () => {
             onBackToLibrary={() => setActiveView('library')}
           />
         )}
+        {activeView === 'settings' && (
+          <SettingsView
+            onLibraryDeleted={() => {
+              setActiveView('library');
+              showToast('Deleted entire library');
+            }}
+          />
+        )}
       </main>
 
       {toast && (
         <div
           className="pointer-events-none fixed inset-x-0 z-30 mx-auto w-full max-w-lg px-3"
-          style={{ bottom: 'calc(var(--bottom-nav-height) + 0.5rem)' }}
+          style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
         >
           <div
             role="status"
@@ -381,49 +418,16 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <nav
-        aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 mx-auto grid w-full max-w-lg grid-cols-2 border-t border-slate-200 bg-white"
-        style={{ paddingBottom: 'var(--bottom-nav-pad)' }}
-      >
-        <button
-          type="button"
-          onClick={handleNavigateLibrary}
-          data-testid="tab-library"
-          aria-current={activeView === 'library' ? 'page' : undefined}
-          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
-            activeView === 'library' ? 'text-slate-900' : 'text-slate-500'
-          }`}
-        >
-          <LibraryIcon className="h-5 w-5" />
-          <span>Library</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveView('scan');
-            setSidebarOpen(false);
-          }}
-          data-testid="tab-scan"
-          aria-current={activeView === 'scan' ? 'page' : undefined}
-          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
-            activeView === 'scan' ? 'text-slate-900' : 'text-slate-500'
-          }`}
-        >
-          <ScanBarcode className="h-5 w-5" />
-          <span>Scan</span>
-        </button>
-      </nav>
-
       <AppSidebar
         isOpen={sidebarOpen}
         activeView={activeView}
         onClose={() => setSidebarOpen(false)}
         onNavigateLibrary={handleNavigateLibrary}
+        onNavigateScan={handleNavigateScan}
         onNavigateSocial={handleNavigateSocial}
-        onOpenSettings={handleOpenSettings}
+        onNavigateSettings={handleNavigateSettings}
         onDragOffsetChange={setSidebarDragOffsetX}
+        openDragOffsetX={openDragOffsetX}
       />
 
       <BookDetailSheet
@@ -485,12 +489,6 @@ export const App: React.FC = () => {
         onConfirm={(bookHandling) => {
           deleteConfirmState?.onConfirm(bookHandling);
         }}
-      />
-
-      <SettingsSheet
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onLibraryDeleted={() => showToast('Deleted entire library')}
       />
     </div>
   );

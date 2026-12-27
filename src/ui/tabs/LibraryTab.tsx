@@ -432,7 +432,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         {isOrganizing && unorganizedBooks.length > 0 && (
           <div
             className="sticky pt-2"
-            style={{ bottom: 'calc(var(--bottom-nav-height) + 0.75rem)' }}
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)' }}
           >
             <button
               type="button"

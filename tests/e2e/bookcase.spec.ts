@@ -76,6 +76,11 @@ async function stubOpenLibraryRoutes(page: Page) {
   });
 }
 
+async function navigateViaSidebar(page: Page, testId: string) {
+  await page.getByTestId('sidebar-toggle-button').click();
+  await page.getByTestId(testId).click();
+}
+
 test.describe('Bookcase V0 iPhone E2E', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -110,7 +115,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('shelves-list')).toContainText('Second Shelf');
 
     // 2. Manual ISBN entry in Scan tab -> instant capture into Unorganized + toast "Place on Shelf" moves it to Shelf (#1)
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await expect(
       page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
     ).toBeVisible();
@@ -125,7 +130,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
     await page.getByTestId('cases-list').getByText('Living Room Case').click();
@@ -135,7 +140,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('shelves-list')).toContainText('#1');
 
     // 3. Re-entering same ISBN -> Duplicate Warning displays current Case > Shelf location -> clicking "Add Another Copy" adds copy #2
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
 
@@ -150,7 +155,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     );
 
     // Place copy #2 onto Second Shelf via the single Organize button in Unorganized
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
     await page.getByTestId('open-unorganized-shelf').click();
     await expect(page.getByTestId('unorganized-view')).toBeVisible();
@@ -269,12 +274,19 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
 
     // 8. JSON Export / Import round-trip in Settings
-    await page.getByTestId('settings-button').click();
-    await expect(page.getByTestId('settings-sheet')).toBeVisible();
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('library-title')).toHaveText('Settings');
 
     await page.getByTestId('settings-library-name-input').fill('My Home Library');
     await page.getByTestId('settings-save-name-button').click();
-    await expect(page.getByTestId('library-title')).toHaveText('My Home Library');
+    await expect(page.getByTestId('settings-name-feedback')).toHaveText(
+      'Library name updated.',
+    );
+    await expect(page.getByTestId('settings-library-name-input')).toHaveValue(
+      'My Home Library',
+    );
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByTestId('export-backup-button').click();
@@ -296,7 +308,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     // Mutate state before importing to prove restore works
     await page.getByTestId('settings-library-name-input').fill('Before Restore');
     await page.getByTestId('settings-save-name-button').click();
-    await expect(page.getByTestId('library-title')).toHaveText('Before Restore');
+    await expect(page.getByTestId('settings-library-name-input')).toHaveValue(
+      'Before Restore',
+    );
 
     await page.getByTestId('import-backup-input').setInputFiles({
       name: 'bookcase-backup.json',
@@ -305,8 +319,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     });
 
     await expect(page.getByTestId('import-success')).toBeVisible();
-    await expect(page.getByTestId('library-title')).toHaveText('My Home Library');
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await expect(page.getByTestId('settings-library-name-input')).toHaveValue(
+      'My Home Library',
+    );
 
     // Verify About Bookcase metadata on initial install
     await expect(page.getByTestId('settings-app-info')).toBeVisible();
@@ -351,12 +366,12 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
 
     // 2. Scan a book -> card appears with regular white bookcase styling (no amber banner)
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
     await expect(page.getByTestId('toast-banner')).toContainText('Unorganized');
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     const defaultCard = page.getByTestId('unorganized-bookshelf-card');
     await expect(defaultCard).toBeVisible();
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
@@ -384,10 +399,10 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.reload();
     await expect(page.getByTestId('unorganized-bookshelf-card')).toContainText('Reading Pile');
 
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await expect(page.getByTestId('scan-tab')).toContainText('instant save to Reading Pile');
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await page.getByTestId('search-input').fill('Designing');
     await expect(page.getByTestId('local-search-results')).toContainText('Reading Pile');
     await page.getByTestId('local-search-results').locator('button').first().click();
@@ -395,7 +410,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
 
     // 5. Tap active Library tab to clear search, create custom case & organize the only book out -> default bookcase card hides again
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await expect(page.getByTestId('cases-list-view')).toBeVisible();
     await page.getByTestId('new-case-button').click();
     await page.getByTestId('new-case-input').fill('Study');
@@ -518,12 +533,13 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('shelves-list')).toContainText('#2');
 
     // Verify upgraded app metadata in Settings preserves original installedAt and records upgrade
-    await page.getByTestId('settings-button').click();
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('app-version')).toContainText(`v${APP_VERSION}`);
     await expect(page.getByTestId('app-installed-at')).toContainText('2026');
     await expect(page.getByTestId('app-updated-at')).not.toHaveText('Initial install');
     await expect(page.getByTestId('app-updated-at')).toContainText('(from v0.0.9)');
-    await page.getByTestId('settings-sheet').getByRole('button', { name: /Close/i }).click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
 
     // Reload simulates reopening after an app/Service Worker refresh
     await page.reload();
@@ -535,7 +551,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     );
   });
 
-  test('renders opaque fixed header without blur and compact fixed bottom nav on mobile', async ({
+  test('renders opaque fixed header without blur and no footer navbar on mobile', async ({
     page,
   }) => {
     await page.goto('/');
@@ -578,26 +594,22 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       headerBox!.y + headerBox!.height,
     );
 
-    const navPosition = await nav.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { position: s.position, bottom: s.bottom };
-    });
-    expect(navPosition.position).toBe('fixed');
-    expect(navPosition.bottom).toBe('0px');
-
-    const navBox = await nav.boundingBox();
-    expect(navBox).not.toBeNull();
-    expect(navBox!.height).toBeGreaterThanOrEqual(44);
-    expect(navBox!.height).toBeLessThanOrEqual(50);
-
+    await expect(nav).toHaveCount(0);
+    await expect(page.getByTestId('tab-library')).toHaveCount(0);
+    await expect(page.getByTestId('tab-scan')).toHaveCount(0);
     await expect(page.getByTestId('tab-search')).toHaveCount(0);
     await expect(page.getByTestId('search-input')).toBeVisible();
 
-    for (const tabId of ['tab-library', 'tab-scan']) {
-      const tabBox = await page.getByTestId(tabId).boundingBox();
-      expect(tabBox).not.toBeNull();
-      expect(tabBox!.height).toBeGreaterThanOrEqual(44);
-    }
+    const toggleBox = await page.getByTestId('sidebar-toggle-button').boundingBox();
+    expect(toggleBox).not.toBeNull();
+    expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
+
+    await expect(page.getByTestId('settings-button')).toHaveCount(0);
+    const headerScan = page.getByTestId('header-scan-button');
+    await expect(headerScan).toBeVisible();
+    const headerScanBox = await headerScan.boundingBox();
+    expect(headerScanBox).not.toBeNull();
+    expect(headerScanBox!.height).toBeGreaterThanOrEqual(44);
   });
 
   test('optimizes oversized book covers client-side, persists in Cache Storage, and renders offline', async ({
@@ -664,12 +676,12 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       });
     });
 
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
     await expect(page.getByTestId('toast-banner')).toContainText('Cover Cache Test Book');
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await page.getByTestId('open-unorganized-shelf').click();
 
     const listCover = page.getByTestId('unorganized-list').getByTestId('book-cover-img');
@@ -735,14 +747,14 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await stubOpenLibraryRoutes(page);
     await page.goto('/');
 
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await page.getByTestId('open-unorganized-shelf').click();
     await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
 
@@ -833,7 +845,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('case-detail-view')).not.toContainText('0 shelves');
 
     // 2. Scan ISBN_1 and place directly into Nightstand
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
     await expect(page.getByTestId('toast-banner')).toContainText(
@@ -844,7 +856,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
     await page.getByTestId('shelf-picker-cases').getByText('Place in Nightstand').click();
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await expect(page.getByTestId('cases-list')).toContainText('1 book');
     await page.getByTestId('cases-list').getByText('Nightstand').click();
     await expect(page.getByTestId('case-direct-books')).toContainText(
@@ -863,7 +875,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       .getByRole('button', { name: /Close/i })
       .click();
 
-    await page.getByTestId('tab-scan').click();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
     await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
@@ -875,7 +887,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       .getByRole('button', { name: /Close/i })
       .click();
 
-    await page.getByTestId('tab-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await page.getByTestId('search-input').fill('Designing');
     await expect(page.getByTestId('local-search-results')).toContainText('Nightstand');
     await expect(page.getByTestId('local-search-results')).not.toContainText('Nightstand ›');
@@ -981,7 +993,8 @@ test.describe('Bookcase PWA Update E2E', () => {
       };
     });
 
-    await page.getByTestId('settings-button').click();
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await expect(page.getByTestId('settings-view')).toBeVisible();
     const appInfo = page.getByTestId('settings-app-info');
     const checkButton = appInfo.getByTestId('check-for-updates-button');
 
@@ -1056,12 +1069,14 @@ test.describe('Bookcase PWA Update E2E', () => {
       expect(opacity).toBe('1');
     }
 
-    // Discrete sections: My Library, Social, Settings; no Unorganized or Bookcases
+    // Discrete sections: My Library, Scan, Social, Settings; no Unorganized or Bookcases
     const navLibrary = page.getByTestId('sidebar-nav-library');
+    const navScan = page.getByTestId('sidebar-nav-scan');
     const navSocial = page.getByTestId('sidebar-nav-social');
     const navSettings = page.getByTestId('sidebar-settings-button');
 
     await expect(navLibrary).toContainText('My Library');
+    await expect(navScan).toContainText('Scan');
     await expect(navSocial).toContainText('Social');
     await expect(navSettings).toContainText('Settings');
     await expect(sidebar).not.toContainText('Unorganized');
@@ -1072,7 +1087,14 @@ test.describe('Bookcase PWA Update E2E', () => {
     expect(itemBox).not.toBeNull();
     expect(itemBox!.width).toBeGreaterThanOrEqual(sidebarBox!.width - 2);
 
+    // Navigate to Scan view
+    await navScan.click();
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+    await expect(page.getByTestId('scan-tab')).toBeVisible();
+    await expect(page.getByTestId('library-title')).toHaveText('Scan');
+
     // Navigate to Social view
+    await toggle.click();
     await navSocial.click();
     await expect(toggle).toHaveAttribute('data-state', 'closed');
     await expect(page.getByTestId('social-view')).toBeVisible();
@@ -1084,24 +1106,93 @@ test.describe('Bookcase PWA Update E2E', () => {
     await expect(page.getByTestId('cases-list-view')).toBeVisible();
     await expect(page.getByTestId('library-title')).toHaveText('My Library');
 
-    // Open Settings from sidebar and verify library name updates dynamically in sidebar
+    // Open Settings page from sidebar and verify library name updates dynamically in sidebar
     await toggle.click();
     await navSettings.click();
-    await expect(page.getByTestId('settings-sheet')).toBeVisible();
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('library-title')).toHaveText('Settings');
+
     await page.getByTestId('settings-library-name-input').fill('Study Shelf');
     await page.getByTestId('settings-save-name-button').click();
-    await page.getByTestId('settings-sheet').getByRole('button', { name: /Close/i }).click();
 
     await toggle.click();
+    await expect(navSettings).toHaveAttribute('aria-current', 'page');
     await expect(navLibrary).toContainText('Study Shelf');
+    await navLibrary.click();
+    await expect(page.getByTestId('library-title')).toHaveText('Study Shelf');
+
+    // Quick-add (+) button in header opens Scan view and hides itself on Scan
+    await page.getByTestId('header-scan-button').click();
+    await expect(page.getByTestId('scan-tab')).toBeVisible();
+    await expect(page.getByTestId('library-title')).toHaveText('Scan');
+    await expect(page.getByTestId('header-scan-button')).toHaveCount(0);
+    await navigateViaSidebar(page, 'sidebar-nav-library');
+    await expect(page.getByTestId('header-scan-button')).toBeVisible();
 
     // Backdrop click and Escape both close the sidebar
+    await toggle.click();
+    await expect(sidebar).toHaveAttribute('data-state', 'open');
     await page.getByTestId('sidebar-backdrop').click({ position: { x: 350, y: 400 } });
     await expect(toggle).toHaveAttribute('data-state', 'closed');
 
     await toggle.click();
     await expect(sidebar).toHaveAttribute('data-state', 'open');
     await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+
+    // Touch swipe-right on main opens sidebar, and touch swipe-left on sidebar closes it
+    await page.locator('main').evaluate((el) => {
+      const dispatchTouch = (type: string, x: number, y: number) => {
+        const touch = new Touch({
+          identifier: 1,
+          target: el,
+          clientX: x,
+          clientY: y,
+        });
+        el.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches: type === 'touchend' ? [] : [touch],
+            targetTouches: type === 'touchend' ? [] : [touch],
+            changedTouches: [touch],
+          }),
+        );
+      };
+      dispatchTouch('touchstart', 24, 300);
+      dispatchTouch('touchmove', 80, 302);
+      dispatchTouch('touchmove', 160, 304);
+      dispatchTouch('touchend', 160, 304);
+    });
+    await expect(sidebar).toHaveAttribute('data-state', 'open');
+    await expect(toggle).toHaveAttribute('data-state', 'open');
+
+    await sidebar.evaluate((el) => {
+      const dispatchTouch = (type: string, x: number, y: number) => {
+        const touch = new Touch({
+          identifier: 2,
+          target: el,
+          clientX: x,
+          clientY: y,
+        });
+        el.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches: type === 'touchend' ? [] : [touch],
+            targetTouches: type === 'touchend' ? [] : [touch],
+            changedTouches: [touch],
+          }),
+        );
+      };
+      dispatchTouch('touchstart', 200, 300);
+      dispatchTouch('touchmove', 140, 302);
+      dispatchTouch('touchmove', 70, 304);
+      dispatchTouch('touchend', 70, 304);
+    });
+    await expect(sidebar).toHaveAttribute('data-state', 'closed');
     await expect(toggle).toHaveAttribute('data-state', 'closed');
   });
 });

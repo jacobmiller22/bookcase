@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   Library as LibraryIcon,
+  ScanBarcode,
   Settings,
   Users,
 } from 'lucide-react';
@@ -10,15 +11,18 @@ import {
   useLibrary,
 } from '../../composition/AppContext';
 import type { AppViewId } from './navigation';
+import { getSidebarWidthPx } from './useSidebarSwipeGesture';
 
 interface AppSidebarProps {
   isOpen: boolean;
   activeView: AppViewId;
   onClose: () => void;
   onNavigateLibrary: () => void;
+  onNavigateScan: () => void;
   onNavigateSocial: () => void;
-  onOpenSettings: () => void;
+  onNavigateSettings: () => void;
   onDragOffsetChange?: (offsetX: number | null) => void;
+  openDragOffsetX?: number | null;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -26,19 +30,23 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   activeView,
   onClose,
   onNavigateLibrary,
+  onNavigateScan,
   onNavigateSocial,
-  onOpenSettings,
+  onNavigateSettings,
   onDragOffsetChange,
+  openDragOffsetX = null,
 }) => {
   const library = useLibrary();
   const appMetadata = useAppMetadata();
 
   const [dragOffsetX, setDragOffsetX] = useState<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const latestDragOffsetRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setDragOffsetX(null);
+      latestDragOffsetRef.current = null;
       onDragOffsetChange?.(null);
       touchStartRef.current = null;
       return;
@@ -75,13 +83,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     const dy = touch.clientY - start.y;
 
     if (dx < 0 && Math.abs(dx) > Math.abs(dy)) {
+      latestDragOffsetRef.current = dx;
       setDragOffsetX(dx);
       onDragOffsetChange?.(dx);
     }
   };
 
   const handleTouchEnd = () => {
-    if (dragOffsetX !== null && dragOffsetX < -56) {
+    const finalOffset = latestDragOffsetRef.current;
+    latestDragOffsetRef.current = null;
+    if (finalOffset !== null && finalOffset < -56) {
       setDragOffsetX(null);
       onDragOffsetChange?.(null);
       touchStartRef.current = null;
@@ -94,22 +105,47 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   };
 
   const isLibraryActive = activeView === 'library';
+  const isScanActive = activeView === 'scan';
   const isSocialActive = activeView === 'social';
+  const isSettingsActive = activeView === 'settings';
+
+  const isDraggingOpen =
+    !isOpen && openDragOffsetX !== null && openDragOffsetX > 0;
+  const isDraggingClose = isOpen && dragOffsetX !== null;
+  const isDragging = isDraggingOpen || isDraggingClose;
+  const sidebarWidth = getSidebarWidthPx();
+
+  const backdropOpacity = isDraggingOpen
+    ? Math.min(1, openDragOffsetX / sidebarWidth)
+    : isDraggingClose
+      ? Math.max(0, 1 + dragOffsetX / sidebarWidth)
+      : undefined;
+
+  const drawerTransform = isDraggingClose
+    ? `translate3d(${dragOffsetX}px, 0, 0)`
+    : isDraggingOpen
+      ? `translate3d(calc(-100% + ${openDragOffsetX}px), 0, 0)`
+      : undefined;
 
   return (
     <div
       className={`fixed inset-0 z-40 mx-auto w-full max-w-lg overflow-hidden ${
         isOpen ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
-      aria-hidden={!isOpen}
-      inert={!isOpen}
+      aria-hidden={!isOpen && !isDraggingOpen}
+      inert={!isOpen && !isDraggingOpen}
     >
       <div
         data-testid="sidebar-backdrop"
         onClick={onClose}
-        className={`absolute inset-0 bg-slate-950/35 transition-opacity duration-300 ${
-          isOpen ? 'opacity-100' : 'opacity-0'
-        }`}
+        style={
+          backdropOpacity !== undefined
+            ? { opacity: backdropOpacity }
+            : undefined
+        }
+        className={`absolute inset-0 bg-slate-950/35 ${
+          isDragging ? '' : 'transition-opacity duration-300'
+        } ${isOpen ? 'opacity-100' : 'opacity-0'}`}
       />
 
       <aside
@@ -126,12 +162,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         onTouchCancel={handleTouchEnd}
         style={{
           transitionTimingFunction: 'var(--ios-drawer-ease)',
-          ...(dragOffsetX !== null
-            ? { transform: `translate3d(${dragOffsetX}px, 0, 0)` }
-            : {}),
+          ...(drawerTransform ? { transform: drawerTransform } : {}),
         }}
         className={`relative flex h-full w-[var(--sidebar-width)] flex-col border-r border-black/10 bg-[#F2F2F7] shadow-[8px_0_32px_rgba(15,23,42,0.16)] ${
-          dragOffsetX !== null ? '' : 'transition-transform duration-300'
+          isDragging ? '' : 'transition-transform duration-300'
         } ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div
@@ -191,6 +225,40 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  onNavigateScan();
+                  onClose();
+                }}
+                data-testid="sidebar-nav-scan"
+                aria-current={isScanActive ? 'page' : undefined}
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-slate-100 ${
+                  isScanActive ? 'bg-slate-100/80' : 'hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-emerald-600 text-white">
+                  <ScanBarcode className="h-4 w-4" />
+                </span>
+                <span
+                  className={`min-w-0 flex-1 truncate text-[15px] ${
+                    isScanActive
+                      ? 'font-semibold text-slate-900'
+                      : 'font-medium text-slate-800'
+                  }`}
+                >
+                  Scan
+                </span>
+                {isScanActive && (
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-[#007AFF]"
+                  />
+                )}
+              </button>
+
+              <div className="ml-14 border-t border-slate-200/80" />
+
+              <button
+                type="button"
+                onClick={() => {
                   onNavigateSocial();
                   onClose();
                 }}
@@ -231,18 +299,34 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onOpenSettings();
+                  onNavigateSettings();
                 }}
                 data-testid="sidebar-settings-button"
-                className="flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-slate-50 active:bg-slate-100"
+                aria-current={isSettingsActive ? 'page' : undefined}
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-slate-100 ${
+                  isSettingsActive ? 'bg-slate-100/80' : 'hover:bg-slate-50'
+                }`}
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-slate-500 text-white">
                   <Settings className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-slate-800">
+                <span
+                  className={`min-w-0 flex-1 truncate text-[15px] ${
+                    isSettingsActive
+                      ? 'font-semibold text-slate-900'
+                      : 'font-medium text-slate-800'
+                  }`}
+                >
                   Settings
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                {isSettingsActive ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-[#007AFF]"
+                  />
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                )}
               </button>
             </div>
           </section>

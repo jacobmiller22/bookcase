@@ -110,12 +110,13 @@ describe('AppSidebar', () => {
     cleanup();
   });
 
-  it('renders discrete Library, Social, and Settings rows without Unorganized or Bookcases', () => {
+  it('renders discrete Library, Scan, Social, and Settings rows without Unorganized or Bookcases', () => {
     const library = createTestLibrary();
     const onClose = vi.fn();
     const onNavigateLibrary = vi.fn();
+    const onNavigateScan = vi.fn();
     const onNavigateSocial = vi.fn();
-    const onOpenSettings = vi.fn();
+    const onNavigateSettings = vi.fn();
 
     render(
       <AppProvider container={createTestContainer(library)}>
@@ -124,8 +125,9 @@ describe('AppSidebar', () => {
           activeView="library"
           onClose={onClose}
           onNavigateLibrary={onNavigateLibrary}
+          onNavigateScan={onNavigateScan}
           onNavigateSocial={onNavigateSocial}
-          onOpenSettings={onOpenSettings}
+          onNavigateSettings={onNavigateSettings}
         />
       </AppProvider>,
     );
@@ -136,12 +138,18 @@ describe('AppSidebar', () => {
       'Home Collection',
     );
     expect(screen.getByTestId('sidebar-nav-library').textContent).toContain('2');
+    expect(screen.getByTestId('sidebar-nav-scan').textContent).toContain(
+      'Scan',
+    );
     expect(screen.getByTestId('sidebar-nav-social').textContent).toContain(
       'Social',
     );
     expect(screen.getByTestId('sidebar-settings-button').textContent).toContain(
       'Settings',
     );
+    expect(
+      screen.getByTestId('sidebar-settings-button').getAttribute('aria-current'),
+    ).toBeNull();
 
     expect(sidebar.textContent).not.toContain('Unorganized');
     expect(sidebar.textContent).not.toContain('Bookcases');
@@ -151,13 +159,62 @@ describe('AppSidebar', () => {
     expect(onNavigateLibrary).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTestId('sidebar-nav-social'));
-    expect(onNavigateSocial).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('sidebar-nav-scan'));
+    expect(onNavigateScan).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(2);
 
-    fireEvent.click(screen.getByTestId('sidebar-settings-button'));
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('sidebar-nav-social'));
+    expect(onNavigateSocial).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByTestId('sidebar-settings-button'));
+    expect(onNavigateSettings).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
+  it('marks Scan and Settings as current page when active', () => {
+    const library = createTestLibrary();
+    const { rerender } = render(
+      <AppProvider container={createTestContainer(library)}>
+        <AppSidebar
+          isOpen={true}
+          activeView="scan"
+          onClose={vi.fn()}
+          onNavigateLibrary={vi.fn()}
+          onNavigateScan={vi.fn()}
+          onNavigateSocial={vi.fn()}
+          onNavigateSettings={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(
+      screen.getByTestId('sidebar-nav-scan').getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      screen.getByTestId('sidebar-nav-library').getAttribute('aria-current'),
+    ).toBeNull();
+
+    rerender(
+      <AppProvider container={createTestContainer(library)}>
+        <AppSidebar
+          isOpen={true}
+          activeView="settings"
+          onClose={vi.fn()}
+          onNavigateLibrary={vi.fn()}
+          onNavigateScan={vi.fn()}
+          onNavigateSocial={vi.fn()}
+          onNavigateSettings={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(
+      screen.getByTestId('sidebar-settings-button').getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      screen.getByTestId('sidebar-nav-scan').getAttribute('aria-current'),
+    ).toBeNull();
   });
 
   it('closes on backdrop click and Escape key', () => {
@@ -171,8 +228,9 @@ describe('AppSidebar', () => {
           activeView="library"
           onClose={onClose}
           onNavigateLibrary={vi.fn()}
+          onNavigateScan={vi.fn()}
           onNavigateSocial={vi.fn()}
-          onOpenSettings={vi.fn()}
+          onNavigateSettings={vi.fn()}
         />
       </AppProvider>,
     );

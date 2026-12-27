@@ -1,5 +1,3 @@
-export type AppViewId = 'library' | 'scan' | 'social';
+export type AppViewId = 'library' | 'scan' | 'social' | 'settings';
 
-export type PrimaryTabId = 'library' | 'scan';
-
-export type SidebarDestinationId = 'library' | 'social';
+export type SidebarDestinationId = 'library' | 'scan' | 'social' | 'settings';
