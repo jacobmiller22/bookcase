@@ -1,11 +1,8 @@
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import { validateLibrarySnapshot } from '../../domain/libraryOperations';
 import type { CatalogBook, Library } from '../../domain/models';
-import type {
-  BookCatalogPort,
-  CatalogLookupResult,
-  CatalogSearchResult,
-} from '../../ports/BookCatalogPort';
+import type { BookCatalogPort, CatalogLookupResult, CatalogSearchResult } from '../../ports/BookCatalogPort';
+import type { CoverCachePort } from '../../ports/CoverCachePort';
 import type { LibraryRepositoryPort } from '../../ports/LibraryRepositoryPort';
 import type { ClockPort, IdGeneratorPort } from '../../ports/SystemPorts';
 
@@ -109,5 +106,38 @@ export class SequentialIdGenerator implements IdGeneratorPort {
   nextId(): string {
     this.counter += 1;
     return `${this.prefix}-${this.counter}`;
+  }
+}
+
+export class InMemoryCoverCacheAdapter implements CoverCachePort {
+  private readonly urls = new Map<string, string>();
+  public readonly prefetchedUrls: string[] = [];
+  public cleared = false;
+
+  seedCover(remoteUrl: string, objectUrl: string): void {
+    this.urls.set(remoteUrl, objectUrl);
+  }
+
+  getCachedUrl(remoteUrl: string): string | null {
+    return this.urls.get(remoteUrl) ?? null;
+  }
+
+  async resolveCoverUrl(remoteUrl: string): Promise<string | null> {
+    return this.urls.get(remoteUrl) ?? null;
+  }
+
+  async prefetchCovers(
+    remoteUrls: ReadonlyArray<string | null | undefined>,
+  ): Promise<void> {
+    for (const url of remoteUrls) {
+      if (typeof url === 'string' && url.trim().length > 0) {
+        this.prefetchedUrls.push(url);
+      }
+    }
+  }
+
+  async clear(): Promise<void> {
+    this.cleared = true;
+    this.urls.clear();
   }
 }

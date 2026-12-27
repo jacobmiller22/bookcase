@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Search,
   X,
-  BookOpen,
   MapPin,
   Plus,
   CheckCircle2,
@@ -11,6 +10,7 @@ import {
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type { CatalogSearchItem } from '../../application/LibraryService';
 import type { BookLocationSummary, CatalogBook } from '../../domain/models';
+import { BookCover } from '../components/BookCover';
 import { BottomSheet } from '../components/BottomSheet';
 
 interface SearchTabProps {
@@ -174,17 +174,11 @@ export const SearchTab: React.FC<SearchTabProps> = ({
                         data-testid={`local-result-${book.id}`}
                         className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 active:bg-slate-100"
                       >
-                        {book.coverUrl ? (
-                          <img
-                            src={book.coverUrl}
-                            alt={book.title}
-                            className="h-12 w-9 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
-                          />
-                        ) : (
-                          <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
-                            <BookOpen className="h-4 w-4" />
-                          </div>
-                        )}
+                        <BookCover
+                          coverUrl={book.coverUrl}
+                          title={book.title}
+                          size="sm"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-semibold text-slate-900">
                             {book.title}
@@ -249,17 +243,11 @@ export const SearchTab: React.FC<SearchTabProps> = ({
                         className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
-                          {catalogBook.coverUrl ? (
-                            <img
-                              src={catalogBook.coverUrl}
-                              alt={catalogBook.title}
-                              className="h-12 w-9 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
-                            />
-                          ) : (
-                            <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
-                              <BookOpen className="h-4 w-4" />
-                            </div>
-                          )}
+                          <BookCover
+                            coverUrl={catalogBook.coverUrl}
+                            title={catalogBook.title}
+                            size="sm"
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-semibold text-slate-900">
                               {catalogBook.title}
@@ -325,17 +313,11 @@ export const SearchTab: React.FC<SearchTabProps> = ({
         {quickIngestBook && (
           <div className="space-y-4">
             <div className="flex gap-3">
-              {quickIngestBook.coverUrl ? (
-                <img
-                  src={quickIngestBook.coverUrl}
-                  alt={quickIngestBook.title}
-                  className="h-20 w-14 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
-                />
-              ) : (
-                <div className="flex h-20 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-400">
-                  <BookOpen className="h-6 w-6" />
-                </div>
-              )}
+              <BookCover
+                coverUrl={quickIngestBook.coverUrl}
+                title={quickIngestBook.title}
+                size="md"
+              />
               <div className="min-w-0 flex-1">
                 <h3 className="text-base font-semibold text-slate-900">
                   {quickIngestBook.title}

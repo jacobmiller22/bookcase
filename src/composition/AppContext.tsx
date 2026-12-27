@@ -3,6 +3,7 @@ import type { LibraryService } from '../application/LibraryService';
 import type { Library } from '../domain/models';
 import type { AppInstallMetadata } from '../ports/AppMetadataPort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
+import type { CoverCachePort } from '../ports/CoverCachePort';
 import type { HapticsPort } from '../ports/HapticsPort';
 import { createAppContainer, type AppContainer } from './createAppContainer';
 
@@ -44,6 +45,10 @@ export function useHaptics(): HapticsPort {
 
 export function useAppMetadata(): AppInstallMetadata {
   return useAppContainer().appMetadata.getMetadata();
+}
+
+export function useCoverCache(): CoverCachePort {
+  return useAppContainer().coverCache;
 }
 
 export function useLibrary(): Library {

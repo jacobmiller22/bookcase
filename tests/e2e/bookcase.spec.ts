@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+
+const APP_VERSION = (
+  JSON.parse(
+    readFileSync(new URL('../../package.json', import.meta.url), 'utf-8'),
+  ) as { version: string }
+).version;
 
 const ISBN_1 = '9780143127741';
 const ISBN_2 = '9780134685991';
@@ -281,7 +288,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // Verify About Bookcase metadata on initial install
     await expect(page.getByTestId('settings-app-info')).toBeVisible();
-    await expect(page.getByTestId('app-version')).toContainText('v0.1.0');
+    await expect(page.getByTestId('app-version')).toContainText(`v${APP_VERSION}`);
     await expect(page.getByTestId('app-released-at')).not.toBeEmpty();
     await expect(page.getByTestId('app-installed-at')).not.toBeEmpty();
     await expect(page.getByTestId('app-updated-at')).toHaveText('Initial install');
@@ -405,7 +412,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // Verify upgraded app metadata in Settings preserves original installedAt and records upgrade
     await page.getByTestId('settings-button').click();
-    await expect(page.getByTestId('app-version')).toContainText('v0.1.0');
+    await expect(page.getByTestId('app-version')).toContainText(`v${APP_VERSION}`);
     await expect(page.getByTestId('app-installed-at')).toContainText('2026');
     await expect(page.getByTestId('app-updated-at')).not.toHaveText('Initial install');
     await expect(page.getByTestId('app-updated-at')).toContainText('(from v0.0.9)');
@@ -481,5 +488,134 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       expect(tabBox).not.toBeNull();
       expect(tabBox!.height).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  test('optimizes oversized book covers client-side, persists in Cache Storage, and renders offline', async ({
+    page,
+  }) => {
+    const coverUrl = 'https://covers.openlibrary.org/b/id/999999-L.jpg';
+    let coverFetchCount = 0;
+
+    // Generate a real 600x900 PNG buffer inside the browser context so Chromium decodes a genuine oversized cover.
+    await page.goto('/');
+    const largePngBase64 = await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(600, 900);
+      const ctx = canvas.getContext('2d')!;
+      const grad = ctx.createLinearGradient(0, 0, 600, 900);
+      grad.addColorStop(0, '#1e293b');
+      grad.addColorStop(0.5, '#0ea5e9');
+      grad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 600, 900);
+      for (let i = 0; i < 40; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)';
+        ctx.fillRect(20 + i * 12, 40 + i * 18, 120, 80);
+      }
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i += 1) {
+        binary += String.fromCharCode(buf[i]!);
+      }
+      return btoa(binary);
+    });
+    const largePngBuffer = Buffer.from(largePngBase64, 'base64');
+
+    await page.route('https://openlibrary.org/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/books') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            [`ISBN:${ISBN_1}`]: {
+              title: 'Cover Cache Test Book',
+              authors: [{ name: 'Test Author' }],
+              cover: { large: coverUrl },
+              publish_date: '2024',
+              identifiers: { isbn_13: [ISBN_1] },
+            },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({ status: 404, body: '' });
+    });
+
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      coverFetchCount += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+        },
+        body: largePngBuffer,
+      });
+    });
+
+    await page.getByTestId('tab-scan').click();
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText('Cover Cache Test Book');
+
+    await page.getByTestId('tab-library').click();
+    await page.getByTestId('open-unorganized-shelf').click();
+
+    const listCover = page.getByTestId('unorganized-list').getByTestId('book-cover-img');
+    await expect(listCover).toBeVisible();
+    await expect(listCover).toHaveAttribute('src', /^blob:/);
+    await expect
+      .poll(() =>
+        listCover.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+      )
+      .toBe(true);
+
+    // Open BookDetailSheet and verify it also uses the cached blob URL
+    await page.getByTestId('unorganized-list').getByText('Cover Cache Test Book').click();
+    const detailCover = page.getByTestId('book-detail-sheet').getByTestId('book-cover-img');
+    await expect(detailCover).toBeVisible();
+    await expect(detailCover).toHaveAttribute('src', /^blob:/);
+    expect(coverFetchCount).toBe(1);
+
+    // Verify Cache Storage holds an optimized, downscaled (<= 240x360) smaller image
+    const cachedInfo = await page.evaluate(async (url) => {
+      const cache = await caches.open('bookcase-covers-v1');
+      const res = await cache.match(url);
+      if (!res) return null;
+      const blob = await res.blob();
+      const bitmap = await createImageBitmap(blob);
+      const dims = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return {
+        optimizedHeader: res.headers.get('X-Bookcase-Optimized'),
+        type: blob.type,
+        size: blob.size,
+        ...dims,
+      };
+    }, coverUrl);
+
+    expect(cachedInfo).not.toBeNull();
+    expect(cachedInfo!.optimizedHeader).toBe('1');
+    expect(cachedInfo!.size).toBeLessThan(largePngBuffer.byteLength);
+    expect(cachedInfo!.width).toBeLessThanOrEqual(240);
+    expect(cachedInfo!.height).toBeLessThanOrEqual(360);
+
+    // Simulate offline covers host, reload page, and verify cover renders from Cache Storage with 0 network hits
+    await page.unroute('https://covers.openlibrary.org/**');
+    await page.route('https://covers.openlibrary.org/**', (route) => route.abort());
+    const fetchesBeforeReload = coverFetchCount;
+
+    await page.reload();
+    await page.getByTestId('open-unorganized-shelf').click();
+    const offlineCover = page.getByTestId('unorganized-list').getByTestId('book-cover-img');
+    await expect(offlineCover).toBeVisible();
+    await expect(offlineCover).toHaveAttribute('src', /^blob:/);
+    await expect
+      .poll(() =>
+        offlineCover.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+      )
+      .toBe(true);
+    expect(coverFetchCount).toBe(fetchesBeforeReload);
   });
 });

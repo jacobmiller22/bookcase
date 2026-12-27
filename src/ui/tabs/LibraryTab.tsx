@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type { DeleteBookHandling, LibraryBook } from '../../domain/models';
+import { BookCover } from '../components/BookCover';
 
 type LibraryView =
   | null
@@ -255,17 +256,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                         ✓
                       </span>
                     )}
-                    {book.coverUrl ? (
-                      <img
-                        src={book.coverUrl}
-                        alt={book.title}
-                        className="h-12 w-9 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
-                      />
-                    ) : (
-                      <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
-                        <BookOpen className="h-4 w-4" />
-                      </div>
-                    )}
+                    <BookCover
+                      coverUrl={book.coverUrl}
+                      title={book.title}
+                      size="sm"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold text-slate-900">
                         {book.title}

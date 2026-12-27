@@ -1,3 +1,4 @@
+import { BrowserCoverCacheAdapter } from '../adapters/cache/BrowserCoverCacheAdapter';
 import { OpenLibraryCatalogAdapter } from '../adapters/catalog/OpenLibraryCatalogAdapter';
 import { WasmBarcodeScannerAdapter } from '../adapters/scanner/WasmBarcodeScannerAdapter';
 import { LocalStorageLibraryRepository } from '../adapters/storage/LocalStorageLibraryRepository';
@@ -8,6 +9,7 @@ import { SystemClockAdapter } from '../adapters/system/SystemClockAdapter';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
 import type { AppBuildInfo, AppMetadataPort } from '../ports/AppMetadataPort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
+import type { CoverCachePort } from '../ports/CoverCachePort';
 import type { HapticsPort } from '../ports/HapticsPort';
 
 export interface AppContainer {
@@ -15,6 +17,7 @@ export interface AppContainer {
   readonly barcodeScanner: BarcodeScannerPort;
   readonly haptics: HapticsPort;
   readonly appMetadata: AppMetadataPort;
+  readonly coverCache: CoverCachePort;
 }
 
 function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
@@ -34,6 +37,7 @@ export function createAppContainer(): AppContainer {
   const idGenerator = new CryptoIdGeneratorAdapter();
   const haptics = new BrowserHapticsAdapter();
   const appMetadata = new LocalStorageAppMetadataAdapter(resolveBuildInfo(clock), clock);
+  const coverCache = new BrowserCoverCacheAdapter();
 
   const libraryService = new LibraryService({
     repository,
@@ -48,5 +52,6 @@ export function createAppContainer(): AppContainer {
     barcodeScanner,
     haptics,
     appMetadata,
+    coverCache,
   };
 }

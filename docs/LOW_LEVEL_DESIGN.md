@@ -15,8 +15,8 @@ flowchart LR
     UI["src/ui (Thin iPhone-First React + Tailwind PWA)"] --> COMP["src/composition (DI Container)"]
     UI --> APP["src/application (LibraryService Use Cases)"]
     COMP --> APP
-    COMP --> ADAPTERS["src/adapters (LocalStorage, OpenLibrary, WASM Scanner)"]
-    APP --> PORTS["src/ports (Repository, Catalog, Scanner, Clock, Id)"]
+    COMP --> ADAPTERS["src/adapters (LocalStorage, OpenLibrary, CoverCache, WASM Scanner)"]
+    APP --> PORTS["src/ports (Repository, Catalog, CoverCache, Scanner, Clock, Id)"]
     APP --> DOMAIN["src/domain (Pure Entities, Value Objects, Invariants)"]
     PORTS --> DOMAIN
     ADAPTERS --> PORTS
@@ -70,6 +70,7 @@ bookcase/
 │   ├── ports/
 │   │   ├── LibraryRepositoryPort.ts
 │   │   ├── BookCatalogPort.ts
+│   │   ├── CoverCachePort.ts
 │   │   ├── BarcodeScannerPort.ts
 │   │   └── SystemPorts.ts
 │   ├── application/
@@ -77,6 +78,8 @@ bookcase/
 │   │   └── __tests__/
 │   │       └── LibraryService.test.ts
 │   ├── adapters/
+│   │   ├── cache/BrowserCoverCacheAdapter.ts
+│   │   ├── cache/optimizeCoverImage.ts
 │   │   ├── storage/LocalStorageLibraryRepository.ts
 │   │   ├── catalog/OpenLibraryCatalogAdapter.ts
 │   │   ├── scanner/WasmBarcodeScannerAdapter.ts
@@ -84,8 +87,10 @@ bookcase/
 │   │   ├── system/CryptoIdGeneratorAdapter.ts
 │   │   ├── inMemory/InMemoryAdapters.ts
 │   │   └── __tests__/
+│   │       ├── BrowserCoverCacheAdapter.test.ts
 │   │       ├── LocalStorageLibraryRepository.test.ts
-│   │       └── OpenLibraryCatalogAdapter.test.ts
+│   │       ├── OpenLibraryCatalogAdapter.test.ts
+│   │       └── optimizeCoverImage.test.ts
 │   ├── composition/
 │   │   ├── createAppContainer.ts
 │   │   └── AppContext.tsx
@@ -97,12 +102,15 @@ bookcase/
 │   │   │   ├── SearchTab.tsx
 │   │   │   └── UnorganizedTab.tsx
 │   │   └── components/
+│   │       ├── BookCover.tsx
 │   │       ├── ShelfPickerSheet.tsx
 │   │       ├── BookDetailSheet.tsx
 │   │       ├── DuplicateBookSheet.tsx
 │   │       ├── ManualBookSheet.tsx
 │   │       ├── DeleteConfirmSheet.tsx
-│   │       └── SettingsSheet.tsx
+│   │       ├── SettingsSheet.tsx
+│   │       └── __tests__/
+│   │           └── BookCover.test.tsx
 │   └── main.tsx
 ├── tests/e2e/
 │   └── bookcase.spec.ts
@@ -348,6 +356,16 @@ export interface IdGeneratorPort {
 }
 ```
 
+### 5.5 `CoverCachePort.ts`
+```ts
+export interface CoverCachePort {
+  getCachedUrl(remoteUrl: string): string | null;
+  resolveCoverUrl(remoteUrl: string): Promise<string | null>;
+  prefetchCovers(remoteUrls: ReadonlyArray<string | null | undefined>): Promise<void>;
+  clear(): Promise<void>;
+}
+```
+
 ---
 
 ## 6. Application Service Contract (`src/application/LibraryService.ts`)
@@ -432,18 +450,64 @@ export interface CatalogSearchItem {
 - Implements `HapticsPort` (`unlock()`, `triggerScanSuccess()`, `triggerScanWarning()`).
 - Uses `navigator.vibrate` where supported, an iOS 17.4+ Safari `<input type="checkbox" switch />` Taptic pulse on user gesture (`unlock()`), and an unlocked Web Audio API confirmation chime on async scan detection (since iOS Safari blocks programmatic vibration outside direct user gestures).
 
-### 7.4 System & In-Memory Adapters
+### 7.5 Cover Image Resolution, Client-Side Optimization & Browser Caching (`src/adapters/cache/`)
+
+#### Problem Context
+- **Open Library Redirect Chain**: Requests to `https://covers.openlibrary.org/b/id/<id>-M.jpg` traverse two `302` redirects (`covers.openlibrary.org` → uncacheable `archive.org/download/...` → `ia*.us.archive.org/view_archive.php?...` with `Cache-Control: public, max-age=10800`), adding ~1.0–1.5 s latency on cache misses and failing offline.
+- **Why Not `localStorage`**: `LocalStorageLibraryRepository` uses synchronous `localStorage` (~5 MB cap) with rolling `last-good` JSON snapshots; binary/base64 cover blobs must not bloat or risk quota errors on library persistence.
+- **Single Source of Truth**: `vite.config.ts` registers `^https:\/\/covers\.openlibrary\.org\/.*` as `NetworkOnly` in Workbox so the Service Worker never caches raw, unoptimized remote images alongside our optimized Cache Storage bucket.
+
+#### Resolution Flow (`BrowserCoverCacheAdapter` + `<BookCover />`)
+
+```mermaid
+flowchart TD
+    START["BookCover(coverUrl)"] --> NULLCHK{"coverUrl === null?"}
+    NULLCHK -- "Yes" --> EMPTY["Render BookOpen empty box"]
+    NULLCHK -- "No" --> MEM{"getCachedUrl(url) in memoryUrls?"}
+    MEM -- "Hit (0 ms)" --> IMG["Render img src='blob:...'"]
+    MEM -- "Miss" --> PLACEHOLDER["Render framed placeholder box"]
+    PLACEHOLDER --> INFLIGHT{"inFlight.has(url)?"}
+    INFLIGHT -- "Yes" --> JOIN["Await existing Promise"]
+    INFLIGHT -- "No" --> CACHE{"Cache Storage 'bookcase-covers-v1' match?"}
+    CACHE -- "Hit (offline-capable)" --> REG["URL.createObjectURL(blob) -> memoryUrls"]
+    CACHE -- "Miss" --> FETCH["fetch(url, { mode: 'cors', credentials: 'omit' })"]
+    FETCH --> VALID{"response.ok & image/*?"}
+    VALID -- "No" --> FAIL["Return null (keep placeholder, no raw-URL fallback)"]
+    VALID -- "Yes" --> OPT["optimizeCoverImage(rawBlob)"]
+    OPT --> OPTCHK{"Optimized blob != null & size > 0?"}
+    OPTCHK -- "No (1x1 / corrupt)" --> FAIL
+    OPTCHK -- "Yes" --> PUT["cache.put(url, 200 + X-Bookcase-Optimized: 1) & evict > 500"]
+    PUT --> REG
+    REG --> IMG
+    JOIN --> IMG
+```
+
+#### Client-Side Optimization (`src/adapters/cache/optimizeCoverImage.ts`)
+- **Decode**: Uses `createImageBitmap(rawBlob)` (releasing via `bitmap.close()` in `finally`), with an `HTMLImageElement` + temporary object URL fallback when `createImageBitmap` is unavailable.
+- **Placeholder Rejection**: Rejects empty blobs and `<= 1×1` transparent placeholder images (returns `null`, preventing them from being cached).
+- **Bounded Downscale**: `computeTargetDimensions(srcWidth, srcHeight, 240, 360)` preserves aspect ratio with `scale = Math.min(1, 240 / srcWidth, 360 / srcHeight)`—never upscaling, while providing `3×` iPhone Retina sharpness for the `80×112` `BookDetailSheet` slot.
+- **Compact Encoding & iOS Safari Fallback**: Draws onto `OffscreenCanvas` (or `<canvas>`) with high-quality smoothing and encodes to `'image/webp'` at `COVER_ENCODE_QUALITY = 0.8`. Because iOS Safari silently falls back to uncompressed `'image/png'` when WebP canvas encoding is unsupported, the optimizer checks `blob.type === 'image/webp'` and re-encodes to `'image/jpeg'` (`0.8`) if not.
+- **Size Guarantee**: Always returns the downscaled blob when `resized === true`; when `resized === false`, returns whichever of `encodedBlob` or `rawBlob` is smaller.
+
+#### Storage, Eviction & Lifecycle Wiring (`src/adapters/cache/BrowserCoverCacheAdapter.ts`)
+- **Cache Bucket**: `COVER_CACHE_NAME = 'bookcase-covers-v1'`, storing `200 OK` responses with `Content-Type`, `Content-Length`, `X-Bookcase-Optimized: 1`, and `X-Bookcase-Cached-At`.
+- **LRU/FIFO Cap**: `DEFAULT_MAX_CACHED_COVERS = 500`; evicts oldest keys when `cache.keys().length > maxEntries`.
+- **Graceful Degradation**: If `globalThis.caches` is unavailable (e.g., insecure non-HTTPS LAN dev context), `BrowserCoverCacheAdapter` degrades cleanly to in-memory `blob:` URL caching.
+- **Background Prefetch**: `App.tsx` calls `coverCache.prefetchCovers(library.books.map((b) => b.coverUrl))` (bounded concurrency `DEFAULT_PREFETCH_CONCURRENCY = 3`) whenever `library.books` updates so scanned, searched, or imported books warm immediately.
+- **Full Cleanup**: `SettingsSheet.tsx` invokes `coverCache.clear()` on "Delete Entire Library", revoking all in-memory `blob:` URLs and deleting `bookcase-covers-v1`.
+
+### 7.6 System & In-Memory Adapters
 - `SystemClockAdapter`: `new Date().toISOString()`.
 - `CryptoIdGeneratorAdapter`: `crypto.randomUUID()` with safe RFC-4122 v4 fallback using `crypto.getRandomValues` if `randomUUID` is unavailable.
-- `InMemoryAdapters.ts`: `InMemoryLibraryRepository`, `FakeBookCatalog`, `FixedClock`, `SequentialIdGenerator` for deterministic unit tests.
+- `InMemoryAdapters.ts`: `InMemoryLibraryRepository`, `FakeBookCatalog`, `InMemoryCoverCacheAdapter`, `FixedClock`, `SequentialIdGenerator` for deterministic unit tests.
 
 ---
 
 ## 8. Composition Root & Thin iPhone-First UI (`src/composition/`, `src/ui/`)
 
 ### 8.1 `createAppContainer.ts` & `AppContext.tsx`
-- Instantiates `LocalStorageLibraryRepository`, `OpenLibraryCatalogAdapter`, `WasmBarcodeScannerAdapter`, `SystemClockAdapter`, `CryptoIdGeneratorAdapter`, and `LibraryService`.
-- Provides `useLibraryService()` and `useBarcodeScanner()` hooks; `useLibrary()` subscribes to `LibraryService.subscribe`.
+- Instantiates `LocalStorageLibraryRepository`, `OpenLibraryCatalogAdapter`, `BrowserCoverCacheAdapter`, `WasmBarcodeScannerAdapter`, `SystemClockAdapter`, `CryptoIdGeneratorAdapter`, and `LibraryService`.
+- Provides `useLibraryService()`, `useCoverCache()`, `useBarcodeScanner()`, `useHaptics()`, and `useAppMetadata()` hooks; `useLibrary()` subscribes to `LibraryService.subscribe`.
 
 ### 8.2 Layout & Tabs (`src/ui/App.tsx`)
 - Full-height mobile shell (`h-dvh flex flex-col bg-slate-50 text-slate-900`) respecting `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
@@ -453,7 +517,8 @@ export interface CatalogSearchItem {
   2. **Scan** (`ScanTab.tsx`): Full-bleed rear-camera viewfinder with overlaid **Start Scanning** / **Stop Scanning** / **Scan Another** control + immediate stop & frozen frame with detected `ISBN` overlay + sensory confirmation + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
   3. **Search** (`SearchTab.tsx`): Sticky search input → **In Your Library** (instant, location pill) + **Add to Library** (debounced Open Library results, tap to open Quick Ingest sheet) + **"Can't find it? Add manually"**.
 
-### 8.3 Reusable Bottom Sheets (`src/ui/components/`)
+### 8.3 Reusable UI Components & Bottom Sheets (`src/ui/components/`)
+- `BookCover.tsx`: Shared cover renderer (`sm` `36×48`, `md` `56×80`, `lg` `80×112`) used across `LibraryTab`, `SearchTab`, and `BookDetailSheet`. Renders `<BookOpen />` when `coverUrl` is `null`, a framed placeholder box while resolving or if unresolved, and `<img src={resolvedUrl} loading="lazy" decoding="async" />` strictly from `CoverCachePort` (no fallback to raw remote URLs).
 - `ShelfPickerSheet.tsx`: Pick Case → Shelf; includes inline **"Create Case / Shelf"** form when the library is empty or user wants a new destination on the fly.
 - `BookDetailSheet.tsx`: Cover, title, authors, ISBN, current location (`Case › Shelf · #pos` or `Unorganized`), **Place / Move**, **Move to Unorganized**, **Remove Copy**.
 - `DuplicateBookSheet.tsx`: Lists existing copy location(s), **"View / Move Existing"**, and **"Add Another Copy"**.
@@ -466,7 +531,7 @@ export interface CatalogSearchItem {
 ## 9. PWA, Local HTTPS & Cloudflare Workers Static Assets
 
 - **`vite.config.ts`**:
-  - `VitePWA({ registerType: 'autoUpdate', manifest: { name: 'Bookcase', short_name: 'Bookcase', display: 'standalone', orientation: 'portrait', theme_color: '#ffffff', background_color: '#f8fafc', icons: [...] }, workbox: { runtimeCaching: [{ urlPattern: /^https:\/\/openlibrary\.org\/.*/i, handler: 'NetworkOnly' }] } })`
+  - `VitePWA({ registerType: 'autoUpdate', manifest: { name: 'Bookcase', short_name: 'Bookcase', display: 'standalone', orientation: 'portrait', theme_color: '#ffffff', background_color: '#f8fafc', icons: [...] }, workbox: { runtimeCaching: [{ urlPattern: /^https:\/\/openlibrary\.org\/.*/i, handler: 'NetworkOnly' }, { urlPattern: /^https:\/\/covers\.openlibrary\.org\/.*/i, handler: 'NetworkOnly' }] } })`
   - Optional `basicSsl()` from `@vitejs/plugin-basic-ssl` when `process.env.VITE_HTTPS === '1'`.
 - **`cloudflare.config.ts`** (Cloudflare Workers Static Assets via `cf` 1.0):
   - `worker.name: "bookcase"`, `worker.compatibilityDate: "2026-12-27"`, `worker.domains: ["bookcase.jacobmiller22.com"]`, `worker.assets: { notFoundHandling: "single-page-application" }`.
@@ -487,12 +552,13 @@ export interface CatalogSearchItem {
    - `libraryOperations.test.ts`: Case/Shelf CRUD, gap-tolerant non-shifting `position`, safe vs cascade delete, duplicate detection, local search, snapshot validation.
    - `LibraryService.test.ts`: Scan instant-capture, duplicate warning + second copy, offline/not-found manual fallback, search quick-ingest (Unorganized & Shelf), export/import round-trip.
    - `LocalStorageLibraryRepository.test.ts` & `OpenLibraryCatalogAdapter.test.ts`: Storage round-trip, corrupt JSON rejection, Open Library mapping & timeout/offline handling.
+   - `optimizeCoverImage.test.ts`, `BrowserCoverCacheAdapter.test.ts` & `BookCover.test.tsx`: Aspect-preserving downscale, `1×1` rejection, Safari WebP-to-JPEG fallback, Cache Storage hit/miss/eviction, deduplication, and `<BookCover />` non-fallback rendering.
 2. **Type & Boundary Checks (`pnpm run typecheck && pnpm run lint`)**:
    - Zero TypeScript errors; zero ESLint hexagonal boundary violations.
 3. **Production PWA Build (`pnpm run build`)**:
    - Clean `dist/` build with `manifest.webmanifest` and `sw.js`.
 4. **iPhone Viewport E2E (`pnpm run test:e2e`)**:
-   - Playwright at `390×844` against `vite preview` with mocked Open Library routes covering Case/Shelf creation, manual ISBN instant capture + toast organize, duplicate warning + second copy, unified search + quick-ingest, reload persistence, and safe vs typed-confirmation cascade delete.
+   - Playwright at `390×844` against `vite preview` with mocked Open Library routes covering Case/Shelf creation, manual ISBN instant capture + toast organize, duplicate warning + second copy, unified search + quick-ingest, reload persistence, safe vs typed-confirmation cascade delete, and client-side cover downscaling (`<= 240×360`) + `bookcase-covers-v1` Cache Storage offline rendering.
 5. **Manual iPhone Check**:
    - Test `pnpm run dev:https` on iPhone Safari, Add to Home Screen, live rear-camera barcode scan, search, and JSON export.
 
@@ -503,4 +569,5 @@ export interface CatalogSearchItem {
 - **iOS Safari `<video>`**: Must set `playsInline`, `muted`, and `autoPlay` to prevent fullscreen takeover or black viewfinder.
 - **Scanner Frame Flood**: Per-ISBN `2500ms` cooldown + `150ms` cadence prevents duplicate captures.
 - **Open Library Dirty Data**: Search results can contain mixed/invalid ISBNs; normalize and pick the first valid ISBN-13.
+- **iOS Safari Canvas WebP Encoding**: Safari does not support WebP encoding in `canvas.toBlob` / `OffscreenCanvas.convertToBlob` and silently returns `image/png`. `optimizeCoverImage` checks `blob.type === 'image/webp'` and falls back to `image/jpeg` (`0.8`).
 - **Deferred to V1**: Auth/cloud sync, drag-and-drop shelf position shifting, cover-wall UI polish, reading status/lending.

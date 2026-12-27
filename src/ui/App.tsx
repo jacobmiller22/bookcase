@@ -6,7 +6,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { useLibrary, useLibraryService } from '../composition/AppContext';
+import { useCoverCache, useLibrary, useLibraryService } from '../composition/AppContext';
 import type {
   BookLocationSummary,
   CatalogBook,
@@ -38,6 +38,7 @@ interface ToastState {
 export const App: React.FC = () => {
   const library = useLibrary();
   const libraryService = useLibraryService();
+  const coverCache = useCoverCache();
 
   const [activeTab, setActiveTab] = useState<TabId>('library');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -71,6 +72,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [activeTab]);
+
+  useEffect(() => {
+    void coverCache.prefetchCovers(library.books.map((b) => b.coverUrl));
+  }, [coverCache, library.books]);
 
   useEffect(() => {
     if (!toast) return;

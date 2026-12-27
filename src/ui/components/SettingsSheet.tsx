@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Download, Upload, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import {
   useAppMetadata,
+  useCoverCache,
   useLibrary,
   useLibraryService,
 } from '../../composition/AppContext';
@@ -34,6 +35,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const library = useLibrary();
   const libraryService = useLibraryService();
   const appMetadata = useAppMetadata();
+  const coverCache = useCoverCache();
 
   const [libraryName, setLibraryName] = useState(library.name);
   const [nameFeedback, setNameFeedback] = useState<string | null>(null);
@@ -113,6 +115,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const handleDeleteEntireLibrary = () => {
     if (!canDeleteLibrary) return;
     libraryService.resetLibrary();
+    void coverCache.clear();
     setDangerExpanded(false);
     setDangerPhrase('');
     onClose();

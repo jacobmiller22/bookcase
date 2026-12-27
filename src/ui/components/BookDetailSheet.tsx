@@ -1,7 +1,8 @@
 import React from 'react';
-import { BookOpen, MapPin, ArrowRightLeft, Inbox, Trash2 } from 'lucide-react';
+import { MapPin, ArrowRightLeft, Inbox, Trash2 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type { LibraryBook } from '../../domain/models';
+import { BookCover } from './BookCover';
 import { BottomSheet } from './BottomSheet';
 
 interface BookDetailSheetProps {
@@ -43,17 +44,11 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
       {book && (
         <div className="space-y-5">
           <div className="flex gap-4">
-            {book.coverUrl ? (
-              <img
-                src={book.coverUrl}
-                alt={book.title}
-                className="h-28 w-20 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
-              />
-            ) : (
-              <div className="flex h-28 w-20 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-400">
-                <BookOpen className="h-7 w-7" />
-              </div>
-            )}
+            <BookCover
+              coverUrl={book.coverUrl}
+              title={book.title}
+              size="lg"
+            />
             <div className="min-w-0 flex-1 space-y-1">
               <h3 className="text-lg font-semibold leading-snug text-slate-900">
                 {book.title}

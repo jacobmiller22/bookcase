@@ -93,6 +93,10 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/openlibrary\.org\/.*/i,
               handler: 'NetworkOnly',
             },
+            {
+              urlPattern: /^https:\/\/covers\.openlibrary\.org\/.*/i,
+              handler: 'NetworkOnly',
+            },
           ],
         },
       }),
