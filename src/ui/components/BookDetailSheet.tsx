@@ -88,7 +88,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 active:bg-slate-950"
             >
               <ArrowRightLeft className="h-4 w-4" />
-              {location ? 'Move Book' : 'Place in Bookcase'}
+              {location ? 'Move Book' : 'Organize'}
             </button>
 
             {location && (

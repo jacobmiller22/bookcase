@@ -300,7 +300,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 data-testid="quick-ingest-place"
                 className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
               >
-                Place in Bookcase
+                Organize
               </button>
               <button
                 type="button"

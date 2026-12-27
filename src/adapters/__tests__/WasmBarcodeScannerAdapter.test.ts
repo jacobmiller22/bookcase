@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { pickFirstValidIsbn } from '../scanner/WasmBarcodeScannerAdapter';
+import {
+  IsbnFrameConsensus,
+  MAX_MISSED_CANDIDATE_FRAMES,
+  REQUIRED_ISBN_CONFIRMATIONS,
+  pickCandidateIsbn,
+  pickFirstValidIsbn,
+} from '../scanner/WasmBarcodeScannerAdapter';
 
 describe('pickFirstValidIsbn', () => {
   it('returns the normalized ISBN-13 for a valid EAN-13 barcode', () => {
@@ -15,5 +21,119 @@ describe('pickFirstValidIsbn', () => {
   it('converts valid ISBN-10 to ISBN-13 and returns null when no valid ISBN is present', () => {
     expect(pickFirstValidIsbn(['1449373321'])).toBe('9781449373320');
     expect(pickFirstValidIsbn(['52495', '12345'])).toBeNull();
+  });
+});
+
+describe('pickCandidateIsbn', () => {
+  it('returns valid ISBN-13 for valid ISBN-13 and ISBN-10 inputs', () => {
+    expect(pickCandidateIsbn(['9780143127741'])).toEqual({
+      kind: 'valid',
+      value: '9780143127741',
+    });
+    expect(pickCandidateIsbn(['1449373321'])).toEqual({
+      kind: 'valid',
+      value: '9781449373320',
+    });
+  });
+
+  it('returns unverified candidate for 13-digit or 10-char ISBN-like reads with bad checksum', () => {
+    expect(pickCandidateIsbn(['9780143127749'])).toEqual({
+      kind: 'unverified',
+      value: '9780143127749',
+    });
+    expect(pickCandidateIsbn(['1449373329'])).toEqual({
+      kind: 'unverified',
+      value: '1449373329',
+    });
+  });
+
+  it('ignores 5-digit price add-ons and unrelated strings', () => {
+    expect(pickCandidateIsbn(['52495', 'not-an-isbn', '12345'])).toBeNull();
+  });
+});
+
+describe('IsbnFrameConsensus', () => {
+  it('emits low-confidence candidate before confirming on the required frame count', () => {
+    const consensus = new IsbnFrameConsensus();
+
+    const f1 = consensus.observeFrame(['9780143127741']);
+    expect(f1).toEqual({
+      confirmedIsbn: null,
+      candidate: {
+        rawValue: '9780143127741',
+        confirmations: 1,
+        requiredConfirmations: REQUIRED_ISBN_CONFIRMATIONS,
+      },
+      candidateChanged: true,
+    });
+
+    const f2 = consensus.observeFrame(['9780143127741']);
+    expect(f2).toEqual({
+      confirmedIsbn: null,
+      candidate: {
+        rawValue: '9780143127741',
+        confirmations: 2,
+        requiredConfirmations: REQUIRED_ISBN_CONFIRMATIONS,
+      },
+      candidateChanged: true,
+    });
+
+    const f3 = consensus.observeFrame(['9780143127741']);
+    expect(f3).toEqual({
+      confirmedIsbn: '9780143127741',
+      candidate: {
+        rawValue: '9780143127741',
+        confirmations: 3,
+        requiredConfirmations: REQUIRED_ISBN_CONFIRMATIONS,
+      },
+      candidateChanged: true,
+    });
+  });
+
+  it('emits unverified candidate with 0 confirmations and never confirms', () => {
+    const consensus = new IsbnFrameConsensus();
+    for (let i = 0; i < 5; i += 1) {
+      const obs = consensus.observeFrame(['9780143127749']);
+      expect(obs.confirmedIsbn).toBeNull();
+      expect(obs.candidate).toEqual({
+        rawValue: '9780143127749',
+        confirmations: 0,
+        requiredConfirmations: REQUIRED_ISBN_CONFIRMATIONS,
+      });
+    }
+  });
+
+  it('resets confirmation count when a different valid ISBN appears', () => {
+    const consensus = new IsbnFrameConsensus();
+    consensus.observeFrame(['9780143127741']);
+    consensus.observeFrame(['9780143127741']);
+
+    const switched = consensus.observeFrame(['9781449373320']);
+    expect(switched.confirmedIsbn).toBeNull();
+    expect(switched.candidate).toEqual({
+      rawValue: '9781449373320',
+      confirmations: 1,
+      requiredConfirmations: REQUIRED_ISBN_CONFIRMATIONS,
+    });
+    expect(switched.candidateChanged).toBe(true);
+  });
+
+  it('preserves candidate across transient empty frames and clears after maxMissedFrames', () => {
+    const consensus = new IsbnFrameConsensus();
+    consensus.observeFrame(['9780143127741']);
+
+    for (let i = 0; i < MAX_MISSED_CANDIDATE_FRAMES - 1; i += 1) {
+      const miss = consensus.observeFrame([]);
+      expect(miss.confirmedIsbn).toBeNull();
+      expect(miss.candidate?.rawValue).toBe('9780143127741');
+      expect(miss.candidateChanged).toBe(false);
+    }
+
+    const cleared = consensus.observeFrame([]);
+    expect(cleared).toEqual({
+      confirmedIsbn: null,
+      candidate: null,
+      candidateChanged: true,
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { BarcodeDetector } from 'barcode-detector/ponyfill';
 import { normalizeIsbn } from '../../domain/isbn';
 import type {
+  BarcodeScanCandidate,
   BarcodeScannerCallbacks,
   BarcodeScannerPort,
   ScannerError,
@@ -9,6 +10,9 @@ import type {
 
 const SCAN_CADENCE_MS = 150;
 const SUPPORTED_FORMATS = ['ean_13', 'ean_8', 'upc_a'] as const;
+
+export const REQUIRED_ISBN_CONFIRMATIONS = 3;
+export const MAX_MISSED_CANDIDATE_FRAMES = 4;
 
 /**
  * Selects the first detected barcode in a frame that normalizes to a valid ISBN-13,
@@ -26,6 +30,149 @@ export function pickFirstValidIsbn(rawValues: readonly string[]): string | null 
     }
   }
   return null;
+}
+
+/**
+ * Picks either a valid ISBN-13 or an unverified 10/13-digit ISBN-like candidate
+ * (ignoring 5-digit price add-ons and short codes).
+ */
+export function pickCandidateIsbn(
+  rawValues: readonly string[],
+): { readonly kind: 'valid' | 'unverified'; readonly value: string } | null {
+  const validIsbn = pickFirstValidIsbn(rawValues);
+  if (validIsbn) {
+    return { kind: 'valid', value: validIsbn };
+  }
+
+  for (const raw of rawValues) {
+    const clean = raw.replace(/[-\s]/g, '').toUpperCase();
+    if (/^\d{13}$/.test(clean) || /^\d{9}[\dX]$/.test(clean)) {
+      return { kind: 'unverified', value: clean };
+    }
+  }
+
+  return null;
+}
+
+function areCandidatesEqual(
+  a: BarcodeScanCandidate | null,
+  b: BarcodeScanCandidate | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.rawValue === b.rawValue &&
+    a.confirmations === b.confirmations &&
+    a.requiredConfirmations === b.requiredConfirmations
+  );
+}
+
+export interface IsbnFrameObservation {
+  readonly confirmedIsbn: string | null;
+  readonly candidate: BarcodeScanCandidate | null;
+  readonly candidateChanged: boolean;
+}
+
+/**
+ * Tracks multi-frame consensus for detected ISBN barcodes so transient
+ * low-confidence reads can be surfaced before locking onto a confirmed ISBN.
+ */
+export class IsbnFrameConsensus {
+  private readonly requiredConfirmations: number;
+  private readonly maxMissedFrames: number;
+  private validIsbn: string | null = null;
+  private confirmations = 0;
+  private missedFrames = 0;
+  private lastCandidate: BarcodeScanCandidate | null = null;
+
+  constructor(options?: {
+    readonly requiredConfirmations?: number;
+    readonly maxMissedFrames?: number;
+  }) {
+    this.requiredConfirmations =
+      options?.requiredConfirmations ?? REQUIRED_ISBN_CONFIRMATIONS;
+    this.maxMissedFrames = options?.maxMissedFrames ?? MAX_MISSED_CANDIDATE_FRAMES;
+  }
+
+  reset(): void {
+    this.validIsbn = null;
+    this.confirmations = 0;
+    this.missedFrames = 0;
+    this.lastCandidate = null;
+  }
+
+  observeFrame(rawValues: readonly string[]): IsbnFrameObservation {
+    const picked = pickCandidateIsbn(rawValues);
+    const prevCandidate = this.lastCandidate;
+
+    if (picked?.kind === 'valid') {
+      this.missedFrames = 0;
+      if (this.validIsbn === picked.value) {
+        this.confirmations += 1;
+      } else {
+        this.validIsbn = picked.value;
+        this.confirmations = 1;
+      }
+
+      const nextCandidate: BarcodeScanCandidate = {
+        rawValue: picked.value,
+        confirmations: this.confirmations,
+        requiredConfirmations: this.requiredConfirmations,
+      };
+      this.lastCandidate = nextCandidate;
+      const candidateChanged = !areCandidatesEqual(prevCandidate, nextCandidate);
+
+      if (this.confirmations >= this.requiredConfirmations) {
+        return {
+          confirmedIsbn: picked.value,
+          candidate: nextCandidate,
+          candidateChanged,
+        };
+      }
+
+      return {
+        confirmedIsbn: null,
+        candidate: nextCandidate,
+        candidateChanged,
+      };
+    }
+
+    if (picked?.kind === 'unverified') {
+      this.missedFrames = 0;
+      this.validIsbn = null;
+      this.confirmations = 0;
+
+      const nextCandidate: BarcodeScanCandidate = {
+        rawValue: picked.value,
+        confirmations: 0,
+        requiredConfirmations: this.requiredConfirmations,
+      };
+      this.lastCandidate = nextCandidate;
+
+      return {
+        confirmedIsbn: null,
+        candidate: nextCandidate,
+        candidateChanged: !areCandidatesEqual(prevCandidate, nextCandidate),
+      };
+    }
+
+    this.missedFrames += 1;
+    if (this.missedFrames >= this.maxMissedFrames) {
+      const hadPreviousCandidate = prevCandidate !== null;
+      this.reset();
+      return {
+        confirmedIsbn: null,
+        candidate: null,
+        candidateChanged: hadPreviousCandidate,
+      };
+    }
+
+    return {
+      confirmedIsbn: null,
+      candidate: this.lastCandidate,
+      candidateChanged: false,
+    };
+  }
 }
 
 function mapCameraError(error: unknown): ScannerError {
@@ -136,6 +283,7 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
     let stopped = false;
     let scanning = false;
     let timerId: ReturnType<typeof setTimeout> | null = null;
+    const consensus = new IsbnFrameConsensus();
 
     const scheduleNext = () => {
       if (stopped) {
@@ -158,10 +306,14 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
           const rawValues = barcodes
             .map((b) => b.rawValue)
             .filter((v): v is string => typeof v === 'string');
-          const isbn13 = pickFirstValidIsbn(rawValues);
-          if (isbn13) {
-            callbacks.onBarcode(isbn13);
+          const observation = consensus.observeFrame(rawValues);
+          if (observation.confirmedIsbn) {
+            callbacks.onCandidate?.(null);
+            callbacks.onBarcode(observation.confirmedIsbn);
             return;
+          }
+          if (observation.candidateChanged) {
+            callbacks.onCandidate?.(observation.candidate);
           }
         } catch {
           // Transient frame decode errors are ignored so scanning continues smoothly.

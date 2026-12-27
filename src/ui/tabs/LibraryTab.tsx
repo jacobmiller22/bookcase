@@ -458,7 +458,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               data-testid="organize-confirm-button"
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 disabled:opacity-40"
             >
-              Place in Bookcase ({selectedBookIds.size})
+              Organize ({selectedBookIds.size})
             </button>
           </div>
         )}

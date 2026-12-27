@@ -365,6 +365,10 @@ export const App: React.FC = () => {
             onShowToast={showToast}
             onOpenDuplicate={openDuplicate}
             onOpenManualBook={(opts) => setManualBookState(opts)}
+            onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
+            onOrganizeBook={(book) =>
+              setShelfPickerState({ mode: 'move-existing', books: [book] })
+            }
           />
         )}
         {activeView === 'social' && (
@@ -404,7 +408,7 @@ export const App: React.FC = () => {
                   data-testid="toast-place-on-shelf"
                   className="min-h-[36px] rounded-lg bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
                 >
-                  Place Book
+                  Organize
                 </button>
               )}
               <button

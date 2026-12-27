@@ -87,7 +87,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Place Book"
+      title="Organize"
       testId="shelf-picker-sheet"
     >
       <div className="space-y-4">
@@ -302,7 +302,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
               >
                 <Plus className="h-4 w-4" />
-                Create & Place Here
+                Create & Organize Here
               </button>
             </form>
           )}

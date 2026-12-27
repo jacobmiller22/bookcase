@@ -81,6 +81,12 @@ async function navigateViaSidebar(page: Page, testId: string) {
   await page.getByTestId(testId).click();
 }
 
+async function lookupManualIsbn(page: Page, isbn: string) {
+  await page.getByTestId('open-manual-isbn-button').click();
+  await page.getByTestId('manual-isbn-input').fill(isbn);
+  await page.getByTestId('manual-isbn-submit').click();
+}
+
 test.describe('Bookcase V0 iPhone E2E', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -119,15 +125,18 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(
       page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
     ).toBeVisible();
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
 
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
 
+    await expect(page.getByTestId('toast-place-on-shelf')).toHaveText('Organize');
     await page.getByTestId('toast-place-on-shelf').click();
     await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
+    await expect(
+      page.getByTestId('shelf-picker-sheet').getByRole('heading', { name: 'Organize' }),
+    ).toBeVisible();
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
@@ -141,8 +150,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 3. Re-entering same ISBN -> Duplicate Warning displays current Case > Shelf location -> clicking "Add Another Copy" adds copy #2
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
 
     await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
     await expect(page.getByTestId('duplicate-locations-list')).toContainText(
@@ -367,8 +375,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 2. Scan a book -> card appears with regular white bookcase styling (no amber banner)
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText('Unorganized');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
@@ -400,7 +407,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('unorganized-bookshelf-card')).toContainText('Reading Pile');
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await expect(page.getByTestId('scan-tab')).toContainText('instant save to Reading Pile');
+    await expect(page.getByTestId('scan-tab')).not.toContainText('Scan ISBN');
+    await expect(page.getByTestId('scan-tab')).not.toContainText('100% on-device');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
     await page.getByTestId('search-input').fill('Designing');
@@ -677,8 +685,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     });
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText('Cover Cache Test Book');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
@@ -748,8 +755,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.goto('/');
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -846,14 +852,17 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 2. Scan ISBN_1 and place directly into Nightstand
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
 
+    await expect(page.getByTestId('toast-place-on-shelf')).toHaveText('Organize');
     await page.getByTestId('toast-place-on-shelf').click();
     await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
+    await expect(
+      page.getByTestId('shelf-picker-sheet').getByRole('heading', { name: 'Organize' }),
+    ).toBeVisible();
     await page.getByTestId('shelf-picker-cases').getByText('Place in Nightstand').click();
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
@@ -876,8 +885,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       .click();
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
     await expect(page.getByTestId('duplicate-locations-list')).toContainText(
       'Nightstand · #1',
@@ -997,8 +1005,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('toast-banner')).toContainText('Clean Architecture');
 
     // 4. Enter ISBN_1 in ScanTab, then tap + right from ScanTab -> Log Reading Progress
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -1039,6 +1046,76 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('log-progress-reading-section')).toContainText(
       'p. 150 / 616 (24%)',
     );
+  });
+
+  test('overhauls Scan view with compact viewfinder, barcode guide, + ISBN sheet, and post-scan summary actions', async ({
+    page,
+  }) => {
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/');
+
+    // Create a bookcase and shelf for organizing later
+    await page.getByTestId('new-case-button').click();
+    await page.getByTestId('new-case-input').fill('Living Room');
+    await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
+    await page.getByTestId('new-case-submit').click();
+
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
+
+    // Filler copy & inline manual ISBN card are removed; + ISBN button is visible
+    await expect(page.getByTestId('scan-tab')).not.toContainText('Scan ISBN');
+    await expect(page.getByTestId('scan-tab')).not.toContainText('100% on-device');
+    await expect(page.getByTestId('manual-isbn-form')).toHaveCount(0);
+    await expect(page.getByTestId('open-manual-isbn-button')).toBeVisible();
+
+    // Shorter viewfinder with barcode guide SVG inside
+    const viewfinder = page.getByTestId('scanner-viewfinder');
+    await expect(viewfinder).toBeVisible();
+    await expect(viewfinder.getByTestId('scanner-barcode-guide')).toBeVisible();
+    const vfBox = await viewfinder.boundingBox();
+    expect(vfBox).not.toBeNull();
+    expect(vfBox!.width / vfBox!.height).toBeGreaterThan(1.55);
+
+    // Lookup via + ISBN sheet -> transitions to scan-result-summary
+    await lookupManualIsbn(page, ISBN_1);
+
+    const summary = page.getByTestId('scan-result-summary');
+    await expect(summary).toBeVisible();
+    await expect(page.getByTestId('scanner-viewfinder')).toHaveCount(0);
+    await expect(page.getByTestId('scan-result-isbn')).toContainText(ISBN_1);
+    await expect(page.getByTestId('scan-result-title')).toHaveText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('scan-result-author')).toHaveText('Martin Kleppmann');
+
+    const titleBox = await page.getByTestId('scan-result-title').boundingBox();
+    const coverBox = await page.getByTestId('scan-result-cover').boundingBox();
+    expect(titleBox).not.toBeNull();
+    expect(coverBox).not.toBeNull();
+    expect(coverBox!.x).toBeGreaterThan(titleBox!.x);
+
+    // View button opens BookDetailSheet
+    await page.getByTestId('scan-result-view-button').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect(page.getByTestId('book-detail-sheet')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('book-detail-place-move')).toHaveText('Organize');
+    await page
+      .getByTestId('book-detail-sheet')
+      .getByRole('button', { name: /Close/i })
+      .click();
+
+    // Organize button opens ShelfPickerSheet and places book
+    await page.getByTestId('scan-result-organize-button').click();
+    await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
+    await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
+    await expect(page.getByTestId('toast-banner')).toContainText('Living Room › Top Shelf');
+
+    // Scan another resets summary back to viewfinder
+    await page.getByTestId('scan-result-scan-another-button').click();
+    await expect(page.getByTestId('scan-result-summary')).toHaveCount(0);
+    await expect(page.getByTestId('scanner-viewfinder')).toBeVisible();
   });
 });
 
@@ -1379,16 +1456,14 @@ test.describe('Library View Switcher E2E', () => {
     await page.getByTestId('new-case-submit').click();
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
     await page.getByTestId('toast-place-on-shelf').click();
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
-    await page.getByTestId('manual-isbn-input').fill(ISBN_2);
-    await page.getByTestId('manual-isbn-submit').click();
+    await lookupManualIsbn(page, ISBN_2);
     await expect(page.getByTestId('toast-banner')).toContainText('Effective Java');
 
     // Mark DDIA as reading with progress

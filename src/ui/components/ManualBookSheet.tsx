@@ -212,7 +212,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
             data-testid="manual-place-on-shelf"
             className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 active:bg-slate-950"
           >
-            Place in Bookcase
+            Organize
           </button>
           <button
             type="button"

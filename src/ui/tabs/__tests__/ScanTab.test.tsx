@@ -1,0 +1,322 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LibraryService } from '../../../application/LibraryService';
+import { AppProvider } from '../../../composition/AppContext';
+import type { AppContainer } from '../../../composition/createAppContainer';
+import type { CatalogBook, Library } from '../../../domain/models';
+import type {
+  BarcodeScannerCallbacks,
+  BarcodeScannerPort,
+  ScannerSession,
+} from '../../../ports/BarcodeScannerPort';
+import type { BookCatalogPort, CatalogLookupResult, CatalogSearchResult } from '../../../ports/BookCatalogPort';
+import type { CoverCachePort } from '../../../ports/CoverCachePort';
+import type { LibraryRepositoryPort } from '../../../ports/LibraryRepositoryPort';
+import type { ClockPort, IdGeneratorPort } from '../../../ports/SystemPorts';
+import { ScanTab } from '../ScanTab';
+
+class MemoryRepository implements LibraryRepositoryPort {
+  private readonly store = new Map<string, Library>();
+  load(ownerId: string): Library | null {
+    return this.store.get(ownerId) ?? null;
+  }
+  save(library: Library): void {
+    this.store.set(library.ownerId, library);
+  }
+  exportJson(library: Library): string {
+    return JSON.stringify(library);
+  }
+  parseImportJson(json: string): Library {
+    return JSON.parse(json) as Library;
+  }
+}
+
+class FakeCatalog implements BookCatalogPort {
+  private readonly books = new Map<string, CatalogBook>();
+  seed(book: CatalogBook): void {
+    if (book.isbn13) {
+      this.books.set(book.isbn13, book);
+    }
+  }
+  async lookupByIsbn(isbn13: string): Promise<CatalogLookupResult> {
+    const book = this.books.get(isbn13);
+    return book ? { status: 'found', book } : { status: 'not_found' };
+  }
+  async searchByTitle(): Promise<CatalogSearchResult> {
+    return { status: 'ok', books: [] };
+  }
+}
+
+function createTestHarness() {
+  const repository = new MemoryRepository();
+  const catalog = new FakeCatalog();
+  catalog.seed({
+    isbn13: '9781449373320',
+    isbn10: '1449373321',
+    title: 'Designing Data-Intensive Applications',
+    authors: ['Martin Kleppmann'],
+    coverUrl: 'https://covers.openlibrary.org/b/id/123-M.jpg',
+    publishedYear: 2017,
+    pageCount: 616,
+    source: 'open-library',
+  });
+
+  let idCounter = 0;
+  const clock: ClockPort = { nowIso: () => '2026-01-01T00:00:00.000Z' };
+  const idGenerator: IdGeneratorPort = {
+    nextId: () => {
+      idCounter += 1;
+      return `id-${idCounter}`;
+    },
+  };
+
+  const libraryService = new LibraryService({
+    repository,
+    catalog,
+    clock,
+    idGenerator,
+  });
+
+  let activeCallbacks: BarcodeScannerCallbacks | null = null;
+  const stopMock = vi.fn();
+  const startMock = vi.fn(
+    async (_videoEl: HTMLVideoElement, callbacks: BarcodeScannerCallbacks): Promise<ScannerSession> => {
+      activeCallbacks = callbacks;
+      return { stop: stopMock };
+    },
+  );
+
+  const barcodeScanner: BarcodeScannerPort = {
+    isSupported: () => true,
+    start: startMock,
+  };
+
+  const coverCache: CoverCachePort = {
+    getCachedUrl: (url) => (url.includes('123-M') ? 'blob:cover-123' : null),
+    resolveCoverUrl: async (url) => (url.includes('123-M') ? 'blob:cover-123' : null),
+    prefetchCovers: async () => undefined,
+    clear: async () => undefined,
+  };
+
+  const container: AppContainer = {
+    libraryService,
+    barcodeScanner,
+    haptics: {
+      unlock: vi.fn(),
+      triggerScanSuccess: vi.fn(),
+      triggerScanWarning: vi.fn(),
+    },
+    appMetadata: {
+      getMetadata: () => ({
+        version: '0.14.0',
+        buildId: 'test',
+        releasedAt: '2026-01-01T00:00:00.000Z',
+        installedAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: null,
+        previousVersion: null,
+      }),
+    },
+    appUpdater: {
+      checkForUpdate: async () => ({ status: 'up_to_date' }),
+    },
+    coverCache,
+  };
+
+  return {
+    container,
+    libraryService,
+    startMock,
+    stopMock,
+    getCallbacks: () => activeCallbacks,
+  };
+}
+
+describe('ScanTab', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('removes filler copy, shows barcode guide and compact + ISBN button by default', () => {
+    const { container } = createTestHarness();
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(screen.queryByText(/Scan ISBN/i)).toBeNull();
+    expect(screen.queryByText(/100% on-device/i)).toBeNull();
+    expect(screen.queryByTestId('manual-isbn-form')).toBeNull();
+    expect(screen.getByTestId('scanner-barcode-guide')).toBeTruthy();
+    expect(screen.getByTestId('open-manual-isbn-button')).toBeTruthy();
+    expect(screen.getByTestId('open-manual-isbn-button').textContent).toContain('ISBN');
+  });
+
+  it('displays perceived low-confidence ISBN while scanning and clears it when null', async () => {
+    const { container, getCallbacks } = createTestHarness();
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('camera-toggle-button'));
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
+    expect(screen.getByTestId('scanner-barcode-guide')).toBeTruthy();
+
+    getCallbacks()!.onCandidate?.({
+      rawValue: '9781449373320',
+      confirmations: 1,
+      requiredConfirmations: 3,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('low-confidence-isbn').textContent).toContain('9781449373320');
+    });
+
+    getCallbacks()!.onCandidate?.(null);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('low-confidence-isbn')).toBeNull();
+    });
+  });
+
+  it('transitions to scanned book summary with View, Organize, and Scan another actions', async () => {
+    const { container, getCallbacks, startMock } = createTestHarness();
+    const onOpenBookDetail = vi.fn();
+    const onOrganizeBook = vi.fn();
+
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={onOpenBookDetail}
+          onOrganizeBook={onOrganizeBook}
+        />
+      </AppProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('camera-toggle-button'));
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
+    getCallbacks()!.onBarcode('9781449373320');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
+    });
+
+    expect(screen.getByTestId('scan-result-isbn').textContent).toContain('9781449373320');
+    expect(screen.getByTestId('scan-result-title').textContent).toBe(
+      'Designing Data-Intensive Applications',
+    );
+    expect(screen.getByTestId('scan-result-author').textContent).toBe('Martin Kleppmann');
+    expect(
+      screen.getByTestId('scan-result-cover').querySelector('[data-testid="book-cover-img"]'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('scan-result-view-button'));
+    expect(onOpenBookDetail).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('scan-result-organize-button'));
+    expect(onOrganizeBook).toHaveBeenCalledTimes(1);
+
+    // Verify Scan another clears summary and restarts camera
+    fireEvent.click(screen.getByTestId('scan-result-scan-another-button'));
+    await waitFor(() => {
+      expect(startMock).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByTestId('scan-result-summary')).toBeNull();
+  });
+
+  it('clears scanned book summary if the book is removed from the library', async () => {
+    const { container, getCallbacks, libraryService } = createTestHarness();
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('camera-toggle-button'));
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
+    getCallbacks()!.onBarcode('9781449373320');
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
+    });
+
+    const bookId = libraryService.getLibrary().books[0]!.id;
+    libraryService.removeBook(bookId);
+    await waitFor(() => {
+      expect(screen.queryByTestId('scan-result-summary')).toBeNull();
+    });
+  });
+
+  it('opens + ISBN sheet, shows validation error on invalid ISBN, and ingests valid ISBN', async () => {
+    const { container } = createTestHarness();
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('open-manual-isbn-button'));
+    expect(screen.getByTestId('manual-isbn-sheet')).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId('manual-isbn-input'), {
+      target: { value: '12345' },
+    });
+    fireEvent.click(screen.getByTestId('manual-isbn-submit'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-error')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByTestId('manual-isbn-input'), {
+      target: { value: '9781449373320' },
+    });
+    fireEvent.click(screen.getByTestId('manual-isbn-submit'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('manual-isbn-sheet')).toBeNull();
+  });
+});
