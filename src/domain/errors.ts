@@ -43,3 +43,9 @@ export class InvalidLibrarySnapshotError extends DomainError {
     super(`Invalid library snapshot: ${reason}`, 'INVALID_LIBRARY_SNAPSHOT');
   }
 }
+
+export class CannotDeleteDefaultCaseError extends DomainError {
+  constructor() {
+    super('The default bookcase cannot be deleted', 'CANNOT_DELETE_DEFAULT_CASE');
+  }
+}

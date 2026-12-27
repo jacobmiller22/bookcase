@@ -87,6 +87,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await stubOpenLibraryRoutes(page);
     await page.goto('/');
 
+    // 0. Default Unorganized bookcase is hidden when there are 0 unorganized books
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
+
     // 1. Creating a Case with Shelves
     await page.getByTestId('new-case-button').click();
     await page.getByTestId('new-case-input').fill('Living Room Case');
@@ -122,6 +125,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
     await page.getByTestId('tab-library').click();
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
     await page.getByTestId('cases-list').getByText('Living Room Case').click();
     await expect(page.getByTestId('shelves-list')).toContainText(
@@ -309,12 +313,96 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     );
     await expect(page.getByTestId('library-title')).toHaveText('My Library');
     await expect(page.getByTestId('cases-list')).toHaveCount(0);
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByTestId('library-title')).toHaveText('My Library');
     await expect(page.getByTestId('cases-list')).toHaveCount(0);
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
+  });
+
+  test('hides Unorganized when empty, renders it as a regular non-deletable renamable bookcase with info note when populated', async ({
+    page,
+  }) => {
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/');
+
+    // 1. Initially 0 unorganized books -> card is hidden
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
+
+    // 2. Scan a book -> card appears with regular white bookcase styling (no amber banner)
+    await page.getByTestId('tab-scan').click();
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText('Unorganized');
+
+    await page.getByTestId('tab-library').click();
+    const defaultCard = page.getByTestId('unorganized-bookshelf-card');
+    await expect(defaultCard).toBeVisible();
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    const cardBg = await defaultCard.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    expect(cardBg).toBe('rgb(255, 255, 255)');
+
+    // 3. Open detail view -> shows info note, rename button, and NO delete button
+    await page.getByTestId('open-unorganized-shelf').click();
+    await expect(page.getByTestId('unorganized-view')).toBeVisible();
+    await expect(page.getByTestId('default-case-info')).toBeVisible();
+    await expect(page.getByTestId('rename-default-case-button')).toBeVisible();
+    await expect(page.getByTestId('delete-active-case-button')).toHaveCount(0);
+    await expect(
+      page.getByTestId('unorganized-view').getByRole('button', { name: /delete/i }),
+    ).toHaveCount(0);
+
+    // 4. Rename to "Reading Pile" and verify persistence + propagation across app
+    await page.getByTestId('rename-default-case-button').click();
+    await page.getByTestId('rename-default-case-input').fill('Reading Pile');
+    await page.getByTestId('rename-default-case-submit').click();
+    await expect(page.getByTestId('default-case-title')).toHaveText('Reading Pile');
+
+    await page.reload();
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toContainText('Reading Pile');
+
+    await page.getByTestId('tab-scan').click();
+    await expect(page.getByTestId('scan-tab')).toContainText('instant save to Reading Pile');
+
+    await page.getByTestId('tab-search').click();
+    await page.getByTestId('search-input').fill('Designing');
+    await expect(page.getByTestId('local-search-results')).toContainText('Reading Pile');
+    await page.getByTestId('local-search-results').locator('button').first().click();
+    await expect(page.getByTestId('book-detail-location')).toHaveText('Reading Pile');
+    await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
+
+    // 5. Create custom case & organize the only book out -> default bookcase card hides again
+    await page.getByTestId('tab-library').click();
+    await page.getByTestId('new-case-button').click();
+    await page.getByTestId('new-case-input').fill('Study');
+    await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
+    await page.getByTestId('new-case-submit').click();
+
+    await page.getByTestId('open-unorganized-shelf').click();
+    await page.getByTestId('organize-unorganized-button').click();
+    await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
+    await page.getByTestId('back-to-cases').click();
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
+
+    // 6. Unassign the book back -> "Move to Reading Pile" makes the card reappear
+    await page.getByTestId('cases-list').getByText('Study').click();
+    await page
+      .getByTestId('shelves-list')
+      .getByText('Designing Data-Intensive Applications')
+      .click();
+    await expect(page.getByTestId('book-detail-unassign')).toHaveText('Move to Reading Pile');
+    await page.getByTestId('book-detail-unassign').click();
+    await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
+    await page.getByTestId('back-to-cases').click();
+
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toBeVisible();
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toContainText('Reading Pile');
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
   });
 
   test('preserves pre-existing V0 localStorage data across app updates and reloads', async ({

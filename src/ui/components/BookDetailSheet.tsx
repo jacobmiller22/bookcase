@@ -18,6 +18,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
 }) => {
   useLibrary();
   const libraryService = useLibraryService();
+  const defaultCaseName = libraryService.getDefaultCaseName();
 
   const summary = bookId ? libraryService.getBookLocation(bookId) : null;
   const book = summary?.book ?? null;
@@ -74,7 +75,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                 {location.caseName} › {location.shelfName} · #{location.position}
               </span>
             ) : (
-              <span className="text-sm font-medium text-amber-800">Unorganized</span>
+              <span className="text-sm font-medium text-slate-900">{defaultCaseName}</span>
             )}
           </div>
 
@@ -97,7 +98,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100"
               >
                 <Inbox className="h-4 w-4" />
-                Move to Unorganized
+                Move to {defaultCaseName}
               </button>
             )}
 

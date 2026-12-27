@@ -3,6 +3,7 @@ import { Camera, CameraOff, AlertCircle, Keyboard, RotateCcw, CheckCircle2 } fro
 import {
   useBarcodeScanner,
   useHaptics,
+  useLibrary,
   useLibraryService,
 } from '../../composition/AppContext';
 import { normalizeIsbn } from '../../domain/isbn';
@@ -48,9 +49,11 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   onOpenDuplicate,
   onOpenManualBook,
 }) => {
+  useLibrary();
   const barcodeScanner = useBarcodeScanner();
   const haptics = useHaptics();
   const libraryService = useLibraryService();
+  const defaultCaseName = libraryService.getDefaultCaseName();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sessionRef = useRef<ScannerSession | null>(null);
@@ -142,7 +145,10 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           if (source === 'camera') {
             setScanStatusMessage(`Added "${result.book.title}"`);
           }
-          onShowToast(`Added "${result.book.title}" to Unorganized`, result.book.id);
+          onShowToast(
+            `Added "${result.book.title}" to ${libraryService.getDefaultCaseName()}`,
+            result.book.id,
+          );
           if (source === 'manual') {
             setManualIsbn('');
           }
@@ -251,7 +257,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
       <div>
         <h2 className="text-lg font-bold text-slate-900">Scan ISBN</h2>
         <p className="text-xs text-slate-600">
-          100% on-device barcode decoding · instant save to Unorganized
+          100% on-device barcode decoding · instant save to {defaultCaseName}
         </p>
       </div>
 

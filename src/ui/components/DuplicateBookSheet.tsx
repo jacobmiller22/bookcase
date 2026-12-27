@@ -1,6 +1,9 @@
 import React from 'react';
 import { AlertTriangle, MapPin, Plus, Eye } from 'lucide-react';
-import type { BookLocationSummary } from '../../domain/models';
+import {
+  DEFAULT_UNORGANIZED_CASE_NAME,
+  type BookLocationSummary,
+} from '../../domain/models';
 import { BottomSheet } from './BottomSheet';
 
 interface DuplicateBookSheetProps {
@@ -8,6 +11,7 @@ interface DuplicateBookSheetProps {
   onClose: () => void;
   title: string;
   matches: readonly BookLocationSummary[];
+  defaultCaseName?: string;
   onViewExisting: (bookId: string) => void;
   onAddAnotherCopy: () => void;
 }
@@ -17,6 +21,7 @@ export const DuplicateBookSheet: React.FC<DuplicateBookSheetProps> = ({
   onClose,
   title,
   matches,
+  defaultCaseName = DEFAULT_UNORGANIZED_CASE_NAME,
   onViewExisting,
   onAddAnotherCopy,
 }) => {
@@ -58,7 +63,7 @@ export const DuplicateBookSheet: React.FC<DuplicateBookSheetProps> = ({
                   <span className="truncate text-sm font-medium text-slate-900">
                     {match.location
                       ? `${match.location.caseName} › ${match.location.shelfName} · #${match.location.position}`
-                      : 'Unorganized'}
+                      : defaultCaseName}
                   </span>
                 </div>
                 <button

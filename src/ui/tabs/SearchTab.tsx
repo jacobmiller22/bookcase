@@ -37,6 +37,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({
 }) => {
   useLibrary();
   const libraryService = useLibraryService();
+  const defaultCaseName = libraryService.getDefaultCaseName();
 
   const [query, setQuery] = useState('');
   const [catalogItems, setCatalogItems] = useState<readonly CatalogSearchItem[]>([]);
@@ -104,7 +105,10 @@ export const SearchTab: React.FC<SearchTabProps> = ({
       return;
     }
     setQuickIngestBook(null);
-    onShowToast(`Saved "${res.book.title}" to Unorganized`, res.book.id);
+    onShowToast(
+      `Saved "${res.book.title}" to ${libraryService.getDefaultCaseName()}`,
+      res.book.id,
+    );
   };
 
   const handleQuickIngestPlaceOnShelf = (catalogBook: CatalogBook) => {
@@ -192,7 +196,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({
                             <MapPin className="h-3 w-3" />
                             {location
                               ? `${location.caseName} › ${location.shelfName}`
-                              : 'Unorganized'}
+                              : defaultCaseName}
                           </div>
                         </div>
                       </button>
@@ -350,7 +354,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({
                 data-testid="quick-ingest-unorganized"
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50"
               >
-                Save Unorganized
+                Save to {defaultCaseName}
               </button>
             </div>
           </div>

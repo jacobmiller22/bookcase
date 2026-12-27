@@ -1,19 +1,22 @@
 import {
   BookNotFoundError,
+  CannotDeleteDefaultCaseError,
   CaseNotFoundError,
   InvalidLibrarySnapshotError,
   InvalidNameError,
   ShelfNotFoundError,
 } from './errors';
-import type {
-  BookCase,
-  BookLocationSummary,
-  CatalogBook,
-  DeleteBookHandling,
-  Library,
-  LibraryBook,
-  Shelf,
-  ShelfPlacement,
+import {
+  DEFAULT_UNORGANIZED_CASE_ID,
+  DEFAULT_UNORGANIZED_CASE_NAME,
+  type BookCase,
+  type BookLocationSummary,
+  type CatalogBook,
+  type DeleteBookHandling,
+  type Library,
+  type LibraryBook,
+  type Shelf,
+  type ShelfPlacement,
 } from './models';
 
 function requireNonEmptyName(value: string, entity: string): string {
@@ -83,10 +86,29 @@ export function resetLibrary(
   params: { readonly now: string },
 ): Library {
   return {
-    ...library,
+    id: library.id,
+    ownerId: library.ownerId,
     name: 'My Library',
     cases: [],
     books: [],
+    createdAt: library.createdAt,
+    updatedAt: params.now,
+  };
+}
+
+export function getDefaultCaseName(library: Library): string {
+  const trimmed = library.defaultCaseName?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_UNORGANIZED_CASE_NAME;
+}
+
+export function renameDefaultCase(
+  library: Library,
+  params: { readonly name: string; readonly now: string },
+): Library {
+  const name = requireNonEmptyName(params.name, 'Case');
+  return {
+    ...library,
+    defaultCaseName: name,
     updatedAt: params.now,
   };
 }
@@ -153,6 +175,9 @@ export function deleteCase(
     readonly now: string;
   },
 ): Library {
+  if (params.caseId === DEFAULT_UNORGANIZED_CASE_ID) {
+    throw new CannotDeleteDefaultCaseError();
+  }
   findCaseOrThrow(library, params.caseId);
 
   const nextCases = library.cases.filter((c) => c.id !== params.caseId);
@@ -515,6 +540,10 @@ export function validateLibrarySnapshot(raw: unknown): Library {
   const id = assertNonEmptyString(lib.id, 'library.id');
   const ownerId = assertNonEmptyString(lib.ownerId, 'library.ownerId');
   const name = assertNonEmptyString(lib.name, 'library.name');
+  const defaultCaseName =
+    lib.defaultCaseName !== undefined
+      ? assertNonEmptyString(lib.defaultCaseName, 'library.defaultCaseName')
+      : undefined;
   const createdAt = assertNonEmptyString(lib.createdAt, 'library.createdAt');
   const updatedAt = assertNonEmptyString(lib.updatedAt, 'library.updatedAt');
 
@@ -531,6 +560,11 @@ export function validateLibrarySnapshot(raw: unknown): Library {
       throw new InvalidLibrarySnapshotError(`cases[${cIdx}] must be an object`);
     }
     const caseId = assertNonEmptyString(rawCase.id, `cases[${cIdx}].id`);
+    if (caseId === DEFAULT_UNORGANIZED_CASE_ID) {
+      throw new InvalidLibrarySnapshotError(
+        `Case id "${DEFAULT_UNORGANIZED_CASE_ID}" is reserved for the default bookcase`,
+      );
+    }
     if (shelfIndex.has(caseId)) {
       throw new InvalidLibrarySnapshotError(`Duplicate case id: ${caseId}`);
     }
@@ -651,6 +685,7 @@ export function validateLibrarySnapshot(raw: unknown): Library {
     id,
     ownerId,
     name,
+    ...(defaultCaseName !== undefined ? { defaultCaseName } : {}),
     cases,
     books,
     createdAt,

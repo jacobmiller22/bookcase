@@ -9,6 +9,7 @@ import {
   Layers,
   Inbox,
   ArrowRight,
+  Info,
 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type { DeleteBookHandling, LibraryBook } from '../../domain/models';
@@ -54,6 +55,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   const [renamingCaseId, setRenamingCaseId] = useState<string | null>(null);
   const [renameCaseValue, setRenameCaseValue] = useState('');
 
+  // Rename Default Case state
+  const [isRenamingDefaultCase, setIsRenamingDefaultCase] = useState(false);
+  const [renameDefaultCaseValue, setRenameDefaultCaseValue] = useState('');
+
   // Add Shelf state
   const [showNewShelfForm, setShowNewShelfForm] = useState(false);
   const [newShelfName, setNewShelfName] = useState('');
@@ -64,6 +69,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
   const sortedCases = [...library.cases].sort((a, b) => a.order - b.order);
   const unorganizedBooks = libraryService.getUnorganizedBooks();
+  const defaultCaseName = libraryService.getDefaultCaseName();
+  const hasUnorganizedBooks = unorganizedBooks.length > 0;
+  const visibleCaseCount = sortedCases.length + (hasUnorganizedBooks ? 1 : 0);
 
   const activeCase =
     selectedView?.kind === 'case'
@@ -88,6 +96,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     libraryService.renameCase(caseId, trimmed);
     setRenamingCaseId(null);
     setRenameCaseValue('');
+  };
+
+  const handleRenameDefaultCase = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = renameDefaultCaseValue.trim();
+    if (!trimmed) return;
+    libraryService.renameDefaultCase(trimmed);
+    setIsRenamingDefaultCase(false);
+    setRenameDefaultCaseValue('');
   };
 
   const handleAddShelf = (e: React.FormEvent, caseId: string) => {
@@ -150,6 +167,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             onClick={() => {
               setIsOrganizing(false);
               setSelectedBookIds(new Set());
+              setIsRenamingDefaultCase(false);
+              setRenameDefaultCaseValue('');
               setSelectedView(null);
             }}
             data-testid="back-to-cases"
@@ -159,16 +178,32 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             All Bookcases
           </button>
 
-          {unorganizedBooks.length > 0 && !isOrganizing && (
-            <button
-              type="button"
-              onClick={handleOrganizeClick}
-              data-testid="organize-unorganized-button"
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              Organize
-              <ArrowRight className="h-4 w-4" />
-            </button>
+          {!isOrganizing && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRenamingDefaultCase(true);
+                  setRenameDefaultCaseValue(defaultCaseName);
+                }}
+                aria-label={`Rename ${defaultCaseName}`}
+                data-testid="rename-default-case-button"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              {unorganizedBooks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleOrganizeClick}
+                  data-testid="organize-unorganized-button"
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  Organize
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           )}
 
           {isOrganizing && (
@@ -202,11 +237,65 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           )}
         </div>
 
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Unorganized</h2>
-          <p className="text-xs text-slate-600">
-            Default bookshelf · {unorganizedBooks.length}{' '}
-            {unorganizedBooks.length === 1 ? 'book' : 'books'} waiting to be shelved
+        {isRenamingDefaultCase ? (
+          <form
+            onSubmit={handleRenameDefaultCase}
+            data-testid="rename-default-case-form"
+            className="flex gap-2 rounded-xl border border-slate-200 bg-white p-3"
+          >
+            <input
+              type="text"
+              value={renameDefaultCaseValue}
+              onChange={(e) => setRenameDefaultCaseValue(e.target.value)}
+              aria-label="Default bookcase name"
+              data-testid="rename-default-case-input"
+              autoFocus
+              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setIsRenamingDefaultCase(false);
+                setRenameDefaultCaseValue('');
+              }}
+              data-testid="rename-default-case-cancel"
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-testid="rename-default-case-submit"
+              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+            >
+              Save
+            </button>
+          </form>
+        ) : (
+          <div>
+            <h2
+              className="text-xl font-bold text-slate-900"
+              data-testid="default-case-title"
+            >
+              {defaultCaseName}
+            </h2>
+            <p className="text-xs text-slate-600">
+              Default bookcase · {unorganizedBooks.length}{' '}
+              {unorganizedBooks.length === 1 ? 'book' : 'books'} waiting to be shelved
+            </p>
+          </div>
+        )}
+
+        <div
+          className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-100/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600"
+          data-testid="default-case-info"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+          <p>
+            This is your default bookcase. Newly scanned or unassigned books land here
+            automatically as a single list without shelves, and it can&apos;t be deleted
+            (though you can rename it). Create custom bookcases with shelves for more
+            organization.
           </p>
         </div>
 
@@ -589,7 +678,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         <div>
           <h2 className="text-lg font-bold text-slate-900">Bookcases</h2>
           <p className="text-xs text-slate-600">
-            {sortedCases.length} {sortedCases.length === 1 ? 'case' : 'cases'} ·{' '}
+            {visibleCaseCount} {visibleCaseCount === 1 ? 'case' : 'cases'} ·{' '}
             {library.books.length} total {library.books.length === 1 ? 'book' : 'books'}
           </p>
         </div>
@@ -664,95 +753,111 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         </form>
       )}
 
-      {/* Built-in default Unorganized bookshelf */}
-      <div
-        className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 shadow-xs"
-        data-testid="unorganized-bookshelf-card"
-      >
-        <button
-          type="button"
-          onClick={() => setSelectedView({ kind: 'unorganized' })}
-          data-testid="open-unorganized-shelf"
-          className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
-            <Inbox className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-sm font-semibold text-slate-900">
-                Unorganized
-              </span>
-              {unorganizedBooks.length > 0 && (
-                <span
-                  data-testid="unorganized-count"
-                  className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-900 px-1.5 text-[11px] font-bold text-white"
-                >
-                  {unorganizedBooks.length}
-                </span>
-              )}
+      {(hasUnorganizedBooks || sortedCases.length > 0) && (
+        <div className="space-y-2.5">
+          {hasUnorganizedBooks && (
+            <div
+              className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
+              data-testid="unorganized-bookshelf-card"
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedView({ kind: 'unorganized' })}
+                data-testid="open-unorganized-shelf"
+                className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                  <BookOpen className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-semibold text-slate-900">
+                      {defaultCaseName}
+                    </span>
+                    <span
+                      data-testid="unorganized-count"
+                      className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-900 px-1.5 text-[11px] font-bold text-white"
+                    >
+                      {unorganizedBooks.length}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    Default bookcase · {unorganizedBooks.length}{' '}
+                    {unorganizedBooks.length === 1 ? 'book' : 'books'}
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </button>
             </div>
-            <div className="text-xs text-slate-600">
-              Default bookshelf · {unorganizedBooks.length}{' '}
-              {unorganizedBooks.length === 1 ? 'book' : 'books'}
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-        </button>
-      </div>
+          )}
 
-      {sortedCases.length === 0 ? (
+          {sortedCases.length > 0 && (
+            <div className="space-y-2.5" data-testid="cases-list">
+              {sortedCases.map((bookCase) => {
+                const bookCount = library.books.filter(
+                  (b) => b.placement?.caseId === bookCase.id,
+                ).length;
+
+                return (
+                  <div
+                    key={bookCase.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
+                    data-testid={`case-card-${bookCase.id}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedView({ kind: 'case', caseId: bookCase.id });
+                        const firstShelf = [...bookCase.shelves].sort(
+                          (a, b) => a.order - b.order,
+                        )[0];
+                        setExpandedShelfId(firstShelf?.id ?? null);
+                      }}
+                      data-testid={`open-case-${bookCase.id}`}
+                      className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                        <BookOpen className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold text-slate-900">
+                          {bookCase.name}
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          {bookCase.shelves.length}{' '}
+                          {bookCase.shelves.length === 1 ? 'shelf' : 'shelves'} · {bookCount}{' '}
+                          {bookCount === 1 ? 'book' : 'books'}
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {sortedCases.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
           <Layers className="mx-auto h-7 w-7 text-slate-400" />
-          <h3 className="mt-2 text-sm font-semibold text-slate-900">No custom cases yet</h3>
+          <h3 className="mt-2 text-sm font-semibold text-slate-900">
+            {hasUnorganizedBooks ? 'No custom cases yet' : 'No bookcases yet'}
+          </h3>
           <p className="mt-1 text-xs text-slate-600">
-            Tap <strong>New Case</strong> to mirror your physical bookshelves, or scan books
-            into your default Unorganized shelf above.
+            {hasUnorganizedBooks ? (
+              <>
+                Tap <strong>New Case</strong> to create bookcases with shelves and organize
+                books out of {defaultCaseName}.
+              </>
+            ) : (
+              <>
+                Tap <strong>New Case</strong> to mirror your physical bookshelves, or scan a
+                book to add it to {defaultCaseName}.
+              </>
+            )}
           </p>
-        </div>
-      ) : (
-        <div className="space-y-2.5" data-testid="cases-list">
-          {sortedCases.map((bookCase) => {
-            const bookCount = library.books.filter(
-              (b) => b.placement?.caseId === bookCase.id,
-            ).length;
-
-            return (
-              <div
-                key={bookCase.id}
-                className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
-                data-testid={`case-card-${bookCase.id}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedView({ kind: 'case', caseId: bookCase.id });
-                    const firstShelf = [...bookCase.shelves].sort(
-                      (a, b) => a.order - b.order,
-                    )[0];
-                    setExpandedShelfId(firstShelf?.id ?? null);
-                  }}
-                  data-testid={`open-case-${bookCase.id}`}
-                  className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                    <BookOpen className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-slate-900">
-                      {bookCase.name}
-                    </div>
-                    <div className="text-xs text-slate-600">
-                      {bookCase.shelves.length}{' '}
-                      {bookCase.shelves.length === 1 ? 'shelf' : 'shelves'} · {bookCount}{' '}
-                      {bookCount === 1 ? 'book' : 'books'}
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                </button>
-              </div>
-            );
-          })}
         </div>
       )}
     </div>

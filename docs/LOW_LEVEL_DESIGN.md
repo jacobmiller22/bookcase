@@ -266,9 +266,11 @@ export class InvalidLibrarySnapshotError extends DomainError {
 All functions are pure and return a new immutable `Library` (updating `updatedAt = now` on mutations):
 - `createEmptyLibrary({ id, ownerId, name, now }): Library`
 - `renameLibrary(library, { name, now }): Library`
+- `getDefaultCaseName(library): string` — returns `library.defaultCaseName` (trimmed) or `'Unorganized'`.
+- `renameDefaultCase(library, { name, now }): Library` — validates non-empty name and updates `defaultCaseName`.
 - `createCase(library, { id, name, initialShelfNames?, shelfIds?, now }): Library` — trims/validates non-empty name; appends with `order = maxCaseOrder + 1`. Optionally creates initial shelves in the same atomic transition.
 - `renameCase(library, { caseId, name, now }): Library`
-- `deleteCase(library, { caseId, bookHandling, now }): Library`
+- `deleteCase(library, { caseId, bookHandling, now }): Library` — throws `CannotDeleteDefaultCaseError` if `caseId === DEFAULT_UNORGANIZED_CASE_ID`.
   - `'unassign'`: sets `placement = null` for all books where `book.placement?.caseId === caseId`.
   - `'delete'`: filters out all books where `book.placement?.caseId === caseId`.
 - `addShelf(library, { caseId, shelfId, name, now }): Library` — validates non-empty name; appends shelf with `order = maxShelfOrder + 1`.
@@ -513,7 +515,7 @@ flowchart TD
 - Full-height mobile shell (`h-dvh flex flex-col bg-slate-50 text-slate-900`) respecting `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
 - Top bar: Library title + Settings gear icon (`SettingsSheet`).
 - 3-tab bottom navigation (`min-h-[44px]` touch targets):
-  1. **Library** (`LibraryTab.tsx`): Built-in **Unorganized** default bookshelf at the top (with live count and a single **"Organize"** header button for 1-tap or multi-select shelf placement) + custom Cases with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
+  1. **Library** (`LibraryTab.tsx`): Built-in **Unorganized** default bookcase at the top (hidden when 0 unorganized books, styled as a regular non-deletable bookcase card when populated, renamable via `renameDefaultCase`, with an explanatory info callout inside its detail view and a single **"Organize"** header button for 1-tap or multi-select shelf placement) + custom Cases with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
   2. **Scan** (`ScanTab.tsx`): Full-bleed rear-camera viewfinder with overlaid **Start Scanning** / **Stop Scanning** / **Scan Another** control + immediate stop & frozen frame with detected `ISBN` overlay + sensory confirmation + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
   3. **Search** (`SearchTab.tsx`): Sticky search input → **In Your Library** (instant, location pill) + **Add to Library** (debounced Open Library results, tap to open Quick Ingest sheet) + **"Can't find it? Add manually"**.
 

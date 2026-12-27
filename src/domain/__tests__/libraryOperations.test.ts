@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BookNotFoundError,
+  CannotDeleteDefaultCaseError,
   CaseNotFoundError,
   InvalidLibrarySnapshotError,
   InvalidNameError,
@@ -15,11 +16,13 @@ import {
   deleteShelf,
   findDuplicateBooks,
   getBooksOnShelf,
+  getDefaultCaseName,
   getUnorganizedBooks,
   nextShelfPosition,
   placeBookOnShelf,
   removeBook,
   renameCase,
+  renameDefaultCase,
   renameLibrary,
   renameShelf,
   resetLibrary,
@@ -27,7 +30,7 @@ import {
   unassignBook,
   validateLibrarySnapshot,
 } from '../libraryOperations';
-import type { CatalogBook } from '../models';
+import { DEFAULT_UNORGANIZED_CASE_ID, type CatalogBook } from '../models';
 
 const NOW = '2026-01-01T10:00:00.000Z';
 const LATER = '2026-01-01T11:00:00.000Z';
@@ -292,5 +295,59 @@ describe('libraryOperations', () => {
     expect(reset.cases).toEqual([]);
     expect(reset.books).toEqual([]);
     expect(reset.updatedAt).toBe(LATER);
+  });
+
+  it('supports renaming the default bookcase, prevents deleting it, and resets its name on resetLibrary', () => {
+    let lib = createEmptyLibrary({ id: 'lib-1', ownerId: 'local-user', name: 'Home', now: NOW });
+    expect(getDefaultCaseName(lib)).toBe('Unorganized');
+
+    expect(() => renameDefaultCase(lib, { name: '   ', now: LATER })).toThrow(InvalidNameError);
+    lib = renameDefaultCase(lib, { name: '  Reading Pile  ', now: LATER });
+    expect(getDefaultCaseName(lib)).toBe('Reading Pile');
+    expect(lib.defaultCaseName).toBe('Reading Pile');
+    expect(lib.updatedAt).toBe(LATER);
+
+    expect(() =>
+      deleteCase(lib, {
+        caseId: DEFAULT_UNORGANIZED_CASE_ID,
+        bookHandling: 'unassign',
+        now: LATER,
+      }),
+    ).toThrow(CannotDeleteDefaultCaseError);
+
+    expect(
+      validateLibrarySnapshot({
+        schemaVersion: 1,
+        library: lib,
+      }).defaultCaseName,
+    ).toBe('Reading Pile');
+
+    expect(() =>
+      validateLibrarySnapshot({
+        schemaVersion: 1,
+        library: { ...lib, defaultCaseName: '   ' },
+      }),
+    ).toThrow(InvalidLibrarySnapshotError);
+
+    expect(() =>
+      validateLibrarySnapshot({
+        schemaVersion: 1,
+        library: {
+          ...lib,
+          cases: [
+            {
+              id: DEFAULT_UNORGANIZED_CASE_ID,
+              name: 'Hijack',
+              order: 1,
+              shelves: [],
+            },
+          ],
+        },
+      }),
+    ).toThrow(InvalidLibrarySnapshotError);
+
+    const reset = resetLibrary(lib, { now: LATER });
+    expect(getDefaultCaseName(reset)).toBe('Unorganized');
+    expect(reset.defaultCaseName).toBeUndefined();
   });
 });

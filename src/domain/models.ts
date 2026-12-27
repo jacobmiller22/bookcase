@@ -1,7 +1,11 @@
+export const DEFAULT_UNORGANIZED_CASE_NAME = 'Unorganized';
+export const DEFAULT_UNORGANIZED_CASE_ID = 'system:unorganized';
+
 export interface Library {
   readonly id: string;
   readonly ownerId: string;
   readonly name: string;
+  readonly defaultCaseName?: string;
   readonly cases: readonly BookCase[];
   readonly books: readonly LibraryBook[];
   readonly createdAt: string;

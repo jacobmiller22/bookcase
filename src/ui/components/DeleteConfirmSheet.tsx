@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import type { DeleteBookHandling } from '../../domain/models';
+import {
+  DEFAULT_UNORGANIZED_CASE_NAME,
+  type DeleteBookHandling,
+} from '../../domain/models';
 import { BottomSheet } from './BottomSheet';
 
 interface DeleteConfirmSheetProps {
@@ -8,6 +11,7 @@ interface DeleteConfirmSheetProps {
   targetType: 'case' | 'shelf';
   targetName: string;
   bookCount: number;
+  defaultCaseName?: string;
   onConfirm: (bookHandling: DeleteBookHandling) => void;
 }
 
@@ -17,6 +21,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
   targetType,
   targetName,
   bookCount,
+  defaultCaseName = DEFAULT_UNORGANIZED_CASE_NAME,
   onConfirm,
 }) => {
   const [bookHandling, setBookHandling] = useState<DeleteBookHandling>('unassign');
@@ -74,10 +79,10 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
             />
             <div className="text-sm">
               <div className="font-semibold text-slate-900">
-                Keep books (move to Unorganized)
+                Keep books (move to {defaultCaseName})
               </div>
               <div className="text-xs text-slate-600">
-                Safe default. Books remain in your library under Unorganized.
+                Safe default. Books remain in your library under {defaultCaseName}.
               </div>
             </div>
           </label>

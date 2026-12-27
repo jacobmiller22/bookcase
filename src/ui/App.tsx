@@ -39,6 +39,7 @@ export const App: React.FC = () => {
   const library = useLibrary();
   const libraryService = useLibraryService();
   const coverCache = useCoverCache();
+  const defaultCaseName = libraryService.getDefaultCaseName();
 
   const [activeTab, setActiveTab] = useState<TabId>('library');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -183,7 +184,10 @@ export const App: React.FC = () => {
       return;
     }
     setManualBookState(null);
-    showToast(`Saved "${res.book.title}" to Unorganized`, res.book.id);
+    showToast(
+      `Saved "${res.book.title}" to ${libraryService.getDefaultCaseName()}`,
+      res.book.id,
+    );
   };
 
   const handleToastPlaceOnShelf = () => {
@@ -379,6 +383,7 @@ export const App: React.FC = () => {
         onClose={() => setDuplicateState(null)}
         title={duplicateState?.title ?? ''}
         matches={duplicateState?.matches ?? []}
+        defaultCaseName={defaultCaseName}
         onViewExisting={(bookId) => {
           setDuplicateState(null);
           setDetailBookId(bookId);
@@ -396,6 +401,7 @@ export const App: React.FC = () => {
         initialIsbn={manualBookState?.initialIsbn}
         initialTitle={manualBookState?.initialTitle}
         reasonMessage={manualBookState?.reasonMessage}
+        defaultCaseName={defaultCaseName}
         onSaveUnorganized={(input) => handleManualSaveUnorganized(input)}
         onPlaceOnShelf={(input) => {
           setManualBookState(null);
@@ -409,6 +415,7 @@ export const App: React.FC = () => {
         targetType={deleteConfirmState?.targetType ?? 'case'}
         targetName={deleteConfirmState?.targetName ?? ''}
         bookCount={deleteConfirmState?.bookCount ?? 0}
+        defaultCaseName={defaultCaseName}
         onConfirm={(bookHandling) => {
           deleteConfirmState?.onConfirm(bookHandling);
         }}

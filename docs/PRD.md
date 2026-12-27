@@ -66,8 +66,8 @@ A single search bar queries both your personal inventory and the external catalo
    - Tapping **"Add"** opens a Quick Ingest bottom sheet with explicit **"Save Unorganized"** and **"Place on Shelf"** (Case → Shelf picker) buttons.
 - Includes a **"Can't find it? Add manually"** action at the bottom of search results.
 
-### FR-6: Default Unorganized Bookshelf & Data Portability
-- **Unorganized Default Bookshelf**: Rendered as a built-in default shelf at the top of the **Library** tab (`placement === null`, newest first), showing a live count badge and a single **"Organize"** button in the header (opening the shelf picker directly for 1 book, or multi-select mode to batch-place selected books). If the library has no custom Cases/Shelves yet, the picker supports inline quick-creation of a Case and Shelf.
+### FR-6: Default Unorganized Bookcase & Data Portability
+- **Unorganized Default Bookcase**: A special built-in bookcase (default name `Unorganized`, `placement === null`, newest first) that cannot be deleted, can be renamed, and is hidden from the **Bookcases** list when it has 0 unorganized books. When populated, it renders as a regular bookcase card with a live count badge; opening it displays an informational note explaining why it behaves differently from custom bookcases (single flat list without shelves, non-deletable, renamable) and a single **"Organize"** button in the header (opening the shelf picker directly for 1 book, or multi-select mode to batch-place selected books). If the library has no custom Cases/Shelves yet, the picker supports inline quick-creation of a Case and Shelf.
 - **JSON Export / Import (Settings)**:
   - **Export**: Downloads a versioned `.json` backup of the entire library (`schemaVersion: 1`) to protect against iOS Safari `localStorage` eviction.
   - **Import**: Loads a `.json` backup file, validates all domain invariants before applying, and replaces the local library cleanly (or surfaces a clear validation error without corrupting existing data).
@@ -80,7 +80,7 @@ A single search bar queries both your personal inventory and the external catalo
   - Designed for `390×844` portrait viewports using `100dvh` and `env(safe-area-inset-top)` / `env(safe-area-inset-bottom)`.
   - Standalone PWA metadata (`apple-mobile-web-app-capable`, `viewport-fit=cover`, manifest icons) for Add to Home Screen.
   - Minimum `44×44px` tap targets on interactive controls.
-  - 3-tab thumb-reachable bottom navigation: **Library** (including the built-in **Unorganized** default bookshelf), **Scan**, **Search**, plus a top-right **Settings** button.
+  - 3-tab thumb-reachable bottom navigation: **Library** (including the built-in **Unorganized** default bookcase when populated), **Scan**, **Search**, plus a top-right **Settings** button.
 - **Privacy**: All camera frames and barcode decoding stay strictly on-device. No analytics, tracking, or image uploads.
 - **HTTPS Secure Context Requirement**: iOS Safari requires HTTPS for `getUserMedia` (camera) and Service Workers on LAN or remote origins (`http://localhost` is exempt on desktop). Local iPhone testing uses HTTPS dev serving (`dev:https`), and production hosting uses standard HTTPS.
 - **Offline & Update Persistence**: Browsing Cases/Shelves, organizing books, searching **In Your Library**, manual book entry, and JSON export/import all work 100% offline. App deployments and schema updates never wipe `localStorage`—all updates preserve the primary storage key, maintain a rolling last-good backup, run forward schema migrations, and surface a non-destructive recovery screen if stored data cannot be read. (Note: on iOS, Safari browser tabs and Add-to-Home-Screen PWAs maintain separate `localStorage` containers; use JSON Export/Import in Settings if moving between them.)

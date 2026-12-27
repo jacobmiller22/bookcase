@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { normalizeIsbn } from '../../domain/isbn';
+import { DEFAULT_UNORGANIZED_CASE_NAME } from '../../domain/models';
 import { BottomSheet } from './BottomSheet';
 
 export interface ManualBookInput {
@@ -15,6 +16,7 @@ interface ManualBookSheetProps {
   initialIsbn?: string;
   initialTitle?: string;
   reasonMessage?: string;
+  defaultCaseName?: string;
   onSaveUnorganized: (input: ManualBookInput) => void;
   onPlaceOnShelf: (input: ManualBookInput) => void;
 }
@@ -25,6 +27,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
   initialIsbn = '',
   initialTitle = '',
   reasonMessage,
+  defaultCaseName = DEFAULT_UNORGANIZED_CASE_NAME,
   onSaveUnorganized,
   onPlaceOnShelf,
 }) => {
@@ -217,7 +220,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
             data-testid="manual-save-unorganized"
             className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100"
           >
-            Save Unorganized
+            Save to {defaultCaseName}
           </button>
         </div>
       </div>

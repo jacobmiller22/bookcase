@@ -104,6 +104,21 @@ describe('migrateLibrarySnapshot', () => {
     ]);
   });
 
+  it('preserves optional defaultCaseName losslessly during snapshot migration', () => {
+    const withDefaultCaseName = {
+      ...GOLDEN_V0_SNAPSHOT,
+      library: {
+        ...GOLDEN_V0_SNAPSHOT.library,
+        defaultCaseName: 'To Shelve',
+      },
+    };
+
+    const result = migrateLibrarySnapshot(withDefaultCaseName);
+    expect(result.migratedFromVersion).toBeNull();
+    expect(result.library).toEqual(withDefaultCaseName.library);
+    expect(result.library.defaultCaseName).toBe('To Shelve');
+  });
+
   it('rejects unknown future schemaVersion with a descriptive error', () => {
     expect(() =>
       migrateLibrarySnapshot({

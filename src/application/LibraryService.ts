@@ -9,10 +9,12 @@ import {
   deleteShelf,
   findDuplicateBooks,
   getBooksOnShelf,
+  getDefaultCaseName,
   getUnorganizedBooks,
   placeBookOnShelf,
   removeBook,
   renameCase,
+  renameDefaultCase,
   renameLibrary,
   renameShelf,
   resetLibrary,
@@ -134,6 +136,19 @@ export class LibraryService {
 
   getUnorganizedBooks(): readonly LibraryBook[] {
     return getUnorganizedBooks(this.library);
+  }
+
+  getDefaultCaseName(): string {
+    return getDefaultCaseName(this.library);
+  }
+
+  renameDefaultCase(name: string): Library {
+    return this.commit(
+      renameDefaultCase(this.library, {
+        name,
+        now: this.clock.nowIso(),
+      }),
+    );
   }
 
   renameLibrary(name: string): Library {

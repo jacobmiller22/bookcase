@@ -176,4 +176,23 @@ describe('LibraryService', () => {
     expect(reset.cases).toHaveLength(0);
     expect(reset.books).toHaveLength(0);
   });
+
+  it('renames the default bookcase, notifies subscribers, preserves it across JSON backup, and restores on reset', () => {
+    const { service } = createTestService();
+    expect(service.getDefaultCaseName()).toBe('Unorganized');
+
+    const listener = vi.fn();
+    service.subscribe(listener);
+
+    service.renameDefaultCase('Inbox Books');
+    expect(service.getDefaultCaseName()).toBe('Inbox Books');
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    const backup = service.exportBackupJson();
+    service.resetLibrary();
+    expect(service.getDefaultCaseName()).toBe('Unorganized');
+
+    service.importBackupJson(backup);
+    expect(service.getDefaultCaseName()).toBe('Inbox Books');
+  });
 });
