@@ -160,4 +160,14 @@ describe('OpenLibraryCatalogAdapter', () => {
     expect(result).toEqual({ status: 'ok', books: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('returns empty list when Open Library search responds with HTTP 422', async () => {
+    const fetch422 = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('Unprocessable Entity', { status: 422 }),
+    );
+    const adapter = new OpenLibraryCatalogAdapter({ fetchImpl: fetch422 });
+
+    const result = await adapter.searchByTitle('ab');
+    expect(result).toEqual({ status: 'ok', books: [] });
+  });
 });

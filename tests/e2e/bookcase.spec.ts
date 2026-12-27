@@ -162,15 +162,29 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('back-to-cases').click();
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
 
-    // 4. Unified Search in Library -> verifies "In Your Library" location badge AND external "Add to Library" quick-ingest into Top Shelf (#2)
+    // 4. Unified Search in Library -> verifies short-query hint (<3 chars), single custom clear button, "In Your Library" location badge, and external "Add to Library" quick-ingest into Top Shelf (#2)
     await expect(page.getByTestId('tab-search')).toHaveCount(0);
-    await page.getByTestId('search-input').fill('Designing');
+    const searchInput = page.getByTestId('search-input');
+    await searchInput.fill('De');
     await expect(page.getByTestId('cases-list-view')).toHaveCount(0);
     await expect(page.getByTestId('local-search-results')).toContainText(
       'Living Room Case › Top Shelf',
     );
+    await expect(page.getByTestId('catalog-min-length-hint')).toContainText(
+      'Keep typing to search online',
+    );
+    await expect(page.getByTestId('catalog-error')).toHaveCount(0);
+    await expect(searchInput).toHaveAttribute('type', 'text');
+    await expect(searchInput).toHaveAttribute('role', 'searchbox');
+    await expect(searchInput).toHaveAttribute('enterkeyhint', 'search');
+    await expect(page.getByTestId('clear-search-button')).toBeVisible();
 
-    await page.getByTestId('search-input').fill('Effective Java');
+    await searchInput.fill('Designing');
+    await expect(page.getByTestId('local-search-results')).toContainText(
+      'Living Room Case › Top Shelf',
+    );
+
+    await searchInput.fill('Effective Java');
     await expect(page.getByTestId('catalog-search-results')).toContainText(
       'Effective Java',
     );

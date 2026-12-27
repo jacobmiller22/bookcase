@@ -809,7 +809,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-500" />
           <input
-            type="search"
+            type="text"
+            role="searchbox"
+            enterKeyHint="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search title, author, or ISBN..."

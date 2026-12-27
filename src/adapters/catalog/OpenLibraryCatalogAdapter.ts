@@ -233,6 +233,9 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
 
     try {
       const response = await this.fetchImpl(url, { signal: combined.signal });
+      if (response.status === 422) {
+        return { status: 'ok', books: [] };
+      }
       if (!response.ok) {
         return {
           status: 'offline_or_error',

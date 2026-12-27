@@ -23,6 +23,8 @@ interface LibrarySearchResultsProps {
   onOpenManualBook: (opts: { initialTitle?: string }) => void;
 }
 
+const MIN_CATALOG_QUERY_LENGTH = 3;
+
 export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
   query,
   onOpenBookDetail,
@@ -41,8 +43,16 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
   const [quickIngestBook, setQuickIngestBook] = useState<CatalogBook | null>(null);
 
   const localResults = libraryService.searchLocal(query);
+  const isQueryTooShortForCatalog = query.length < MIN_CATALOG_QUERY_LENGTH;
 
   useEffect(() => {
+    if (isQueryTooShortForCatalog) {
+      setCatalogItems([]);
+      setCatalogLoading(false);
+      setCatalogError(null);
+      return;
+    }
+
     const controller = new AbortController();
     setCatalogLoading(true);
     setCatalogError(null);
@@ -74,7 +84,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, libraryService]);
+  }, [query, isQueryTooShortForCatalog, libraryService]);
 
   const handleQuickIngestUnorganized = (
     catalogBook: CatalogBook,
@@ -147,81 +157,92 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
           Add to Library
         </h2>
 
-        {catalogLoading && (
+        {isQueryTooShortForCatalog ? (
           <p
             className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600"
-            data-testid="catalog-loading"
+            data-testid="catalog-min-length-hint"
           >
-            Searching Open Library…
+            Keep typing to search online (at least 3 characters).
           </p>
-        )}
+        ) : (
+          <>
+            {catalogLoading && (
+              <p
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600"
+                data-testid="catalog-loading"
+              >
+                Searching Open Library…
+              </p>
+            )}
 
-        {catalogError && !catalogLoading && (
-          <div
-            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
-            data-testid="catalog-error"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-            <span>{catalogError}</span>
-          </div>
-        )}
+            {catalogError && !catalogLoading && (
+              <div
+                className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                data-testid="catalog-error"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <span>{catalogError}</span>
+              </div>
+            )}
 
-        {!catalogLoading && !catalogError && catalogItems.length === 0 && (
-          <p className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600">
-            No Open Library matches found.
-          </p>
-        )}
+            {!catalogLoading && !catalogError && catalogItems.length === 0 && (
+              <p className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600">
+                No Open Library matches found.
+              </p>
+            )}
 
-        {catalogItems.length > 0 && (
-          <ul className="space-y-2" data-testid="catalog-search-results">
-            {catalogItems.map((item, idx) => {
-              const { catalogBook, existingMatches } = item;
-              const isOwned = existingMatches.length > 0;
-              return (
-                <li
-                  key={`${catalogBook.isbn13 ?? catalogBook.title}-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <BookCover
-                      coverUrl={catalogBook.coverUrl}
-                      title={catalogBook.title}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-slate-900">
-                        {catalogBook.title}
+            {catalogItems.length > 0 && (
+              <ul className="space-y-2" data-testid="catalog-search-results">
+                {catalogItems.map((item, idx) => {
+                  const { catalogBook, existingMatches } = item;
+                  const isOwned = existingMatches.length > 0;
+                  return (
+                    <li
+                      key={`${catalogBook.isbn13 ?? catalogBook.title}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <BookCover
+                          coverUrl={catalogBook.coverUrl}
+                          title={catalogBook.title}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-semibold text-slate-900">
+                            {catalogBook.title}
+                          </div>
+                          <div className="truncate text-xs text-slate-600">
+                            {catalogBook.authors.length > 0
+                              ? catalogBook.authors.join(', ')
+                              : 'Unknown author'}
+                            {catalogBook.publishedYear
+                              ? ` · ${catalogBook.publishedYear}`
+                              : ''}
+                          </div>
+                          {isOwned && (
+                            <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                              <CheckCircle2 className="h-3 w-3" />
+                              In Library
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="truncate text-xs text-slate-600">
-                        {catalogBook.authors.length > 0
-                          ? catalogBook.authors.join(', ')
-                          : 'Unknown author'}
-                        {catalogBook.publishedYear
-                          ? ` · ${catalogBook.publishedYear}`
-                          : ''}
-                      </div>
-                      {isOwned && (
-                        <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                          <CheckCircle2 className="h-3 w-3" />
-                          In Library
-                        </span>
-                      )}
-                    </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setQuickIngestBook(catalogBook)}
-                    data-testid={`catalog-add-${idx}`}
-                    className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                      <button
+                        type="button"
+                        onClick={() => setQuickIngestBook(catalogBook)}
+                        data-testid={`catalog-add-${idx}`}
+                        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         )}
       </section>
 
