@@ -605,11 +605,11 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
 
     await expect(page.getByTestId('settings-button')).toHaveCount(0);
-    const headerScan = page.getByTestId('header-scan-button');
-    await expect(headerScan).toBeVisible();
-    const headerScanBox = await headerScan.boundingBox();
-    expect(headerScanBox).not.toBeNull();
-    expect(headerScanBox!.height).toBeGreaterThanOrEqual(44);
+    const headerAdd = page.getByTestId('header-add-button');
+    await expect(headerAdd).toBeVisible();
+    const headerAddBox = await headerAdd.boundingBox();
+    expect(headerAddBox).not.toBeNull();
+    expect(headerAddBox!.height).toBeGreaterThanOrEqual(44);
   });
 
   test('optimizes oversized book covers client-side, persists in Cache Storage, and renders offline', async ({
@@ -965,6 +965,81 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
   });
+
+  test('opens universal + bottom sheet with Scan and Log Reading Progress, supports manual entry in Scan, and persists logged progress', async ({
+    page,
+  }) => {
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/');
+
+    // 1. Open universal + sheet -> strictly 2 options (Scan Book & Log Reading Progress)
+    await page.getByTestId('header-add-button').click();
+    const quickAdd = page.getByTestId('quick-add-sheet');
+    await expect(quickAdd).toBeVisible();
+    await expect(page.getByTestId('quick-add-scan')).toBeVisible();
+    await expect(page.getByTestId('quick-add-log-progress')).toBeVisible();
+    await expect(quickAdd).not.toContainText('New Bookcase');
+    await expect(quickAdd).not.toContainText('Social');
+
+    // 2. Empty library in Log Reading Progress links directly to Scan
+    await page.getByTestId('quick-add-log-progress').click();
+    await expect(page.getByTestId('log-progress-sheet')).toBeVisible();
+    await expect(page.getByTestId('log-progress-empty')).toBeVisible();
+    await page.getByTestId('log-progress-empty-scan').click();
+    await expect(page.getByTestId('scan-tab')).toBeVisible();
+
+    // 3. Direct "Add Book Manually" inside ScanTab saves a book
+    await page.getByTestId('scan-add-manual-button').click();
+    await expect(page.getByTestId('manual-book-sheet')).toBeVisible();
+    await page.getByTestId('manual-title-input').fill('Clean Architecture');
+    await page.getByTestId('manual-authors-input').fill('Robert C. Martin');
+    await page.getByTestId('manual-save-unorganized').click();
+    await expect(page.getByTestId('toast-banner')).toContainText('Clean Architecture');
+
+    // 4. Enter ISBN_1 in ScanTab, then tap + right from ScanTab -> Log Reading Progress
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    await page.getByTestId('header-add-button').click();
+    await page.getByTestId('quick-add-log-progress').click();
+    await expect(page.getByTestId('log-progress-sheet')).toBeVisible();
+
+    await page
+      .getByTestId('log-progress-sheet')
+      .getByText('Designing Data-Intensive Applications')
+      .click();
+    await expect(page.getByTestId('log-progress-controls')).toBeVisible();
+    await page.getByTestId('progress-page-input').fill('150');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText(
+      'p. 150 / 616 (24%)',
+    );
+    await expect(page.getByTestId('reading-status-reading')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await page.getByTestId('log-progress-done').click();
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Updated progress for "Designing Data-Intensive Applications"',
+    );
+
+    // 5. Reopen + -> Log Reading Progress -> shows book in Currently Reading with p. 150 / 616 (24%), and persists across reload
+    await page.reload();
+    await page.getByTestId('header-add-button').click();
+    await expect(page.getByTestId('quick-add-log-progress')).toContainText(
+      '1 book in progress',
+    );
+    await page.getByTestId('quick-add-log-progress').click();
+    await expect(page.getByTestId('log-progress-reading-section')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('log-progress-reading-section')).toContainText(
+      'p. 150 / 616 (24%)',
+    );
+  });
 });
 
 test.describe('Bookcase PWA Update E2E', () => {
@@ -1123,13 +1198,15 @@ test.describe('Bookcase PWA Update E2E', () => {
     await navLibrary.click();
     await expect(page.getByTestId('library-title')).toHaveText('Study Shelf');
 
-    // Quick-add (+) button in header opens Scan view and hides itself on Scan
-    await page.getByTestId('header-scan-button').click();
+    // Universal quick-add (+) button in header opens QuickAddSheet and stays visible on Scan
+    await page.getByTestId('header-add-button').click();
+    await expect(page.getByTestId('quick-add-sheet')).toBeVisible();
+    await page.getByTestId('quick-add-scan').click();
     await expect(page.getByTestId('scan-tab')).toBeVisible();
     await expect(page.getByTestId('library-title')).toHaveText('Scan');
-    await expect(page.getByTestId('header-scan-button')).toHaveCount(0);
+    await expect(page.getByTestId('header-add-button')).toBeVisible();
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await expect(page.getByTestId('header-scan-button')).toBeVisible();
+    await expect(page.getByTestId('header-add-button')).toBeVisible();
 
     // Backdrop click and Escape both close the sidebar
     await toggle.click();

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Camera, CameraOff, AlertCircle, Keyboard, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Camera, CameraOff, AlertCircle, Keyboard, RotateCcw, CheckCircle2, BookPlus, ChevronRight } from 'lucide-react';
 import {
   useBarcodeScanner,
   useHaptics,
@@ -399,6 +399,26 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           </p>
         )}
       </form>
+
+      <button
+        type="button"
+        onClick={() => onOpenManualBook({})}
+        data-testid="scan-add-manual-button"
+        className="flex min-h-[56px] w-full items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-colors hover:bg-slate-50 active:bg-slate-100"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+          <BookPlus className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-slate-900">
+            Add Book Manually
+          </span>
+          <span className="block text-xs text-slate-500">
+            No barcode or ISBN? Enter title and author directly.
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+      </button>
     </div>
   );
 };

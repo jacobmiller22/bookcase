@@ -17,6 +17,8 @@ import { ShelfPickerSheet } from './components/ShelfPickerSheet';
 import { DuplicateBookSheet } from './components/DuplicateBookSheet';
 import { ManualBookSheet, type ManualBookInput } from './components/ManualBookSheet';
 import { DeleteConfirmSheet } from './components/DeleteConfirmSheet';
+import { QuickAddSheet } from './components/QuickAddSheet';
+import { LogReadingProgressSheet } from './components/LogReadingProgressSheet';
 import { AppSidebar } from './shell/AppSidebar';
 import { BookshelfToggleButton } from './shell/BookshelfToggleIcon';
 import type { AppViewId } from './shell/navigation';
@@ -66,6 +68,8 @@ export const App: React.FC = () => {
     initialTitle?: string;
     reasonMessage?: string;
   } | null>(null);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [logProgressOpen, setLogProgressOpen] = useState(false);
   const [deleteConfirmState, setDeleteConfirmState] = useState<{
     targetType: 'case' | 'shelf';
     targetName: string;
@@ -79,7 +83,9 @@ export const App: React.FC = () => {
       shelfPickerState ||
       duplicateState ||
       manualBookState ||
-      deleteConfirmState,
+      deleteConfirmState ||
+      quickAddOpen ||
+      logProgressOpen,
   );
 
   const isScannerPaused = Boolean(sidebarOpen || hasOpenModal);
@@ -275,27 +281,23 @@ export const App: React.FC = () => {
             className="min-w-0 flex-1 truncate px-2 text-center text-[17px] font-semibold tracking-tight text-slate-900"
             data-testid="library-title"
           >
-            {activeView === 'scan'
-              ? 'Scan'
-              : activeView === 'social'
-                ? 'Social'
-                : activeView === 'settings'
-                  ? 'Settings'
-                  : library.name}
+          {activeView === 'scan'
+            ? 'Scan'
+            : activeView === 'social'
+              ? 'Social'
+              : activeView === 'settings'
+                ? 'Settings'
+                : library.name}
           </h1>
-          {activeView === 'scan' ? (
-            <div className="h-11 w-11 shrink-0" aria-hidden="true" />
-          ) : (
-            <button
-              type="button"
-              onClick={handleNavigateScan}
-              aria-label="Scan book"
-              data-testid="header-scan-button"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-800 transition-all hover:bg-black/[0.05] active:scale-95 active:bg-black/[0.09]"
-            >
-              <Plus className="h-5 w-5" strokeWidth={2.1} />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setQuickAddOpen(true)}
+            aria-label="Add"
+            data-testid="header-add-button"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-800 transition-all hover:bg-black/[0.05] active:scale-95 active:bg-black/[0.09]"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2.1} />
+          </button>
         </div>
       </header>
 
@@ -489,6 +491,31 @@ export const App: React.FC = () => {
         onConfirm={(bookHandling) => {
           deleteConfirmState?.onConfirm(bookHandling);
         }}
+      />
+
+      <QuickAddSheet
+        isOpen={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        currentlyReadingCount={libraryService.getReadingStats().reading}
+        totalBookCount={library.books.length}
+        onSelectScan={() => {
+          setQuickAddOpen(false);
+          handleNavigateScan();
+        }}
+        onSelectLogProgress={() => {
+          setQuickAddOpen(false);
+          setLogProgressOpen(true);
+        }}
+      />
+
+      <LogReadingProgressSheet
+        isOpen={logProgressOpen}
+        onClose={() => setLogProgressOpen(false)}
+        onNavigateToScan={() => {
+          setLogProgressOpen(false);
+          handleNavigateScan();
+        }}
+        onShowToast={(message) => showToast(message)}
       />
     </div>
   );
