@@ -1,0 +1,186 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { AppProvider } from '../../../composition/AppContext';
+import type { AppContainer } from '../../../composition/createAppContainer';
+import type { Library, LibraryBook } from '../../../domain/models';
+import { AppSidebar } from '../AppSidebar';
+
+function createTestLibrary(): Library {
+  const defaultReading = {
+    status: 'unread' as const,
+    progress: null,
+    startedAt: null,
+    finishedAt: null,
+    updatedAt: null,
+  };
+  const books: LibraryBook[] = [
+    {
+      id: 'book-1',
+      isbn13: '9780143127741',
+      isbn10: null,
+      title: 'Designing Data-Intensive Applications',
+      authors: ['Martin Kleppmann'],
+      coverUrl: null,
+      publishedYear: 2017,
+      pageCount: null,
+      reading: defaultReading,
+      placement: { caseId: 'case-1', shelfId: 'shelf-1', position: 1 },
+      addedAt: '2026-12-27T10:00:00.000Z',
+    },
+    {
+      id: 'book-2',
+      isbn13: '9780134685991',
+      isbn10: null,
+      title: 'Effective Java',
+      authors: ['Joshua Bloch'],
+      coverUrl: null,
+      publishedYear: 2018,
+      pageCount: null,
+      reading: defaultReading,
+      placement: null,
+      addedAt: '2026-12-27T10:05:00.000Z',
+    },
+  ];
+
+  return {
+    id: 'lib-1',
+    ownerId: 'local-user',
+    name: 'Home Collection',
+    defaultCaseName: 'Unorganized',
+    cases: [
+      {
+        id: 'case-1',
+        name: 'Living Room Case',
+        order: 1,
+        shelves: [
+          {
+            id: 'shelf-1',
+            caseId: 'case-1',
+            name: 'Top Shelf',
+            order: 1,
+          },
+        ],
+      },
+    ],
+    books,
+    createdAt: '2026-12-27T09:00:00.000Z',
+    updatedAt: '2026-12-27T10:05:00.000Z',
+  };
+}
+
+function createTestContainer(library: Library): AppContainer {
+  return {
+    libraryService: {
+      subscribe: () => () => undefined,
+      getLibrary: () => library,
+    } as unknown as AppContainer['libraryService'],
+    barcodeScanner: {
+      isSupported: () => false,
+      start: vi.fn(),
+    },
+    haptics: {
+      unlock: vi.fn(),
+      triggerScanSuccess: vi.fn(),
+      triggerScanWarning: vi.fn(),
+    },
+    appMetadata: {
+      getMetadata: () => ({
+        version: '0.9.0',
+        buildId: 'test',
+        releasedAt: '2026-12-27T00:00:00.000Z',
+        installedAt: '2026-12-27T00:00:00.000Z',
+        updatedAt: null,
+        previousVersion: null,
+      }),
+    },
+    appUpdater: {
+      checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })),
+    },
+    coverCache: {
+      getCachedUrl: () => null,
+      resolveCoverUrl: vi.fn(async () => null),
+      prefetchCovers: vi.fn(async () => undefined),
+      clear: vi.fn(async () => undefined),
+    },
+  };
+}
+
+describe('AppSidebar', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('renders discrete Library, Social, and Settings rows without Unorganized or Bookcases', () => {
+    const library = createTestLibrary();
+    const onClose = vi.fn();
+    const onNavigateLibrary = vi.fn();
+    const onNavigateSocial = vi.fn();
+    const onOpenSettings = vi.fn();
+
+    render(
+      <AppProvider container={createTestContainer(library)}>
+        <AppSidebar
+          isOpen={true}
+          activeView="library"
+          onClose={onClose}
+          onNavigateLibrary={onNavigateLibrary}
+          onNavigateSocial={onNavigateSocial}
+          onOpenSettings={onOpenSettings}
+        />
+      </AppProvider>,
+    );
+
+    const sidebar = screen.getByTestId('app-sidebar');
+    expect(sidebar.getAttribute('data-state')).toBe('open');
+    expect(screen.getByTestId('sidebar-nav-library').textContent).toContain(
+      'Home Collection',
+    );
+    expect(screen.getByTestId('sidebar-nav-library').textContent).toContain('2');
+    expect(screen.getByTestId('sidebar-nav-social').textContent).toContain(
+      'Social',
+    );
+    expect(screen.getByTestId('sidebar-settings-button').textContent).toContain(
+      'Settings',
+    );
+
+    expect(sidebar.textContent).not.toContain('Unorganized');
+    expect(sidebar.textContent).not.toContain('Bookcases');
+    expect(sidebar.textContent).not.toContain('Living Room Case');
+
+    fireEvent.click(screen.getByTestId('sidebar-nav-library'));
+    expect(onNavigateLibrary).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('sidebar-nav-social'));
+    expect(onNavigateSocial).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByTestId('sidebar-settings-button'));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes on backdrop click and Escape key', () => {
+    const library = createTestLibrary();
+    const onClose = vi.fn();
+
+    render(
+      <AppProvider container={createTestContainer(library)}>
+        <AppSidebar
+          isOpen={true}
+          activeView="library"
+          onClose={onClose}
+          onNavigateLibrary={vi.fn()}
+          onNavigateSocial={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('sidebar-backdrop'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});

@@ -20,8 +20,10 @@ import { DuplicateBookSheet } from './components/DuplicateBookSheet';
 import { ManualBookSheet, type ManualBookInput } from './components/ManualBookSheet';
 import { DeleteConfirmSheet } from './components/DeleteConfirmSheet';
 import { SettingsSheet } from './components/SettingsSheet';
-
-type TabId = 'library' | 'scan';
+import { AppSidebar } from './shell/AppSidebar';
+import { BookshelfToggleButton } from './shell/BookshelfToggleIcon';
+import type { AppViewId } from './shell/navigation';
+import { SocialView } from './views/SocialView';
 
 type ShelfPickerState =
   | { mode: 'move-existing'; books: readonly LibraryBook[] }
@@ -39,8 +41,12 @@ export const App: React.FC = () => {
   const coverCache = useCoverCache();
   const defaultCaseName = libraryService.getDefaultCaseName();
 
-  const [activeTab, setActiveTab] = useState<TabId>('library');
+  const [activeView, setActiveView] = useState<AppViewId>('library');
   const [libraryResetSignal, setLibraryResetSignal] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarDragOffsetX, setSidebarDragOffsetX] = useState<number | null>(
+    null,
+  );
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const [detailBookId, setDetailBookId] = useState<string | null>(null);
@@ -67,12 +73,36 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const isScannerPaused = Boolean(
-    duplicateState || manualBookState || shelfPickerState || detailBookId || settingsOpen,
+    sidebarOpen ||
+      duplicateState ||
+      manualBookState ||
+      shelfPickerState ||
+      detailBookId ||
+      settingsOpen,
   );
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeTab]);
+  }, [activeView]);
+
+  const handleNavigateLibrary = useCallback(() => {
+    if (activeView === 'library') {
+      setLibraryResetSignal((prev) => prev + 1);
+    } else {
+      setActiveView('library');
+    }
+    setSidebarOpen(false);
+  }, [activeView]);
+
+  const handleNavigateSocial = useCallback(() => {
+    setActiveView('social');
+    setSidebarOpen(false);
+  }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    setSidebarOpen(false);
+    setSettingsOpen(true);
+  }, []);
 
   useEffect(() => {
     void coverCache.prefetchCovers(library.books.map((b) => b.coverUrl));
@@ -224,12 +254,13 @@ export const App: React.FC = () => {
         className="fixed inset-x-0 top-0 z-30 mx-auto w-full max-w-lg border-b border-slate-200 bg-white"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        <div className="flex h-14 items-center justify-between px-4">
+        <div className="flex h-14 items-center justify-between px-2.5">
+          <div className="h-11 w-11 shrink-0" aria-hidden="true" />
           <h1
-            className="truncate text-lg font-bold tracking-tight text-slate-900"
+            className="min-w-0 flex-1 truncate px-2 text-center text-[17px] font-semibold tracking-tight text-slate-900"
             data-testid="library-title"
           >
-            {library.name}
+            {activeView === 'social' ? 'Social' : library.name}
           </h1>
           <button
             type="button"
@@ -243,6 +274,33 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      <div
+        className="pointer-events-none fixed inset-x-0 top-0 z-[45] mx-auto w-full max-w-lg"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
+        <div className="flex h-14 items-center px-2.5">
+          <div
+            data-sidebar-toggle-track=""
+            style={{
+              transitionTimingFunction: 'var(--ios-drawer-ease)',
+              transform: sidebarOpen
+                ? `translate3d(calc(var(--sidebar-width) - 64px + ${sidebarDragOffsetX ?? 0}px), 0, 0)`
+                : 'translate3d(0px, 0, 0)',
+            }}
+            className={
+              sidebarDragOffsetX !== null
+                ? ''
+                : 'transition-transform duration-300'
+            }
+          >
+            <BookshelfToggleButton
+              isOpen={sidebarOpen}
+              onToggle={() => setSidebarOpen((prev) => !prev)}
+            />
+          </div>
+        </div>
+      </div>
+
       <main
         className="relative flex-1"
         style={{
@@ -250,7 +308,7 @@ export const App: React.FC = () => {
           paddingBottom: 'var(--bottom-nav-height)',
         }}
       >
-        {activeTab === 'library' && (
+        {activeView === 'library' && (
           <LibraryTab
             resetSignal={libraryResetSignal}
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
@@ -270,12 +328,18 @@ export const App: React.FC = () => {
             onOpenManualBook={(opts) => setManualBookState(opts)}
           />
         )}
-        {activeTab === 'scan' && (
+        {activeView === 'scan' && (
           <ScanTab
             isScannerPaused={isScannerPaused}
             onShowToast={showToast}
             onOpenDuplicate={openDuplicate}
             onOpenManualBook={(opts) => setManualBookState(opts)}
+          />
+        )}
+        {activeView === 'social' && (
+          <SocialView
+            libraryName={library.name}
+            onBackToLibrary={() => setActiveView('library')}
           />
         )}
       </main>
@@ -324,17 +388,11 @@ export const App: React.FC = () => {
       >
         <button
           type="button"
-          onClick={() => {
-            if (activeTab === 'library') {
-              setLibraryResetSignal((prev) => prev + 1);
-            } else {
-              setActiveTab('library');
-            }
-          }}
+          onClick={handleNavigateLibrary}
           data-testid="tab-library"
-          aria-current={activeTab === 'library' ? 'page' : undefined}
+          aria-current={activeView === 'library' ? 'page' : undefined}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
-            activeTab === 'library' ? 'text-slate-900' : 'text-slate-500'
+            activeView === 'library' ? 'text-slate-900' : 'text-slate-500'
           }`}
         >
           <LibraryIcon className="h-5 w-5" />
@@ -343,17 +401,30 @@ export const App: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab('scan')}
+          onClick={() => {
+            setActiveView('scan');
+            setSidebarOpen(false);
+          }}
           data-testid="tab-scan"
-          aria-current={activeTab === 'scan' ? 'page' : undefined}
+          aria-current={activeView === 'scan' ? 'page' : undefined}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
-            activeTab === 'scan' ? 'text-slate-900' : 'text-slate-500'
+            activeView === 'scan' ? 'text-slate-900' : 'text-slate-500'
           }`}
         >
           <ScanBarcode className="h-5 w-5" />
           <span>Scan</span>
         </button>
       </nav>
+
+      <AppSidebar
+        isOpen={sidebarOpen}
+        activeView={activeView}
+        onClose={() => setSidebarOpen(false)}
+        onNavigateLibrary={handleNavigateLibrary}
+        onNavigateSocial={handleNavigateSocial}
+        onOpenSettings={handleOpenSettings}
+        onDragOffsetChange={setSidebarDragOffsetX}
+      />
 
       <BookDetailSheet
         bookId={detailBookId}

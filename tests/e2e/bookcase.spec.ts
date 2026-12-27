@@ -974,4 +974,98 @@ test.describe('Bookcase PWA Update E2E', () => {
       await context.setOffline(false);
     }
   });
+
+  test('opens and closes iOS sidebar with visible animated books icon and navigates Library, Social, and Settings', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    const toggle = page.getByTestId('sidebar-toggle-button');
+    const sidebar = page.getByTestId('app-sidebar');
+
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const closedToggleBox = await toggle.boundingBox();
+    expect(closedToggleBox).not.toBeNull();
+    expect(closedToggleBox!.x).toBeLessThan(30);
+
+    // Open sidebar: toggle button moves visibly onto the top-right of the open sidebar with all 4 books visible
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('data-state', 'open');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(sidebar).toHaveAttribute('data-state', 'open');
+    await expect(sidebar).toBeVisible();
+
+    // Wait for slide transition to settle
+    await page.waitForTimeout(350);
+
+    const sidebarBox = await sidebar.boundingBox();
+    const openToggleBox = await toggle.boundingBox();
+    expect(sidebarBox).not.toBeNull();
+    expect(openToggleBox).not.toBeNull();
+    expect(openToggleBox!.x).toBeGreaterThan(150);
+    expect(openToggleBox!.x + openToggleBox!.width).toBeLessThanOrEqual(
+      sidebarBox!.x + sidebarBox!.width,
+    );
+
+    for (const spineId of [
+      'book-spine-1',
+      'book-spine-2',
+      'book-spine-3',
+      'book-spine-4',
+    ]) {
+      const spine = toggle.getByTestId(spineId);
+      await expect(spine).toBeVisible();
+      const opacity = await spine.evaluate((el) => getComputedStyle(el).opacity);
+      expect(opacity).toBe('1');
+    }
+
+    // Discrete sections: My Library, Social, Settings; no Unorganized or Bookcases
+    const navLibrary = page.getByTestId('sidebar-nav-library');
+    const navSocial = page.getByTestId('sidebar-nav-social');
+    const navSettings = page.getByTestId('sidebar-settings-button');
+
+    await expect(navLibrary).toContainText('My Library');
+    await expect(navSocial).toContainText('Social');
+    await expect(navSettings).toContainText('Settings');
+    await expect(sidebar).not.toContainText('Unorganized');
+    await expect(sidebar).not.toContainText('Bookcases');
+
+    // Full-width nav items (zero horizontal outer margins)
+    const itemBox = await navLibrary.boundingBox();
+    expect(itemBox).not.toBeNull();
+    expect(itemBox!.width).toBeGreaterThanOrEqual(sidebarBox!.width - 2);
+
+    // Navigate to Social view
+    await navSocial.click();
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+    await expect(page.getByTestId('social-view')).toBeVisible();
+    await expect(page.getByTestId('library-title')).toHaveText('Social');
+
+    // Navigate back to My Library via sidebar
+    await toggle.click();
+    await navLibrary.click();
+    await expect(page.getByTestId('cases-list-view')).toBeVisible();
+    await expect(page.getByTestId('library-title')).toHaveText('My Library');
+
+    // Open Settings from sidebar and verify library name updates dynamically in sidebar
+    await toggle.click();
+    await navSettings.click();
+    await expect(page.getByTestId('settings-sheet')).toBeVisible();
+    await page.getByTestId('settings-library-name-input').fill('Study Shelf');
+    await page.getByTestId('settings-save-name-button').click();
+    await page.getByTestId('settings-sheet').getByRole('button', { name: /Close/i }).click();
+
+    await toggle.click();
+    await expect(navLibrary).toContainText('Study Shelf');
+
+    // Backdrop click and Escape both close the sidebar
+    await page.getByTestId('sidebar-backdrop').click({ position: { x: 350, y: 400 } });
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+
+    await toggle.click();
+    await expect(sidebar).toHaveAttribute('data-state', 'open');
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('data-state', 'closed');
+  });
 });
