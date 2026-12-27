@@ -15,6 +15,7 @@ import {
   renameCase,
   renameLibrary,
   renameShelf,
+  resetLibrary,
   resolveBookLocation,
   searchLibraryBooks,
   unassignBook,
@@ -139,6 +140,14 @@ export class LibraryService {
     return this.commit(
       renameLibrary(this.library, {
         name,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  resetLibrary(): Library {
+    return this.commit(
+      resetLibrary(this.library, {
         now: this.clock.nowIso(),
       }),
     );

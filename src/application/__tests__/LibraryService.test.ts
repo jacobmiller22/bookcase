@@ -157,4 +157,23 @@ describe('LibraryService', () => {
 
     expect(() => service.importBackupJson('{bad json')).toThrow(InvalidLibrarySnapshotError);
   });
+
+  it('resets the entire library cleanly while preserving id and ownerId', () => {
+    const { service } = createTestService();
+    const lib = service.createCase('Study', ['Shelf A']);
+    const caseId = lib.cases[0].id;
+    const shelfId = lib.cases[0].shelves[0].id;
+    service.renameLibrary('Custom Name');
+    service.ingestManualBook(
+      { title: 'Temp Book', authors: ['Author'] },
+      { target: { caseId, shelfId } },
+    );
+
+    const reset = service.resetLibrary();
+    expect(reset.id).toBe(lib.id);
+    expect(reset.ownerId).toBe(lib.ownerId);
+    expect(reset.name).toBe('My Library');
+    expect(reset.cases).toHaveLength(0);
+    expect(reset.books).toHaveLength(0);
+  });
 });

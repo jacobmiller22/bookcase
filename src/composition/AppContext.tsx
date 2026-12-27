@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { LibraryService } from '../application/LibraryService';
 import type { Library } from '../domain/models';
+import type { AppInstallMetadata } from '../ports/AppMetadataPort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
 import type { HapticsPort } from '../ports/HapticsPort';
 import { createAppContainer, type AppContainer } from './createAppContainer';
@@ -39,6 +40,10 @@ export function useBarcodeScanner(): BarcodeScannerPort {
 
 export function useHaptics(): HapticsPort {
   return useAppContainer().haptics;
+}
+
+export function useAppMetadata(): AppInstallMetadata {
+  return useAppContainer().appMetadata.getMetadata();
 }
 
 export function useLibrary(): Library {

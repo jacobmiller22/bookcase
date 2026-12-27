@@ -278,6 +278,36 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('import-success')).toBeVisible();
     await expect(page.getByTestId('library-title')).toHaveText('My Home Library');
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+
+    // Verify About Bookcase metadata on initial install
+    await expect(page.getByTestId('settings-app-info')).toBeVisible();
+    await expect(page.getByTestId('app-version')).toContainText('v0.1.0');
+    await expect(page.getByTestId('app-released-at')).not.toBeEmpty();
+    await expect(page.getByTestId('app-installed-at')).not.toBeEmpty();
+    await expect(page.getByTestId('app-updated-at')).toHaveText('Initial install');
+
+    // 9. Danger Zone: Delete Entire Library requires typing "delete entire library"
+    await page.getByTestId('danger-delete-library-trigger').click();
+    await expect(page.getByTestId('danger-delete-confirm-button')).toBeDisabled();
+
+    await page.getByTestId('danger-delete-phrase-input').fill('wrong phrase');
+    await expect(page.getByTestId('danger-delete-confirm-button')).toBeDisabled();
+
+    await page.getByTestId('danger-delete-phrase-input').fill('delete entire library');
+    await expect(page.getByTestId('danger-delete-confirm-button')).toBeEnabled();
+    await page.getByTestId('danger-delete-confirm-button').click();
+
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Deleted entire library',
+    );
+    await expect(page.getByTestId('library-title')).toHaveText('My Library');
+    await expect(page.getByTestId('cases-list')).toHaveCount(0);
+    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId('library-title')).toHaveText('My Library');
+    await expect(page.getByTestId('cases-list')).toHaveCount(0);
+    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
   });
 
   test('preserves pre-existing V0 localStorage data across app updates and reloads', async ({
@@ -337,12 +367,29 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       },
     };
 
-    await page.addInitScript((payload) => {
-      const key = 'bookcase:library:v1:local-user';
-      if (!window.localStorage.getItem(key)) {
-        window.localStorage.setItem(key, payload);
-      }
-    }, JSON.stringify(preExistingV0));
+    await page.addInitScript(
+      ({ libraryPayload, metaPayload }) => {
+        const libKey = 'bookcase:library:v1:local-user';
+        if (!window.localStorage.getItem(libKey)) {
+          window.localStorage.setItem(libKey, libraryPayload);
+        }
+        const metaKey = 'bookcase:app-meta:v1';
+        if (!window.localStorage.getItem(metaKey)) {
+          window.localStorage.setItem(metaKey, metaPayload);
+        }
+      },
+      {
+        libraryPayload: JSON.stringify(preExistingV0),
+        metaPayload: JSON.stringify({
+          version: '0.0.9',
+          buildId: 'oldsha',
+          releasedAt: '2026-12-20T12:00:00.000Z',
+          installedAt: '2026-12-21T10:00:00.000Z',
+          updatedAt: null,
+          previousVersion: null,
+        }),
+      },
+    );
 
     await page.goto('/');
 
@@ -355,6 +402,14 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       'Designing Data-Intensive Applications',
     );
     await expect(page.getByTestId('shelves-list')).toContainText('#2');
+
+    // Verify upgraded app metadata in Settings preserves original installedAt and records upgrade
+    await page.getByTestId('settings-button').click();
+    await expect(page.getByTestId('app-version')).toContainText('v0.1.0');
+    await expect(page.getByTestId('app-installed-at')).toContainText('2026');
+    await expect(page.getByTestId('app-updated-at')).not.toHaveText('Initial install');
+    await expect(page.getByTestId('app-updated-at')).toContainText('(from v0.0.9)');
+    await page.getByTestId('settings-sheet').getByRole('button', { name: /Close/i }).click();
 
     // Reload simulates reopening after an app/Service Worker refresh
     await page.reload();

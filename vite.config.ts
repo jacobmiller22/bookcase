@@ -1,13 +1,55 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
-export default defineConfig(() => {
-  const useHttps = process.env.VITE_HTTPS === '1';
+function readAppBuildInfo(): { version: string; buildId: string; releasedAt: string } {
+  let version = '0.0.0';
+  try {
+    const pkg = JSON.parse(
+      readFileSync(new URL('./package.json', import.meta.url), 'utf-8'),
+    ) as { version?: string };
+    if (typeof pkg.version === 'string' && pkg.version.trim().length > 0) {
+      version = pkg.version.trim();
+    }
+  } catch {
+    // Fallback to 0.0.0 if package.json cannot be read.
+  }
+
+  let buildId = 'dev';
+  try {
+    const sha = execSync('git rev-parse --short HEAD', {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim();
+    if (sha.length > 0) {
+      buildId = sha;
+    }
+  } catch {
+    // Fallback to dev if git is unavailable.
+  }
 
   return {
+    version,
+    buildId,
+    releasedAt: new Date().toISOString(),
+  };
+}
+
+export default defineConfig(() => {
+  const useHttps = process.env.VITE_HTTPS === '1';
+  const buildInfo = readAppBuildInfo();
+
+  return {
+    define: {
+      __APP_VERSION__: JSON.stringify(buildInfo.version),
+      __APP_BUILD_ID__: JSON.stringify(buildInfo.buildId),
+      __APP_RELEASED_AT__: JSON.stringify(buildInfo.releasedAt),
+    },
     plugins: [
       react(),
       tailwindcss(),

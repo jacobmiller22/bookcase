@@ -1,16 +1,39 @@
 import React, { useState, useEffect } from 'react';
-import { Download, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
-import { useLibrary, useLibraryService } from '../../composition/AppContext';
+import { Download, Upload, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
+import {
+  useAppMetadata,
+  useLibrary,
+  useLibraryService,
+} from '../../composition/AppContext';
 import { BottomSheet } from './BottomSheet';
 
 interface SettingsSheetProps {
   isOpen: boolean;
   onClose: () => void;
+  onLibraryDeleted?: () => void;
 }
 
-export const SettingsSheet: React.FC<SettingsSheetProps> = ({ isOpen, onClose }) => {
+const DELETE_LIBRARY_PHRASE = 'delete entire library';
+
+function formatTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+export const SettingsSheet: React.FC<SettingsSheetProps> = ({
+  isOpen,
+  onClose,
+  onLibraryDeleted,
+}) => {
   const library = useLibrary();
   const libraryService = useLibraryService();
+  const appMetadata = useAppMetadata();
 
   const [libraryName, setLibraryName] = useState(library.name);
   const [nameFeedback, setNameFeedback] = useState<string | null>(null);
@@ -18,6 +41,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ isOpen, onClose })
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  const [dangerExpanded, setDangerExpanded] = useState(false);
+  const [dangerPhrase, setDangerPhrase] = useState('');
 
   useEffect(() => {
     if (isOpen) {
@@ -29,6 +55,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ isOpen, onClose })
     if (isOpen) {
       setNameFeedback(null);
       setImportStatus(null);
+      setDangerExpanded(false);
+      setDangerPhrase('');
     }
   }, [isOpen]);
 
@@ -77,6 +105,18 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ isOpen, onClose })
     } finally {
       e.target.value = '';
     }
+  };
+
+  const canDeleteLibrary =
+    dangerPhrase.trim().toLowerCase() === DELETE_LIBRARY_PHRASE;
+
+  const handleDeleteEntireLibrary = () => {
+    if (!canDeleteLibrary) return;
+    libraryService.resetLibrary();
+    setDangerExpanded(false);
+    setDangerPhrase('');
+    onClose();
+    onLibraryDeleted?.();
   };
 
   return (
@@ -166,6 +206,142 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ isOpen, onClose })
               <span>{importStatus.message}</span>
             </div>
           )}
+        </div>
+
+        <div
+          className="space-y-3 rounded-2xl border border-red-200 bg-red-50/70 p-4"
+          data-testid="settings-danger-zone"
+        >
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-red-800">
+              Danger Zone
+            </h3>
+            <p className="mt-1 text-xs text-red-900/80">
+              Permanently delete all cases, shelves, and books in this library.
+            </p>
+          </div>
+
+          {!dangerExpanded ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDangerExpanded(true);
+                setDangerPhrase('');
+              }}
+              data-testid="danger-delete-library-trigger"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-100"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Entire Library
+            </button>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-xs text-red-900">
+                This will permanently remove{' '}
+                <strong>
+                  {library.cases.length}{' '}
+                  {library.cases.length === 1 ? 'case' : 'cases'}
+                </strong>{' '}
+                and{' '}
+                <strong>
+                  {library.books.length}{' '}
+                  {library.books.length === 1 ? 'book' : 'books'}
+                </strong>
+                . Export a JSON backup first if you want a copy.
+              </p>
+              <p className="text-xs text-red-900">
+                Type{' '}
+                <code className="rounded bg-red-100 px-1.5 py-0.5 font-mono font-semibold">
+                  {DELETE_LIBRARY_PHRASE}
+                </code>{' '}
+                to confirm:
+              </p>
+              <input
+                type="text"
+                value={dangerPhrase}
+                onChange={(e) => setDangerPhrase(e.target.value)}
+                placeholder={DELETE_LIBRARY_PHRASE}
+                data-testid="danger-delete-phrase-input"
+                className="min-h-[44px] w-full rounded-xl border border-red-300 bg-white px-3 text-sm text-slate-900 focus:border-red-600 focus:outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDangerExpanded(false);
+                    setDangerPhrase('');
+                  }}
+                  data-testid="danger-delete-cancel-button"
+                  className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!canDeleteLibrary}
+                  onClick={handleDeleteEntireLibrary}
+                  data-testid="danger-delete-confirm-button"
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete All
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div
+          className="space-y-2 border-t border-slate-200 pt-5"
+          data-testid="settings-app-info"
+        >
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            About Bookcase
+          </h3>
+          <dl className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-500">Version</dt>
+              <dd className="font-medium text-slate-900" data-testid="app-version">
+                v{appMetadata.version}{' '}
+                <span className="font-mono text-[11px] text-slate-500">
+                  ({appMetadata.buildId})
+                </span>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-500">Released</dt>
+              <dd className="font-medium text-slate-900" data-testid="app-released-at">
+                {formatTimestamp(appMetadata.releasedAt)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-500">Downloaded</dt>
+              <dd className="font-medium text-slate-900" data-testid="app-installed-at">
+                {formatTimestamp(appMetadata.installedAt)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-500">Upgraded</dt>
+              <dd
+                className="text-right font-medium text-slate-900"
+                data-testid="app-updated-at"
+              >
+                {appMetadata.updatedAt ? (
+                  <>
+                    {formatTimestamp(appMetadata.updatedAt)}
+                    {appMetadata.previousVersion &&
+                      appMetadata.previousVersion !== appMetadata.version && (
+                        <span className="ml-1 text-slate-500">
+                          (from v{appMetadata.previousVersion})
+                        </span>
+                      )}
+                  </>
+                ) : (
+                  <span className="text-slate-500">Initial install</span>
+                )}
+              </dd>
+            </div>
+          </dl>
         </div>
       </div>
     </BottomSheet>

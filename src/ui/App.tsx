@@ -395,6 +395,7 @@ export const App: React.FC = () => {
       <SettingsSheet
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onLibraryDeleted={() => showToast('Deleted entire library')}
       />
     </div>
   );

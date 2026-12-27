@@ -22,6 +22,7 @@ import {
   renameCase,
   renameLibrary,
   renameShelf,
+  resetLibrary,
   searchLibraryBooks,
   unassignBook,
   validateLibrarySnapshot,
@@ -266,5 +267,30 @@ describe('libraryOperations', () => {
       },
     };
     expect(() => validateLibrarySnapshot(brokenPlacement)).toThrow(InvalidLibrarySnapshotError);
+  });
+
+  it('resets the entire library while preserving id and ownerId', () => {
+    let lib = createEmptyLibrary({ id: 'lib-1', ownerId: 'local-user', name: 'Home', now: NOW });
+    lib = createCase(lib, {
+      id: 'c1',
+      name: 'Case',
+      initialShelfNames: ['Shelf'],
+      shelfIds: ['s1'],
+      now: NOW,
+    });
+    lib = addBookToLibrary(lib, {
+      bookId: 'b1',
+      catalogBook: sampleBook(),
+      target: { caseId: 'c1', shelfId: 's1' },
+      now: NOW,
+    });
+
+    const reset = resetLibrary(lib, { now: LATER });
+    expect(reset.id).toBe('lib-1');
+    expect(reset.ownerId).toBe('local-user');
+    expect(reset.name).toBe('My Library');
+    expect(reset.cases).toEqual([]);
+    expect(reset.books).toEqual([]);
+    expect(reset.updatedAt).toBe(LATER);
   });
 });

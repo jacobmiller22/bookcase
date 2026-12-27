@@ -78,6 +78,19 @@ export function renameLibrary(
   };
 }
 
+export function resetLibrary(
+  library: Library,
+  params: { readonly now: string },
+): Library {
+  return {
+    ...library,
+    name: 'My Library',
+    cases: [],
+    books: [],
+    updatedAt: params.now,
+  };
+}
+
 export function createCase(
   library: Library,
   params: {
