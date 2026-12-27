@@ -49,3 +49,15 @@ export class CannotDeleteDefaultCaseError extends DomainError {
     super('The default bookcase cannot be deleted', 'CANNOT_DELETE_DEFAULT_CASE');
   }
 }
+
+export class InvalidReadingProgressError extends DomainError {
+  constructor(reason: string) {
+    super(`Invalid reading progress: ${reason}`, 'INVALID_READING_PROGRESS');
+  }
+}
+
+export class InvalidPageCountError extends DomainError {
+  constructor(reason: string) {
+    super(`Invalid page count: ${reason}`, 'INVALID_PAGE_COUNT');
+  }
+}

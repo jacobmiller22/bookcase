@@ -1,6 +1,53 @@
 export const DEFAULT_UNORGANIZED_CASE_NAME = 'Unorganized';
 export const DEFAULT_UNORGANIZED_CASE_ID = 'system:unorganized';
 
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export const READING_STATUSES = ['unread', 'reading', 'read', 'dnf'] as const;
+export type ReadingStatus = (typeof READING_STATUSES)[number];
+
+export const READING_PROGRESS_UNITS = ['percentage', 'chapter', 'page'] as const;
+export type ReadingProgressUnit = (typeof READING_PROGRESS_UNITS)[number];
+
+export type ReadingProgress =
+  | { readonly unit: 'percentage'; readonly value: number }
+  | { readonly unit: 'chapter'; readonly current: number; readonly total: number | null }
+  | { readonly unit: 'page'; readonly current: number; readonly total: number | null };
+
+export type ReadingProgressInput =
+  | { readonly unit: 'percentage'; readonly value: number }
+  | { readonly unit: 'chapter'; readonly current: number; readonly total?: number | null }
+  | { readonly unit: 'page'; readonly current: number; readonly total?: number | null };
+
+export interface ReadingState {
+  readonly status: ReadingStatus;
+  readonly progress: ReadingProgress | null;
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+  readonly updatedAt: string | null;
+}
+
+export interface InitialReadingInput {
+  readonly status?: ReadingStatus;
+  readonly progress?: ReadingProgressInput | null;
+}
+
+export interface ReadingStats {
+  readonly total: number;
+  readonly unread: number;
+  readonly reading: number;
+  readonly read: number;
+  readonly dnf: number;
+}
+
+export interface LibraryBookFilter {
+  readonly query?: string;
+  readonly status?: ReadingStatus;
+  readonly caseId?: string;
+  readonly shelfId?: string;
+  readonly unorganizedOnly?: boolean;
+}
+
 export interface Library {
   readonly id: string;
   readonly ownerId: string;
@@ -41,7 +88,9 @@ export interface LibraryBook {
   readonly authors: readonly string[];
   readonly coverUrl: string | null;
   readonly publishedYear: number | null;
+  readonly pageCount: number | null;
   readonly placement: ShelfPlacement | null; // null => Unorganized
+  readonly reading: ReadingState;
   readonly addedAt: string;
 }
 
@@ -52,6 +101,7 @@ export interface CatalogBook {
   readonly authors: readonly string[];
   readonly coverUrl: string | null;
   readonly publishedYear: number | null;
+  readonly pageCount: number | null;
   readonly source: 'open-library' | 'manual';
 }
 

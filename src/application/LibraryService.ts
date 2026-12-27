@@ -7,9 +7,12 @@ import {
   createEmptyLibrary,
   deleteCase,
   deleteShelf,
+  filterLibraryBooks,
   findDuplicateBooks,
+  getBooksByReadingStatus,
   getBooksOnShelf,
   getDefaultCaseName,
+  getReadingStats,
   getUnorganizedBooks,
   placeBookOnShelf,
   removeBook,
@@ -20,15 +23,24 @@ import {
   resetLibrary,
   resolveBookLocation,
   searchLibraryBooks,
+  setBookReadingStatus,
   unassignBook,
+  updateBookPageCount,
+  updateBookReadingProgress,
 } from '../domain/libraryOperations';
 import type {
   BookLocationSummary,
   CatalogBook,
   DeleteBookHandling,
+  InitialReadingInput,
   Library,
   LibraryBook,
+  LibraryBookFilter,
+  ReadingProgressInput,
+  ReadingStats,
+  ReadingStatus,
 } from '../domain/models';
+import { validatePageCount } from '../domain/reading';
 import type { BookCatalogPort } from '../ports/BookCatalogPort';
 import type { LibraryRepositoryPort } from '../ports/LibraryRepositoryPort';
 import type { ClockPort, IdGeneratorPort } from '../ports/SystemPorts';
@@ -149,6 +161,18 @@ export class LibraryService {
         now: this.clock.nowIso(),
       }),
     );
+  }
+
+  getBooksByReadingStatus(status: ReadingStatus): readonly BookLocationSummary[] {
+    return getBooksByReadingStatus(this.library, status);
+  }
+
+  getReadingStats(): ReadingStats {
+    return getReadingStats(this.library);
+  }
+
+  filterBooks(filter: LibraryBookFilter): readonly BookLocationSummary[] {
+    return filterLibraryBooks(this.library, filter);
   }
 
   renameLibrary(name: string): Library {
@@ -300,6 +324,7 @@ export class LibraryService {
     options?: {
       readonly target?: { readonly caseId: string; readonly shelfId: string };
       readonly allowDuplicate?: boolean;
+      readonly initialReading?: InitialReadingInput;
     },
   ): IngestResult {
     if (!options?.allowDuplicate) {
@@ -323,6 +348,7 @@ export class LibraryService {
       bookId,
       catalogBook,
       target: options?.target,
+      initialReading: options?.initialReading,
       now: this.clock.nowIso(),
     });
     this.commit(next);
@@ -336,10 +362,12 @@ export class LibraryService {
       readonly authors: readonly string[];
       readonly isbn?: string;
       readonly publishedYear?: number | null;
+      readonly pageCount?: number | null;
     },
     options?: {
       readonly target?: { readonly caseId: string; readonly shelfId: string };
       readonly allowDuplicate?: boolean;
+      readonly initialReading?: InitialReadingInput;
     },
   ): IngestResult {
     const trimmedTitle = input.title.trim();
@@ -358,6 +386,8 @@ export class LibraryService {
       isbn10 = normalized.isbn10;
     }
 
+    const pageCount = validatePageCount(input.pageCount ?? null);
+
     const catalogBook: CatalogBook = {
       isbn13,
       isbn10,
@@ -365,6 +395,7 @@ export class LibraryService {
       authors: input.authors.map((a) => a.trim()).filter((a) => a.length > 0),
       coverUrl: null,
       publishedYear: input.publishedYear ?? null,
+      pageCount,
       source: 'manual',
     };
 
@@ -400,8 +431,41 @@ export class LibraryService {
     );
   }
 
-  searchLocal(query: string): readonly BookLocationSummary[] {
-    return searchLibraryBooks(this.library, query);
+  setReadingStatus(bookId: string, status: ReadingStatus): Library {
+    return this.commit(
+      setBookReadingStatus(this.library, {
+        bookId,
+        status,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  updateReadingProgress(bookId: string, progress: ReadingProgressInput | null): Library {
+    return this.commit(
+      updateBookReadingProgress(this.library, {
+        bookId,
+        progress,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  updateBookPageCount(bookId: string, pageCount: number | null): Library {
+    return this.commit(
+      updateBookPageCount(this.library, {
+        bookId,
+        pageCount,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  searchLocal(
+    query: string,
+    options?: { readonly status?: ReadingStatus },
+  ): readonly BookLocationSummary[] {
+    return searchLibraryBooks(this.library, query, options);
   }
 
   async searchCatalog(

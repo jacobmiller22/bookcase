@@ -1,8 +1,9 @@
 import { InvalidLibrarySnapshotError } from './errors';
 import { validateLibrarySnapshot } from './libraryOperations';
-import type { Library } from './models';
+import { CURRENT_SCHEMA_VERSION, type Library } from './models';
+import { createDefaultReadingState } from './reading';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export { CURRENT_SCHEMA_VERSION };
 
 export interface MigrationResult {
   readonly library: Library;
@@ -11,12 +12,42 @@ export interface MigrationResult {
 
 type SchemaMigrator = (rawEnvelope: Record<string, unknown>) => Record<string, unknown>;
 
+function migrateV1ToV2(rawEnvelope: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(rawEnvelope.library)) {
+    return { ...rawEnvelope, schemaVersion: 2 };
+  }
+  const lib = rawEnvelope.library;
+  const migratedBooks = Array.isArray(lib.books)
+    ? lib.books.map((rawBook) => {
+        if (!isRecord(rawBook)) {
+          return rawBook;
+        }
+        return {
+          ...rawBook,
+          pageCount: rawBook.pageCount === undefined ? null : rawBook.pageCount,
+          reading: rawBook.reading === undefined ? createDefaultReadingState() : rawBook.reading,
+        };
+      })
+    : lib.books;
+
+  return {
+    ...rawEnvelope,
+    schemaVersion: 2,
+    library: {
+      ...lib,
+      books: migratedBooks,
+    },
+  };
+}
+
 /**
  * Step-by-step migration registry from version N to N+1.
- * Future schema versions add a pure function here (e.g. `1: migrateV1ToV2`)
+ * Future schema versions add a pure function here (e.g. `2: migrateV2ToV3`)
  * without ever changing the primary LocalStorage key or wiping user data.
  */
-const MIGRATORS: Readonly<Record<number, SchemaMigrator>> = {};
+const MIGRATORS: Readonly<Record<number, SchemaMigrator>> = {
+  1: migrateV1ToV2,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -25,6 +25,7 @@ async function stubOpenLibraryRoutes(page: Page) {
               title: 'Designing Data-Intensive Applications',
               authors: [{ name: 'Martin Kleppmann' }],
               publish_date: '2017',
+              number_of_pages: 616,
               identifiers: {
                 isbn_10: ['1449373321'],
                 isbn_13: [ISBN_1],
@@ -271,7 +272,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       schemaVersion: number;
       library: { name: string; books: unknown[] };
     };
-    expect(parsedBackup.schemaVersion).toBe(1);
+    expect(parsedBackup.schemaVersion).toBe(2);
     expect(parsedBackup.library.name).toBe('My Home Library');
     expect(parsedBackup.library.books).toHaveLength(1);
 
@@ -705,5 +706,64 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       )
       .toBe(true);
     expect(coverFetchCount).toBe(fetchesBeforeReload);
+  });
+
+  test('tracks reading status and flexible progress (% / chapter / page) in BookDetailSheet and persists across reload', async ({
+    page,
+  }) => {
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/');
+
+    await page.getByTestId('tab-scan').click();
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    await page.getByTestId('tab-library').click();
+    await page.getByTestId('open-unorganized-shelf').click();
+    await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
+
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect(page.getByTestId('book-detail-sheet')).toContainText('616 pages');
+    await expect(page.getByTestId('reading-status-unread')).toHaveAttribute('aria-pressed', 'true');
+
+    // Switch to Reading -> log percentage
+    await page.getByTestId('reading-status-reading').click();
+    await page.getByTestId('progress-value-input').fill('35');
+    await page.getByTestId('save-progress-button').click();
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('35%');
+
+    // Switch to Chapter -> log Ch. 5 / 12
+    await page.getByTestId('progress-unit-chapter').click();
+    await page.getByTestId('progress-current-input').fill('5');
+    await page.getByTestId('progress-total-input').fill('12');
+    await page.getByTestId('save-progress-button').click();
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('Ch. 5 / 12 (42%)');
+
+    // Switch to Page -> auto-fills 616 total pages -> log p. 308 / 616 (50%)
+    await page.getByTestId('progress-unit-page').click();
+    await expect(page.getByTestId('progress-total-input')).toHaveValue('616');
+    await page.getByTestId('progress-current-input').fill('308');
+    await page.getByTestId('save-progress-button').click();
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
+
+    // Mark DNF -> preserves progress
+    await page.getByTestId('reading-status-dnf').click();
+    await expect(page.getByTestId('reading-status-dnf')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
+
+    // Reload and verify persistence
+    await page.reload();
+    await page.getByTestId('open-unorganized-shelf').click();
+    await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
+    await expect(page.getByTestId('reading-status-dnf')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
+
+    // Mark Read -> snaps bounded progress to 616 / 616 (100%)
+    await page.getByTestId('reading-status-read').click();
+    await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 616 / 616 (100%)');
   });
 });

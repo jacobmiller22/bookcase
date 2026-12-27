@@ -18,6 +18,7 @@ interface OpenLibraryBookData {
     readonly large?: unknown;
   };
   readonly publish_date?: unknown;
+  readonly number_of_pages?: unknown;
   readonly identifiers?: {
     readonly isbn_10?: ReadonlyArray<unknown>;
     readonly isbn_13?: ReadonlyArray<unknown>;
@@ -30,6 +31,7 @@ interface OpenLibrarySearchDoc {
   readonly isbn?: ReadonlyArray<unknown>;
   readonly cover_i?: unknown;
   readonly first_publish_year?: unknown;
+  readonly number_of_pages_median?: unknown;
 }
 
 interface OpenLibrarySearchResponse {
@@ -46,6 +48,22 @@ function parsePublishYear(raw: unknown): number | null {
       const year = Number.parseInt(match[1], 10);
       if (Number.isInteger(year) && year > 0) {
         return year;
+      }
+    }
+  }
+  return null;
+}
+
+function parsePageCount(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1) {
+    return raw;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const parsed = Number.parseInt(trimmed, 10);
+      if (Number.isInteger(parsed) && parsed >= 1) {
+        return parsed;
       }
     }
   }
@@ -185,6 +203,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
         authors,
         coverUrl,
         publishedYear: parsePublishYear(entry.publish_date),
+        pageCount: parsePageCount(entry.number_of_pages),
         source: 'open-library',
       };
 
@@ -209,7 +228,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
       return { status: 'ok', books: [] };
     }
 
-    const url = `${this.baseUrl}/search.json?q=${encodeURIComponent(trimmed)}&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year`;
+    const url = `${this.baseUrl}/search.json?q=${encodeURIComponent(trimmed)}&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year,number_of_pages_median`;
     const combined = createCombinedSignal(this.timeoutMs, signal);
 
     try {
@@ -243,6 +262,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
           authors: extractStringArray(doc.author_name),
           coverUrl,
           publishedYear: parsePublishYear(doc.first_publish_year),
+          pageCount: parsePageCount(doc.number_of_pages_median),
           source: 'open-library',
         });
       }

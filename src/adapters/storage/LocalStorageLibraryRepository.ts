@@ -7,7 +7,7 @@ export const STORAGE_KEY_PREFIX = 'bookcase:library:v1:';
 export const LAST_GOOD_KEY_PREFIX = 'bookcase:library:last-good:';
 export const PRE_MIGRATION_BACKUP_PREFIX = 'bookcase:library:backup:';
 
-export interface PersistedLibraryV1 {
+export interface PersistedLibraryEnvelope {
   readonly schemaVersion: typeof CURRENT_SCHEMA_VERSION;
   readonly library: Library;
 }
@@ -134,7 +134,7 @@ export class LocalStorageLibraryRepository implements LibraryRepositoryPort {
       }
     }
 
-    const envelope: PersistedLibraryV1 = {
+    const envelope: PersistedLibraryEnvelope = {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       library,
     };
@@ -153,7 +153,7 @@ export class LocalStorageLibraryRepository implements LibraryRepositoryPort {
   }
 
   exportJson(library: Library): string {
-    const envelope: PersistedLibraryV1 = {
+    const envelope: PersistedLibraryEnvelope = {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       library,
     };

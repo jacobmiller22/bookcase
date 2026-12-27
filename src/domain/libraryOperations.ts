@@ -7,17 +7,33 @@ import {
   ShelfNotFoundError,
 } from './errors';
 import {
+  CURRENT_SCHEMA_VERSION,
   DEFAULT_UNORGANIZED_CASE_ID,
   DEFAULT_UNORGANIZED_CASE_NAME,
   type BookCase,
   type BookLocationSummary,
   type CatalogBook,
   type DeleteBookHandling,
+  type InitialReadingInput,
   type Library,
   type LibraryBook,
+  type LibraryBookFilter,
+  type ReadingProgress,
+  type ReadingProgressInput,
+  type ReadingState,
+  type ReadingStats,
+  type ReadingStatus,
   type Shelf,
   type ShelfPlacement,
 } from './models';
+import {
+  applyReadingProgress,
+  createDefaultReadingState,
+  isReadingStatus,
+  normalizeReadingProgress,
+  transitionReadingStatus,
+  validatePageCount,
+} from './reading';
 
 function requireNonEmptyName(value: string, entity: string): string {
   const trimmed = value.trim();
@@ -304,10 +320,12 @@ export function addBookToLibrary(
     readonly bookId: string;
     readonly catalogBook: CatalogBook;
     readonly target?: { readonly caseId: string; readonly shelfId: string };
+    readonly initialReading?: InitialReadingInput;
     readonly now: string;
   },
 ): Library {
   const title = requireNonEmptyName(params.catalogBook.title, 'Book title');
+  const pageCount = validatePageCount(params.catalogBook.pageCount);
 
   let placement: ShelfPlacement | null = null;
   if (params.target) {
@@ -320,6 +338,14 @@ export function addBookToLibrary(
     };
   }
 
+  let reading = createDefaultReadingState();
+  if (params.initialReading?.status && params.initialReading.status !== 'unread') {
+    reading = transitionReadingStatus(reading, params.initialReading.status, params.now);
+  }
+  if (params.initialReading?.progress !== undefined && params.initialReading.progress !== null) {
+    reading = applyReadingProgress(reading, params.initialReading.progress, params.now, pageCount);
+  }
+
   const newBook: LibraryBook = {
     id: params.bookId,
     isbn13: params.catalogBook.isbn13,
@@ -328,13 +354,80 @@ export function addBookToLibrary(
     authors: [...params.catalogBook.authors],
     coverUrl: params.catalogBook.coverUrl,
     publishedYear: params.catalogBook.publishedYear,
+    pageCount,
     placement,
+    reading,
     addedAt: params.now,
   };
 
   return {
     ...library,
     books: [...library.books, newBook],
+    updatedAt: params.now,
+  };
+}
+
+export function setBookReadingStatus(
+  library: Library,
+  params: {
+    readonly bookId: string;
+    readonly status: ReadingStatus;
+    readonly now: string;
+  },
+): Library {
+  const book = findBookOrThrow(library, params.bookId);
+  const nextReading = transitionReadingStatus(book.reading, params.status, params.now);
+
+  return {
+    ...library,
+    books: library.books.map((b) =>
+      b.id === params.bookId ? { ...b, reading: nextReading } : b,
+    ),
+    updatedAt: params.now,
+  };
+}
+
+export function updateBookReadingProgress(
+  library: Library,
+  params: {
+    readonly bookId: string;
+    readonly progress: ReadingProgressInput | null;
+    readonly now: string;
+  },
+): Library {
+  const book = findBookOrThrow(library, params.bookId);
+  const nextReading = applyReadingProgress(
+    book.reading,
+    params.progress,
+    params.now,
+    book.pageCount,
+  );
+
+  return {
+    ...library,
+    books: library.books.map((b) =>
+      b.id === params.bookId ? { ...b, reading: nextReading } : b,
+    ),
+    updatedAt: params.now,
+  };
+}
+
+export function updateBookPageCount(
+  library: Library,
+  params: {
+    readonly bookId: string;
+    readonly pageCount: number | null;
+    readonly now: string;
+  },
+): Library {
+  findBookOrThrow(library, params.bookId);
+  const validatedPageCount = validatePageCount(params.pageCount);
+
+  return {
+    ...library,
+    books: library.books.map((b) =>
+      b.id === params.bookId ? { ...b, pageCount: validatedPageCount } : b,
+    ),
     updatedAt: params.now,
   };
 }
@@ -451,31 +544,122 @@ export function findDuplicateBooks(
   return matches.map((b) => resolveBookLocation(library, b));
 }
 
+function matchesBookQuery(book: LibraryBook, trimmedLowerQuery: string): boolean {
+  const strippedIsbnQuery = trimmedLowerQuery.replace(/[-\s]/g, '');
+  if (book.title.toLowerCase().includes(trimmedLowerQuery)) {
+    return true;
+  }
+  if (book.authors.some((a) => a.toLowerCase().includes(trimmedLowerQuery))) {
+    return true;
+  }
+  if (book.isbn13 && book.isbn13.toLowerCase().includes(strippedIsbnQuery)) {
+    return true;
+  }
+  if (book.isbn10 && book.isbn10.toLowerCase().includes(strippedIsbnQuery)) {
+    return true;
+  }
+  return false;
+}
+
 export function searchLibraryBooks(
   library: Library,
   query: string,
+  options?: { readonly status?: ReadingStatus },
 ): readonly BookLocationSummary[] {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) {
     return [];
   }
-  const strippedIsbnQuery = trimmed.replace(/[-\s]/g, '');
 
   return library.books
     .filter((b) => {
-      if (b.title.toLowerCase().includes(trimmed)) {
-        return true;
+      if (options?.status && b.reading.status !== options.status) {
+        return false;
       }
-      if (b.authors.some((a) => a.toLowerCase().includes(trimmed))) {
-        return true;
+      return matchesBookQuery(b, trimmed);
+    })
+    .map((b) => resolveBookLocation(library, b));
+}
+
+function getStatusSortKey(book: LibraryBook, status: ReadingStatus): string {
+  if (status === 'reading') {
+    return book.reading.updatedAt ?? book.reading.startedAt ?? book.addedAt;
+  }
+  if (status === 'read') {
+    return book.reading.finishedAt ?? book.reading.updatedAt ?? book.addedAt;
+  }
+  if (status === 'dnf') {
+    return book.reading.updatedAt ?? book.addedAt;
+  }
+  return book.addedAt;
+}
+
+export function getBooksByReadingStatus(
+  library: Library,
+  status: ReadingStatus,
+): readonly BookLocationSummary[] {
+  return library.books
+    .filter((b) => b.reading.status === status)
+    .sort((a, b) => getStatusSortKey(b, status).localeCompare(getStatusSortKey(a, status)))
+    .map((b) => resolveBookLocation(library, b));
+}
+
+export function getReadingStats(library: Library): ReadingStats {
+  let unread = 0;
+  let reading = 0;
+  let read = 0;
+  let dnf = 0;
+
+  for (const book of library.books) {
+    switch (book.reading.status) {
+      case 'unread':
+        unread += 1;
+        break;
+      case 'reading':
+        reading += 1;
+        break;
+      case 'read':
+        read += 1;
+        break;
+      case 'dnf':
+        dnf += 1;
+        break;
+    }
+  }
+
+  return {
+    total: library.books.length,
+    unread,
+    reading,
+    read,
+    dnf,
+  };
+}
+
+export function filterLibraryBooks(
+  library: Library,
+  filter: LibraryBookFilter,
+): readonly BookLocationSummary[] {
+  const trimmedQuery = filter.query?.trim().toLowerCase() ?? '';
+
+  return library.books
+    .filter((b) => {
+      if (filter.status && b.reading.status !== filter.status) {
+        return false;
       }
-      if (b.isbn13 && b.isbn13.toLowerCase().includes(strippedIsbnQuery)) {
-        return true;
+      if (filter.unorganizedOnly && b.placement !== null) {
+        return false;
       }
-      if (b.isbn10 && b.isbn10.toLowerCase().includes(strippedIsbnQuery)) {
-        return true;
+      if (filter.caseId && b.placement?.caseId !== filter.caseId) {
+        return false;
       }
-      return false;
+      if (filter.shelfId && b.placement?.shelfId !== filter.shelfId) {
+        return false;
+      }
+      if (trimmedQuery && !matchesBookQuery(b, trimmedQuery)) {
+        return false;
+      }
+      return true;
     })
     .map((b) => resolveBookLocation(library, b));
 }
@@ -521,15 +705,86 @@ function assertNonNegativeInt(value: unknown, field: string): number {
   return value;
 }
 
+function assertNullableNonEmptyString(value: unknown, field: string): string | null {
+  if (value === null) {
+    return null;
+  }
+  return assertNonEmptyString(value, field);
+}
+
+function validateSnapshotProgress(rawProgress: unknown, fieldPrefix: string): ReadingProgress | null {
+  if (rawProgress === null) {
+    return null;
+  }
+  if (!isRecord(rawProgress)) {
+    throw new InvalidLibrarySnapshotError(`${fieldPrefix} must be an object or null`);
+  }
+  try {
+    if (rawProgress.unit === 'percentage') {
+      return normalizeReadingProgress({
+        unit: 'percentage',
+        value: rawProgress.value as number,
+      });
+    }
+    if (rawProgress.unit === 'chapter') {
+      return normalizeReadingProgress({
+        unit: 'chapter',
+        current: rawProgress.current as number,
+        total: rawProgress.total as number | null,
+      });
+    }
+    if (rawProgress.unit === 'page') {
+      if (rawProgress.total === undefined) {
+        throw new InvalidLibrarySnapshotError(`${fieldPrefix}.total must be an integer or null`);
+      }
+      return normalizeReadingProgress({
+        unit: 'page',
+        current: rawProgress.current as number,
+        total: rawProgress.total as number | null,
+      });
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Invalid reading progress';
+    throw new InvalidLibrarySnapshotError(`${fieldPrefix}: ${reason}`);
+  }
+  throw new InvalidLibrarySnapshotError(`${fieldPrefix}.unit must be percentage, chapter, or page`);
+}
+
+function validateSnapshotReading(rawReading: unknown, fieldPrefix: string): ReadingState {
+  if (!isRecord(rawReading)) {
+    throw new InvalidLibrarySnapshotError(`${fieldPrefix} must be an object`);
+  }
+  if (!isReadingStatus(rawReading.status)) {
+    throw new InvalidLibrarySnapshotError(
+      `${fieldPrefix}.status must be one of unread, reading, read, dnf`,
+    );
+  }
+  const progress = validateSnapshotProgress(rawReading.progress, `${fieldPrefix}.progress`);
+  const startedAt = assertNullableNonEmptyString(rawReading.startedAt, `${fieldPrefix}.startedAt`);
+  const finishedAt = assertNullableNonEmptyString(
+    rawReading.finishedAt,
+    `${fieldPrefix}.finishedAt`,
+  );
+  const updatedAt = assertNullableNonEmptyString(rawReading.updatedAt, `${fieldPrefix}.updatedAt`);
+
+  return {
+    status: rawReading.status,
+    progress,
+    startedAt,
+    finishedAt,
+    updatedAt,
+  };
+}
+
 /**
- * Validates a persisted V1 library envelope (`{ schemaVersion: 1, library }`)
+ * Validates a persisted library envelope (`{ schemaVersion: 2, library }`)
  * and enforces all structural and referential integrity invariants.
  */
 export function validateLibrarySnapshot(raw: unknown): Library {
   if (!isRecord(raw)) {
     throw new InvalidLibrarySnapshotError('Snapshot must be an object');
   }
-  if (raw.schemaVersion !== 1) {
+  if (raw.schemaVersion !== CURRENT_SCHEMA_VERSION) {
     throw new InvalidLibrarySnapshotError('Unsupported or missing schemaVersion');
   }
   if (!isRecord(raw.library)) {
@@ -637,6 +892,20 @@ export function validateLibrarySnapshot(raw: unknown): Library {
       publishedYear = rawBook.publishedYear;
     }
 
+    let pageCount: number | null = null;
+    if (rawBook.pageCount !== null) {
+      if (
+        typeof rawBook.pageCount !== 'number' ||
+        !Number.isInteger(rawBook.pageCount) ||
+        rawBook.pageCount < 1
+      ) {
+        throw new InvalidLibrarySnapshotError(
+          `books[${bIdx}].pageCount must be a positive integer or null`,
+        );
+      }
+      pageCount = rawBook.pageCount;
+    }
+
     if (!Array.isArray(rawBook.authors) || rawBook.authors.some((a) => typeof a !== 'string')) {
       throw new InvalidLibrarySnapshotError(`books[${bIdx}].authors must be an array of strings`);
     }
@@ -668,6 +937,8 @@ export function validateLibrarySnapshot(raw: unknown): Library {
       placement = { caseId: pCaseId, shelfId: pShelfId, position };
     }
 
+    const reading = validateSnapshotReading(rawBook.reading, `books[${bIdx}].reading`);
+
     return {
       id: bookId,
       isbn13,
@@ -676,7 +947,9 @@ export function validateLibrarySnapshot(raw: unknown): Library {
       authors: [...rawBook.authors],
       coverUrl,
       publishedYear,
+      pageCount,
       placement,
+      reading,
       addedAt,
     };
   });

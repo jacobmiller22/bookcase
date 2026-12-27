@@ -43,6 +43,7 @@ describe('LibraryService', () => {
       authors: ['Homer'],
       coverUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
       publishedYear: 1996,
+      pageCount: 541,
       source: 'open-library',
     });
 
@@ -116,6 +117,7 @@ describe('LibraryService', () => {
       authors: ['Homer'],
       coverUrl: null,
       publishedYear: 1996,
+      pageCount: 541,
       source: 'open-library',
     });
 
@@ -194,5 +196,77 @@ describe('LibraryService', () => {
 
     service.importBackupJson(backup);
     expect(service.getDefaultCaseName()).toBe('Inbox Books');
+  });
+
+  it('tracks reading status, progress, pageCount, stats, and imports v1 backups', () => {
+    const { service, clock } = createTestService();
+    const res = service.ingestManualBook({
+      title: 'Clean Architecture',
+      authors: ['Robert C. Martin'],
+      pageCount: 432,
+    });
+    expect(res.status).toBe('ingested');
+    if (res.status !== 'ingested') return;
+
+    const bookId = res.book.id;
+    expect(res.book.reading.status).toBe('unread');
+    expect(res.book.pageCount).toBe(432);
+
+    clock.advanceByMs(60_000);
+    service.updateReadingProgress(bookId, { unit: 'page', current: 120 });
+    expect(service.getBookLocation(bookId)?.book.reading).toEqual({
+      status: 'reading',
+      progress: { unit: 'page', current: 120, total: 432 },
+      startedAt: '2026-01-01T00:01:00.000Z',
+      finishedAt: null,
+      updatedAt: '2026-01-01T00:01:00.000Z',
+    });
+
+    clock.advanceByMs(60_000);
+    service.updateReadingProgress(bookId, { unit: 'chapter', current: 10, total: 34 });
+    expect(service.getBooksByReadingStatus('reading')).toHaveLength(1);
+    expect(service.getReadingStats()).toEqual({
+      total: 1,
+      unread: 0,
+      reading: 1,
+      read: 0,
+      dnf: 0,
+    });
+
+    service.setReadingStatus(bookId, 'dnf');
+    expect(service.filterBooks({ status: 'dnf', query: 'Clean' })).toHaveLength(1);
+
+    service.updateBookPageCount(bookId, 440);
+    expect(service.getBookLocation(bookId)?.book.pageCount).toBe(440);
+
+    // Import a legacy schemaVersion 1 backup
+    const v1Json = JSON.stringify({
+      schemaVersion: 1,
+      library: {
+        id: 'lib-v1',
+        ownerId: DEFAULT_OWNER_ID,
+        name: 'Legacy Backup',
+        cases: [],
+        books: [
+          {
+            id: 'legacy-b1',
+            isbn13: null,
+            isbn10: null,
+            title: 'Legacy Book',
+            authors: ['Author'],
+            coverUrl: null,
+            publishedYear: 2020,
+            placement: null,
+            addedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+    const imported = service.importBackupJson(v1Json);
+    expect(imported.name).toBe('Legacy Backup');
+    expect(imported.books[0].reading.status).toBe('unread');
+    expect(imported.books[0].pageCount).toBeNull();
   });
 });

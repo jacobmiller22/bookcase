@@ -4,6 +4,7 @@ import type { Library } from '../../domain/models';
 import {
   LAST_GOOD_KEY_PREFIX,
   LocalStorageLibraryRepository,
+  PRE_MIGRATION_BACKUP_PREFIX,
   STORAGE_KEY_PREFIX,
 } from '../storage/LocalStorageLibraryRepository';
 
@@ -68,10 +69,18 @@ function makeSampleLibrary(): Library {
         authors: ['Roald Dahl'],
         coverUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
         publishedYear: 1988,
+        pageCount: 96,
         placement: {
           caseId: 'case-1',
           shelfId: 'shelf-1',
           position: 1,
+        },
+        reading: {
+          status: 'unread',
+          progress: null,
+          startedAt: null,
+          finishedAt: null,
+          updatedAt: null,
         },
         addedAt: '2026-01-01T00:00:00.000Z',
       },
@@ -99,8 +108,47 @@ describe('LocalStorageLibraryRepository', () => {
     const raw = storage.getItem(`${STORAGE_KEY_PREFIX}local-user`);
     expect(raw).not.toBeNull();
     const parsed = JSON.parse(raw!);
-    expect(parsed.schemaVersion).toBe(1);
+    expect(parsed.schemaVersion).toBe(2);
     expect(repo.load('local-user')).toEqual(library);
+  });
+
+  it('migrates a pre-existing schemaVersion 1 snapshot on load and writes a pre-migration backup', () => {
+    const storage = new MemoryStorage();
+    const repo = new LocalStorageLibraryRepository(storage);
+    const v1Raw = JSON.stringify({
+      schemaVersion: 1,
+      library: {
+        id: 'lib-v1',
+        ownerId: 'local-user',
+        name: 'V1 Library',
+        cases: [],
+        books: [
+          {
+            id: 'book-1',
+            isbn13: '9780140328721',
+            isbn10: '0140328726',
+            title: 'Fantastic Mr. Fox',
+            authors: ['Roald Dahl'],
+            coverUrl: null,
+            publishedYear: 1988,
+            placement: null,
+            addedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+    storage.setItem(`${STORAGE_KEY_PREFIX}local-user`, v1Raw);
+
+    const loaded = repo.load('local-user');
+    expect(loaded).not.toBeNull();
+    expect(loaded!.books[0].pageCount).toBeNull();
+    expect(loaded!.books[0].reading.status).toBe('unread');
+
+    expect(storage.getItem(`${PRE_MIGRATION_BACKUP_PREFIX}v1:local-user`)).toBe(v1Raw);
+    const upgraded = JSON.parse(storage.getItem(`${STORAGE_KEY_PREFIX}local-user`)!);
+    expect(upgraded.schemaVersion).toBe(2);
   });
 
   it('exports and imports JSON round-trip', () => {
@@ -161,7 +209,7 @@ describe('LocalStorageLibraryRepository', () => {
     const repo = new LocalStorageLibraryRepository(storage);
 
     expect(() =>
-      repo.parseImportJson(JSON.stringify({ schemaVersion: 2, library: makeSampleLibrary() })),
+      repo.parseImportJson(JSON.stringify({ schemaVersion: 3, library: makeSampleLibrary() })),
     ).toThrow(InvalidLibrarySnapshotError);
 
     expect(() =>

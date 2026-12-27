@@ -14,9 +14,12 @@ import {
   createEmptyLibrary,
   deleteCase,
   deleteShelf,
+  filterLibraryBooks,
   findDuplicateBooks,
+  getBooksByReadingStatus,
   getBooksOnShelf,
   getDefaultCaseName,
+  getReadingStats,
   getUnorganizedBooks,
   nextShelfPosition,
   placeBookOnShelf,
@@ -27,10 +30,17 @@ import {
   renameShelf,
   resetLibrary,
   searchLibraryBooks,
+  setBookReadingStatus,
   unassignBook,
+  updateBookPageCount,
+  updateBookReadingProgress,
   validateLibrarySnapshot,
 } from '../libraryOperations';
-import { DEFAULT_UNORGANIZED_CASE_ID, type CatalogBook } from '../models';
+import {
+  CURRENT_SCHEMA_VERSION,
+  DEFAULT_UNORGANIZED_CASE_ID,
+  type CatalogBook,
+} from '../models';
 
 const NOW = '2026-01-01T10:00:00.000Z';
 const LATER = '2026-01-01T11:00:00.000Z';
@@ -43,6 +53,7 @@ function sampleBook(overrides: Partial<CatalogBook> = {}): CatalogBook {
     authors: ['Homer'],
     coverUrl: null,
     publishedYear: 1996,
+    pageCount: null,
     source: 'open-library',
     ...overrides,
   };
@@ -257,19 +268,108 @@ describe('libraryOperations', () => {
       now: NOW,
     });
 
-    expect(validateLibrarySnapshot({ schemaVersion: 1, library: lib })).toEqual(lib);
-    expect(() => validateLibrarySnapshot({ schemaVersion: 2, library: lib })).toThrow(
+    expect(validateLibrarySnapshot({ schemaVersion: CURRENT_SCHEMA_VERSION, library: lib })).toEqual(
+      lib,
+    );
+    expect(() => validateLibrarySnapshot({ schemaVersion: 1, library: lib })).toThrow(
+      InvalidLibrarySnapshotError,
+    );
+    expect(() => validateLibrarySnapshot({ schemaVersion: 3, library: lib })).toThrow(
       InvalidLibrarySnapshotError,
     );
 
     const brokenPlacement = {
-      schemaVersion: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       library: {
         ...lib,
         books: [{ ...lib.books[0], placement: { caseId: 'c1', shelfId: 'missing', position: 1 } }],
       },
     };
     expect(() => validateLibrarySnapshot(brokenPlacement)).toThrow(InvalidLibrarySnapshotError);
+
+    const invalidProgress = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      library: {
+        ...lib,
+        books: [
+          {
+            ...lib.books[0],
+            reading: {
+              ...lib.books[0].reading,
+              status: 'reading',
+              progress: { unit: 'percentage', value: 105 },
+            },
+          },
+        ],
+      },
+    };
+    expect(() => validateLibrarySnapshot(invalidProgress)).toThrow(InvalidLibrarySnapshotError);
+
+    const invalidPageCount = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      library: {
+        ...lib,
+        books: [{ ...lib.books[0], pageCount: 0 }],
+      },
+    };
+    expect(() => validateLibrarySnapshot(invalidPageCount)).toThrow(InvalidLibrarySnapshotError);
+  });
+
+  it('tracks reading status, progress, pageCount, stats, and filters', () => {
+    let lib = createEmptyLibrary({ id: 'lib-1', ownerId: 'local-user', name: 'Home', now: NOW });
+    lib = createCase(lib, {
+      id: 'c1',
+      name: 'Study',
+      initialShelfNames: ['Top'],
+      shelfIds: ['s1'],
+      now: NOW,
+    });
+    lib = addBookToLibrary(lib, {
+      bookId: 'b1',
+      catalogBook: sampleBook({ title: 'Book A', pageCount: 400 }),
+      target: { caseId: 'c1', shelfId: 's1' },
+      now: NOW,
+    });
+    lib = addBookToLibrary(lib, {
+      bookId: 'b2',
+      catalogBook: sampleBook({ title: 'Book B', isbn13: null }),
+      now: NOW,
+    });
+    lib = addBookToLibrary(lib, {
+      bookId: 'b3',
+      catalogBook: sampleBook({ title: 'Book C', isbn13: null }),
+      initialReading: { status: 'dnf', progress: { unit: 'chapter', current: 3, total: 12 } },
+      now: NOW,
+    });
+
+    lib = updateBookReadingProgress(lib, {
+      bookId: 'b1',
+      progress: { unit: 'page', current: 150 },
+      now: LATER,
+    });
+    expect(lib.books[0].reading.status).toBe('reading');
+    expect(lib.books[0].reading.progress).toEqual({ unit: 'page', current: 150, total: 400 });
+
+    lib = setBookReadingStatus(lib, { bookId: 'b2', status: 'read', now: LATER });
+    lib = updateBookPageCount(lib, { bookId: 'b2', pageCount: 250, now: LATER });
+    expect(lib.books[1].pageCount).toBe(250);
+
+    expect(getReadingStats(lib)).toEqual({
+      total: 3,
+      unread: 0,
+      reading: 1,
+      read: 1,
+      dnf: 1,
+    });
+    expect(getBooksByReadingStatus(lib, 'reading').map((s) => s.book.id)).toEqual(['b1']);
+    expect(getBooksByReadingStatus(lib, 'read').map((s) => s.book.id)).toEqual(['b2']);
+    expect(getBooksByReadingStatus(lib, 'dnf').map((s) => s.book.id)).toEqual(['b3']);
+    expect(filterLibraryBooks(lib, { unorganizedOnly: true, status: 'dnf' }).map((s) => s.book.id)).toEqual([
+      'b3',
+    ]);
+    expect(filterLibraryBooks(lib, { caseId: 'c1', query: 'Book A' }).map((s) => s.book.id)).toEqual([
+      'b1',
+    ]);
   });
 
   it('resets the entire library while preserving id and ownerId', () => {
@@ -317,21 +417,21 @@ describe('libraryOperations', () => {
 
     expect(
       validateLibrarySnapshot({
-        schemaVersion: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         library: lib,
       }).defaultCaseName,
     ).toBe('Reading Pile');
 
     expect(() =>
       validateLibrarySnapshot({
-        schemaVersion: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         library: { ...lib, defaultCaseName: '   ' },
       }),
     ).toThrow(InvalidLibrarySnapshotError);
 
     expect(() =>
       validateLibrarySnapshot({
-        schemaVersion: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         library: {
           ...lib,
           cases: [

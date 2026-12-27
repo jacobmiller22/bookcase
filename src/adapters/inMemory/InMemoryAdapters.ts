@@ -1,5 +1,5 @@
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
-import { validateLibrarySnapshot } from '../../domain/libraryOperations';
+import { CURRENT_SCHEMA_VERSION, migrateLibrarySnapshot } from '../../domain/migrations';
 import type { CatalogBook, Library } from '../../domain/models';
 import type { BookCatalogPort, CatalogLookupResult, CatalogSearchResult } from '../../ports/BookCatalogPort';
 import type { CoverCachePort } from '../../ports/CoverCachePort';
@@ -22,7 +22,7 @@ export class InMemoryLibraryRepository implements LibraryRepositoryPort {
   }
 
   exportJson(library: Library): string {
-    return JSON.stringify({ schemaVersion: 1, library }, null, 2);
+    return JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, library }, null, 2);
   }
 
   parseImportJson(json: string): Library {
@@ -32,7 +32,7 @@ export class InMemoryLibraryRepository implements LibraryRepositoryPort {
     } catch {
       throw new InvalidLibrarySnapshotError('Malformed JSON');
     }
-    return validateLibrarySnapshot(parsed);
+    return migrateLibrarySnapshot(parsed).library;
   }
 }
 

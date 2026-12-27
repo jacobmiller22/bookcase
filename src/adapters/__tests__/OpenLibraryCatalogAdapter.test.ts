@@ -15,6 +15,7 @@ describe('OpenLibraryCatalogAdapter', () => {
               large: 'https://covers.openlibrary.org/b/id/1-L.jpg',
             },
             publish_date: 'October 1, 1988',
+            number_of_pages: 96,
             identifiers: {
               isbn_10: ['0140328726'],
             },
@@ -40,6 +41,7 @@ describe('OpenLibraryCatalogAdapter', () => {
         authors: ['Roald Dahl'],
         coverUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
         publishedYear: 1988,
+        pageCount: 96,
         source: 'open-library',
       },
     });
@@ -103,6 +105,7 @@ describe('OpenLibraryCatalogAdapter', () => {
               isbn: ['invalid-isbn', '0441172717', '9780441172719'],
               cover_i: 12345,
               first_publish_year: 1965,
+              number_of_pages_median: 412,
             },
             {
               title: 'Dune Messiah',
@@ -120,7 +123,7 @@ describe('OpenLibraryCatalogAdapter', () => {
     const result = await adapter.searchByTitle('Dune');
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-      'https://openlibrary.org/search.json?q=Dune&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year',
+      'https://openlibrary.org/search.json?q=Dune&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year,number_of_pages_median',
     );
     expect(result).toEqual({
       status: 'ok',
@@ -132,6 +135,7 @@ describe('OpenLibraryCatalogAdapter', () => {
           authors: ['Frank Herbert'],
           coverUrl: 'https://covers.openlibrary.org/b/id/12345-M.jpg',
           publishedYear: 1965,
+          pageCount: 412,
           source: 'open-library',
         },
         {
@@ -141,6 +145,7 @@ describe('OpenLibraryCatalogAdapter', () => {
           authors: ['Frank Herbert'],
           coverUrl: null,
           publishedYear: 1969,
+          pageCount: null,
           source: 'open-library',
         },
       ],

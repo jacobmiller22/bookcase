@@ -63,9 +63,13 @@ bookcase/
 │   │   ├── models.ts
 │   │   ├── errors.ts
 │   │   ├── isbn.ts
+│   │   ├── reading.ts
+│   │   ├── migrations.ts
 │   │   ├── libraryOperations.ts
 │   │   └── __tests__/
 │   │       ├── isbn.test.ts
+│   │       ├── reading.test.ts
+│   │       ├── migrations.test.ts
 │   │       └── libraryOperations.test.ts
 │   ├── ports/
 │   │   ├── LibraryRepositoryPort.ts
@@ -163,6 +167,23 @@ export interface ShelfPlacement {
   readonly position: number;
 }
 
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export type ReadingStatus = 'unread' | 'reading' | 'read' | 'dnf';
+
+export type ReadingProgress =
+  | { readonly unit: 'percentage'; readonly value: number }
+  | { readonly unit: 'chapter'; readonly current: number; readonly total: number | null }
+  | { readonly unit: 'page'; readonly current: number; readonly total: number | null };
+
+export interface ReadingState {
+  readonly status: ReadingStatus;
+  readonly progress: ReadingProgress | null;
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+  readonly updatedAt: string | null;
+}
+
 export interface LibraryBook {
   readonly id: string; // Unique per physical copy
   readonly isbn13: string | null;
@@ -171,7 +192,9 @@ export interface LibraryBook {
   readonly authors: readonly string[];
   readonly coverUrl: string | null;
   readonly publishedYear: number | null;
+  readonly pageCount: number | null;
   readonly placement: ShelfPlacement | null; // null => Unorganized
+  readonly reading: ReadingState;
   readonly addedAt: string;
 }
 
@@ -182,6 +205,7 @@ export interface CatalogBook {
   readonly authors: readonly string[];
   readonly coverUrl: string | null;
   readonly publishedYear: number | null;
+  readonly pageCount: number | null;
   readonly source: 'open-library' | 'manual';
 }
 
@@ -292,7 +316,12 @@ All functions are pure and return a new immutable `Library` (updating `updatedAt
 - `searchLibraryBooks(library, query): readonly BookLocationSummary[]` — case-insensitive substring match on `title`, `authors`, `isbn13`, `isbn10`.
 - `getBooksOnShelf(library, caseId, shelfId): readonly LibraryBook[]` — sorted ascending by `placement.position`.
 - `getUnorganizedBooks(library): readonly LibraryBook[]` — `placement === null`, sorted descending by `addedAt`.
-- `validateLibrarySnapshot(raw: unknown): Library` — verifies `schemaVersion === 1`, required fields, array types, non-negative integers for `order`/`position`, and referential integrity (every `placement` references an existing `caseId` + `shelfId`); throws `InvalidLibrarySnapshotError` on violation.
+- `setBookReadingStatus(library, { bookId, status, now }): Library` — transitions `reading` state (`unread`, `reading`, `read`, `dnf`) via `src/domain/reading.ts`.
+- `updateBookReadingProgress(library, { bookId, progress, now }): Library` — normalizes `%`, `chapter`, or `page` progress (auto-filling `page.total` from `book.pageCount`), auto-promotes `unread -> reading`, and auto-completes `read` at 100% / `current === total`.
+- `updateBookPageCount(library, { bookId, pageCount, now }): Library` — validates and updates `book.pageCount`.
+- `getBooksByReadingStatus(library, status): readonly BookLocationSummary[]` & `getReadingStats(library): ReadingStats` & `filterLibraryBooks(library, filter): readonly BookLocationSummary[]`.
+- `validateLibrarySnapshot(raw: unknown): Library` — verifies `schemaVersion === 2`, required fields, array types, non-negative integers for `order`/`position`, `pageCount` (`null` or integer `>= 1`), `reading` status/progress invariants, and referential integrity (every `placement` references an existing `caseId` + `shelfId`); throws `InvalidLibrarySnapshotError` on violation.
+- `migrateLibrarySnapshot(raw: unknown): MigrationResult` (`src/domain/migrations.ts`) — losslessly migrates `schemaVersion: 1` snapshots to `schemaVersion: 2` (`pageCount: null`, default `unread` reading state) before validation.
 
 ---
 
@@ -406,7 +435,8 @@ export interface CatalogSearchItem {
   - `ingestCatalogBook(catalogBook, options?: { target?: { caseId: string; shelfId: string }; allowDuplicate?: boolean }): IngestResult`
   - `ingestManualBook(input: { title: string; authors: string[]; isbn?: string; publishedYear?: number | null }, options?: { target?: { caseId: string; shelfId: string }; allowDuplicate?: boolean }): IngestResult`
 - **Placement**: `placeBookOnShelf(bookId, caseId, shelfId)`, `unassignBook(bookId)`, `removeBook(bookId)`.
-- **Search**: `searchLocal(query): readonly BookLocationSummary[]`, `searchCatalog(query, signal?): Promise<{ status: 'ok'; items: readonly CatalogSearchItem[] } | { status: 'offline_or_error'; message: string }>`.
+- **Reading**: `setReadingStatus(bookId, status)`, `updateReadingProgress(bookId, progress)`, `updateBookPageCount(bookId, pageCount)`, `getBooksByReadingStatus(status)`, `getReadingStats()`, `filterBooks(filter)`.
+- **Search**: `searchLocal(query, options?)`, `searchCatalog(query, signal?)`.
 - **Portability**: `exportBackupJson(): string`, `importBackupJson(json: string): Library`.
 
 ---
@@ -420,8 +450,8 @@ export interface CatalogSearchItem {
   - `bookcase:library:backup:v<N>:<ownerId>`: pre-migration snapshot preserved before any schema upgrade.
 - **Envelope**:
   ```ts
-  export interface PersistedLibraryV1 {
-    readonly schemaVersion: 1;
+  export interface PersistedLibraryEnvelope {
+    readonly schemaVersion: 2;
     readonly library: Library;
   }
   ```
@@ -433,10 +463,10 @@ export interface CatalogSearchItem {
 
 ### 7.2 `OpenLibraryCatalogAdapter` (`src/adapters/catalog/OpenLibraryCatalogAdapter.ts`)
 - **ISBN Lookup**: `GET https://openlibrary.org/api/books?bibkeys=ISBN:<isbn13>&format=json&jscmd=data`
-  - Reads `data["ISBN:" + isbn13]`; extracts `title`, `authors[].name`, `cover.medium ?? cover.large ?? cover.small`, `publish_date` (parsed 4-digit year), and `identifiers.isbn_10[0]`.
+  - Reads `data["ISBN:" + isbn13]`; extracts `title`, `authors[].name`, `cover.medium ?? cover.large ?? cover.small`, `publish_date` (parsed 4-digit year), `number_of_pages` (`pageCount`), and `identifiers.isbn_10[0]`.
   - Missing key → `{ status: 'not_found' }`.
-- **Title Search**: `GET https://openlibrary.org/search.json?q=<encoded>&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year`
-  - Normalizes `doc.isbn` list via `normalizeIsbn`, preferring the first valid `978`/`979` ISBN-13.
+- **Title Search**: `GET https://openlibrary.org/search.json?q=<encoded>&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year,number_of_pages_median`
+  - Normalizes `doc.isbn` list via `normalizeIsbn`, preferring the first valid `978`/`979` ISBN-13, and extracts `number_of_pages_median` as `pageCount`.
   - Cover URL: `doc.cover_i ? "https://covers.openlibrary.org/b/id/" + doc.cover_i + "-M.jpg" : null`.
 - **Resilience**: Enforces an `8000ms` timeout combined with caller `AbortSignal`; network/abort/5xx errors return `{ status: 'offline_or_error', message }`.
 
