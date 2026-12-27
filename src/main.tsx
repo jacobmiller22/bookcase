@@ -4,6 +4,7 @@ import {
   LocalStorageLibraryRepository,
   requestPersistentStorage,
 } from './adapters/storage/LocalStorageLibraryRepository';
+import { startPwaAutoUpdate } from './adapters/system/pwaAutoUpdate';
 import { DEFAULT_OWNER_ID } from './application/LibraryService';
 import { AppProvider } from './composition/AppContext';
 import { createAppContainer, type AppContainer } from './composition/createAppContainer';
@@ -12,6 +13,10 @@ import { StorageRecoveryScreen } from './ui/components/StorageRecoveryScreen';
 import './index.css';
 
 requestPersistentStorage();
+
+if (import.meta.env.PROD) {
+  startPwaAutoUpdate();
+}
 
 const rootEl = document.getElementById('root')!;
 const root = createRoot(rootEl);
