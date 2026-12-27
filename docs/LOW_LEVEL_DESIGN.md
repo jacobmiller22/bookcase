@@ -419,12 +419,12 @@ export interface CatalogSearchItem {
 - Checks `window.isSecureContext` and `navigator.mediaDevices?.getUserMedia`; if insecure context on LAN HTTP, emits `INSECURE_CONTEXT` error so UI explains HTTPS requirement and highlights Manual ISBN entry.
 - Acquires camera: `navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })`.
 - Configures `video.playsInline = true`, `video.muted = true`, `video.autoplay = true` (mandatory for iOS Safari inline playback).
-- Runs a throttled scan loop (`~150ms` interval) with a trailing `2500ms` per-code cooldown (`ScanCooldownTracker` keyed by normalized ISBN-13, refreshing `lastSeen` while the barcode remains in frame, and emitting at most 1 barcode per frame), paired with UI-level in-flight/modal locks and a `4000ms` post-completion cooldown.
+- Runs a throttled scan loop (`~150ms` interval) using `pickFirstValidIsbn` to select the first valid normalized ISBN-13 in a frame, immediately invoking `callbacks.onBarcode(isbn13)` and stopping the scan loop (`ScanTab` stops the camera hardware immediately, freezes the captured frame, and overlays the detected ISBN).
 - `session.stop()` cancels the loop, stops every `MediaStreamTrack`, and detaches `video.srcObject = null`.
 
 ### 7.4 `BrowserHapticsAdapter` (`src/adapters/system/BrowserHapticsAdapter.ts`) & `HapticsPort`
-- Implements `HapticsPort` (`triggerScanSuccess()`, `triggerScanWarning()`).
-- Uses `navigator.vibrate` where supported, falling back to an off-screen iOS 17.4+ Safari `<input type="checkbox" switch />` click trigger for Taptic Engine feedback.
+- Implements `HapticsPort` (`unlock()`, `triggerScanSuccess()`, `triggerScanWarning()`).
+- Uses `navigator.vibrate` where supported, an iOS 17.4+ Safari `<input type="checkbox" switch />` Taptic pulse on user gesture (`unlock()`), and an unlocked Web Audio API confirmation chime on async scan detection (since iOS Safari blocks programmatic vibration outside direct user gestures).
 
 ### 7.4 System & In-Memory Adapters
 - `SystemClockAdapter`: `new Date().toISOString()`.
@@ -443,8 +443,8 @@ export interface CatalogSearchItem {
 - Full-height mobile shell (`h-dvh flex flex-col bg-slate-50 text-slate-900`) respecting `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
 - Top bar: Library title + Settings gear icon (`SettingsSheet`).
 - 3-tab bottom navigation (`min-h-[44px]` touch targets):
-  1. **Library** (`LibraryTab.tsx`): Built-in **Unorganized** default bookshelf at the top (with live count and one-tap **"Place on Shelf"**) + custom Cases with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
-  2. **Scan** (`ScanTab.tsx`): Rear-camera viewfinder with overlaid **Start Scanning** / **Stop Scanning** control + framing reticle + haptic feedback + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
+  1. **Library** (`LibraryTab.tsx`): Built-in **Unorganized** default bookshelf at the top (with live count and a single **"Organize"** header button for 1-tap or multi-select shelf placement) + custom Cases with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
+  2. **Scan** (`ScanTab.tsx`): Full-bleed rear-camera viewfinder with overlaid **Start Scanning** / **Stop Scanning** / **Scan Another** control + immediate stop & frozen frame with detected `ISBN` overlay + sensory confirmation + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
   3. **Search** (`SearchTab.tsx`): Sticky search input → **In Your Library** (instant, location pill) + **Add to Library** (debounced Open Library results, tap to open Quick Ingest sheet) + **"Can't find it? Add manually"**.
 
 ### 8.3 Reusable Bottom Sheets (`src/ui/components/`)
@@ -462,14 +462,15 @@ export interface CatalogSearchItem {
 - **`vite.config.ts`**:
   - `VitePWA({ registerType: 'autoUpdate', manifest: { name: 'Bookcase', short_name: 'Bookcase', display: 'standalone', orientation: 'portrait', theme_color: '#ffffff', background_color: '#f8fafc', icons: [...] }, workbox: { runtimeCaching: [{ urlPattern: /^https:\/\/openlibrary\.org\/.*/i, handler: 'NetworkOnly' }] } })`
   - Optional `basicSsl()` from `@vitejs/plugin-basic-ssl` when `process.env.VITE_HTTPS === '1'`.
-- **`wrangler.jsonc`** (Cloudflare Workers Static Assets):
-  - `name: "bookcase"`, `compatibility_date: "2026-12-27"`, `assets: { directory: "./dist", not_found_handling: "single-page-application" }`.
+- **`cloudflare.config.ts`** (Cloudflare Workers Static Assets via `cf` 1.0):
+  - `worker.name: "bookcase"`, `worker.compatibilityDate: "2026-12-27"`, `worker.domains: ["bookcase.jacobmiller22.com"]`, `worker.assets: { notFoundHandling: "single-page-application" }`.
 - **Scripts**:
   - `pnpm run dev` → `vite --host` (for Mac `http://localhost:5173`)
   - `pnpm run dev:https` → `VITE_HTTPS=1 vite --host` (for iPhone Safari LAN testing with camera + Service Worker)
-  - `pnpm run cf:dev` → `pnpm run build && wrangler dev`
-  - `pnpm run cf:dry-run` → `pnpm run build && wrangler deploy --dry-run`
-  - `pnpm run cf:deploy` → `pnpm run build && wrangler deploy`
+  - `pnpm run cf:dev` → `pnpm run build && cf dev`
+  - `pnpm run cf:dry-run` → `pnpm run build && cf deploy ./dist --dry-run`
+  - `pnpm run cf:deploy` → `pnpm run build && cf deploy ./dist`
+  - `pnpm run cf:preview` → `pnpm run build && cf previews deploy ./dist`
 
 ---
 

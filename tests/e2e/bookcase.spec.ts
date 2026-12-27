@@ -137,15 +137,15 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       'Designing Data-Intensive Applications',
     );
 
-    // Place copy #2 onto Second Shelf via the built-in Unorganized default bookshelf in Library tab
+    // Place copy #2 onto Second Shelf via the single Organize button in Unorganized
     await page.getByTestId('tab-library').click();
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');
     await page.getByTestId('open-unorganized-shelf').click();
     await expect(page.getByTestId('unorganized-view')).toBeVisible();
-    await page
-      .getByTestId('unorganized-list')
-      .getByRole('button', { name: /Place on Shelf/i })
-      .click();
+    await expect(
+      page.getByTestId('unorganized-list').getByRole('button', { name: /Place on Shelf/i }),
+    ).toHaveCount(0);
+    await page.getByTestId('organize-unorganized-button').click();
     await page.getByTestId('shelf-picker-cases').getByText('Second Shelf').click();
     await page.getByTestId('back-to-cases').click();
     await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
@@ -217,11 +217,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('new-case-submit').click();
 
     await page.getByTestId('open-unorganized-shelf').click();
-    await page
-      .getByTestId('unorganized-list')
-      .getByRole('button', { name: /Place on Shelf/i })
-      .first()
-      .click();
+    await page.getByTestId('organize-unorganized-button').click();
+    await page.getByTestId('unorganized-list').locator('button').first().click();
+    await page.getByTestId('organize-confirm-button').click();
     await page.getByTestId('shelf-picker-cases').getByText('Shelf A').click();
     await page.getByTestId('back-to-cases').click();
     await expect(page.getByTestId('unorganized-count')).toHaveText('1');

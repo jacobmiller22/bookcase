@@ -42,9 +42,8 @@ The V0 goal is functional clarity and architectural cleanliness:
 - **Metadata Lookup**: Queries the **Open Library API** (no API key required) for title, authors, cover image URL, and publication year.
 - **Instant Capture into Unorganized**:
   - Non-duplicate scans with a valid Open Library match are immediately saved into **Unorganized** (zero extra taps when scanning a stack of books).
-  - A trailing (`2.5s` must-leave-frame) per-ISBN cooldown plus in-flight/modal scan locks and a `4s` post-completion cooldown prevent accidental double-captures across consecutive camera frames.
-  - On scan detection, the device triggers tactile haptic feedback (`navigator.vibrate` / iOS Safari Taptic Engine switch fallback), and a warning haptic on duplicate detection.
-  - The **Start Scanning** / **Stop Scanning** control is overlaid directly on the live camera viewfinder.
+  - As soon as a valid ISBN is detected, the camera turns off immediately, freezes the captured frame with the detected `ISBN` overlaid on top, and triggers sensory confirmation (Android `navigator.vibrate`, iOS tap-time Taptic pulse, and unlocked Web Audio confirmation chime).
+  - The **Start Scanning** / **Stop Scanning** / **Scan Another** control is overlaid directly on the full-bleed camera viewfinder.
   - A non-blocking confirmation toast displays the captured title with a quick **"Place on Shelf"** shortcut if the user wants to organize it immediately.
 - **Manual Fallbacks**:
   - A **Manual ISBN Entry** input is always accessible below the viewfinder for worn barcodes or desktop use.
@@ -68,7 +67,7 @@ A single search bar queries both your personal inventory and the external catalo
 - Includes a **"Can't find it? Add manually"** action at the bottom of search results.
 
 ### FR-6: Default Unorganized Bookshelf & Data Portability
-- **Unorganized Default Bookshelf**: Rendered as a built-in default shelf at the top of the **Library** tab (`placement === null`, newest first), showing a live count badge and providing a one-tap **"Place on Shelf"** action. If the library has no custom Cases/Shelves yet, the picker supports inline quick-creation of a Case and Shelf.
+- **Unorganized Default Bookshelf**: Rendered as a built-in default shelf at the top of the **Library** tab (`placement === null`, newest first), showing a live count badge and a single **"Organize"** button in the header (opening the shelf picker directly for 1 book, or multi-select mode to batch-place selected books). If the library has no custom Cases/Shelves yet, the picker supports inline quick-creation of a Case and Shelf.
 - **JSON Export / Import (Settings)**:
   - **Export**: Downloads a versioned `.json` backup of the entire library (`schemaVersion: 1`) to protect against iOS Safari `localStorage` eviction.
   - **Import**: Loads a `.json` backup file, validates all domain invariants before applying, and replaces the local library cleanly (or surfaces a clear validation error without corrupting existing data).

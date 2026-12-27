@@ -8,31 +8,24 @@ import type {
 } from '../../ports/BarcodeScannerPort';
 
 const SCAN_CADENCE_MS = 150;
-export const PER_CODE_COOLDOWN_MS = 2500;
 const SUPPORTED_FORMATS = ['ean_13', 'ean_8', 'upc_a'] as const;
 
 /**
- * Trailing ("must leave frame") cooldown tracker:
- * Every frame where a barcode is visible refreshes `lastSeenByKey` even when
- * suppressed, so holding the same book in front of the lens will never re-emit
- * until the barcode has been absent for at least `cooldownMs`.
+ * Selects the first detected barcode in a frame that normalizes to a valid ISBN-13,
+ * skipping unrelated store/price add-on barcodes in the same frame.
  */
-export class ScanCooldownTracker {
-  private readonly lastSeenByKey = new Map<string, number>();
-
-  constructor(private readonly cooldownMs: number = PER_CODE_COOLDOWN_MS) {}
-
-  shouldEmit(rawCode: string, now: number): boolean {
-    const trimmed = rawCode.trim();
+export function pickFirstValidIsbn(rawValues: readonly string[]): string | null {
+  for (const raw of rawValues) {
+    const trimmed = raw.trim();
     if (!trimmed) {
-      return false;
+      continue;
     }
-    const key = normalizeIsbn(trimmed)?.isbn13 ?? trimmed;
-    const lastSeen = this.lastSeenByKey.get(key);
-    this.lastSeenByKey.set(key, now);
-
-    return lastSeen === undefined || now - lastSeen >= this.cooldownMs;
+    const normalized = normalizeIsbn(trimmed);
+    if (normalized) {
+      return normalized.isbn13;
+    }
   }
+  return null;
 }
 
 function mapCameraError(error: unknown): ScannerError {
@@ -143,7 +136,6 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
     let stopped = false;
     let scanning = false;
     let timerId: ReturnType<typeof setTimeout> | null = null;
-    const cooldownTracker = new ScanCooldownTracker(PER_CODE_COOLDOWN_MS);
 
     const scheduleNext = () => {
       if (stopped) {
@@ -163,19 +155,13 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
         scanning = true;
         try {
           const barcodes = await detector.detect(videoElement);
-          const now = Date.now();
-
-          for (const barcode of barcodes) {
-            const raw = barcode.rawValue?.trim();
-            if (!raw) {
-              continue;
-            }
-            if (!cooldownTracker.shouldEmit(raw, now)) {
-              continue;
-            }
-            callbacks.onBarcode(raw);
-            // Emit at most one barcode per frame to prevent dual-barcode back-to-back triggers.
-            break;
+          const rawValues = barcodes
+            .map((b) => b.rawValue)
+            .filter((v): v is string => typeof v === 'string');
+          const isbn13 = pickFirstValidIsbn(rawValues);
+          if (isbn13) {
+            callbacks.onBarcode(isbn13);
+            return;
           }
         } catch {
           // Transient frame decode errors are ignored so scanning continues smoothly.

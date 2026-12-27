@@ -26,7 +26,7 @@ import { SettingsSheet } from './components/SettingsSheet';
 type TabId = 'library' | 'scan' | 'search';
 
 type ShelfPickerState =
-  | { mode: 'move-existing'; book: LibraryBook }
+  | { mode: 'move-existing'; books: readonly LibraryBook[] }
   | { mode: 'ingest-catalog'; catalogBook: CatalogBook; allowDuplicate?: boolean }
   | { mode: 'ingest-manual'; input: ManualBookInput; allowDuplicate?: boolean };
 
@@ -95,14 +95,19 @@ export const App: React.FC = () => {
     if (!shelfPickerState) return;
 
     if (shelfPickerState.mode === 'move-existing') {
-      libraryService.placeBookOnShelf(shelfPickerState.book.id, caseId, shelfId);
+      for (const book of shelfPickerState.books) {
+        libraryService.placeBookOnShelf(book.id, caseId, shelfId);
+      }
       const targetCase = libraryService
         .getLibrary()
         .cases.find((c) => c.id === caseId);
       const targetShelf = targetCase?.shelves.find((s) => s.id === shelfId);
+      const destLabel = `${targetCase?.name ?? 'Case'} › ${targetShelf?.name ?? 'Shelf'}`;
       setShelfPickerState(null);
       showToast(
-        `Placed "${shelfPickerState.book.title}" on ${targetCase?.name ?? 'Case'} › ${targetShelf?.name ?? 'Shelf'}`,
+        shelfPickerState.books.length === 1 && shelfPickerState.books[0]
+          ? `Placed "${shelfPickerState.books[0].title}" on ${destLabel}`
+          : `Placed ${shelfPickerState.books.length} books on ${destLabel}`,
       );
       return;
     }
@@ -177,20 +182,22 @@ export const App: React.FC = () => {
     const summary = libraryService.getBookLocation(toast.bookId);
     setToast(null);
     if (summary) {
-      setShelfPickerState({ mode: 'move-existing', book: summary.book });
+      setShelfPickerState({ mode: 'move-existing', books: [summary.book] });
     }
   };
 
   const shelfPickerBookTitle =
     shelfPickerState?.mode === 'move-existing'
-      ? shelfPickerState.book.title
+      ? shelfPickerState.books.length === 1
+        ? shelfPickerState.books[0]?.title
+        : `${shelfPickerState.books.length} books`
       : shelfPickerState?.mode === 'ingest-catalog'
         ? shelfPickerState.catalogBook.title
         : shelfPickerState?.input.title;
 
   const shelfPickerCurrentPlacement =
-    shelfPickerState?.mode === 'move-existing'
-      ? shelfPickerState.book.placement
+    shelfPickerState?.mode === 'move-existing' && shelfPickerState.books.length === 1
+      ? (shelfPickerState.books[0]?.placement ?? null)
       : null;
 
   return (
@@ -220,8 +227,8 @@ export const App: React.FC = () => {
         {activeTab === 'library' && (
           <LibraryTab
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
-            onPlaceOnShelf={(book) =>
-              setShelfPickerState({ mode: 'move-existing', book })
+            onPlaceBooksOnShelf={(books) =>
+              setShelfPickerState({ mode: 'move-existing', books })
             }
             onOpenDeleteConfirm={(opts) => setDeleteConfirmState(opts)}
           />
@@ -333,7 +340,7 @@ export const App: React.FC = () => {
         onClose={() => setDetailBookId(null)}
         onRequestPlaceOrMove={(book) => {
           setDetailBookId(null);
-          setShelfPickerState({ mode: 'move-existing', book });
+          setShelfPickerState({ mode: 'move-existing', books: [book] });
         }}
       />
 

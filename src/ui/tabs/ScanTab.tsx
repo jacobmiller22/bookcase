@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Camera, CameraOff, AlertCircle, Keyboard, RotateCcw } from 'lucide-react';
+import { Camera, CameraOff, AlertCircle, Keyboard, RotateCcw, CheckCircle2 } from 'lucide-react';
 import {
   useBarcodeScanner,
   useHaptics,
@@ -8,8 +8,6 @@ import {
 import { normalizeIsbn } from '../../domain/isbn';
 import type { BookLocationSummary } from '../../domain/models';
 import type { ScannerError, ScannerSession } from '../../ports/BarcodeScannerPort';
-
-const POST_COMPLETION_COOLDOWN_MS = 4000;
 
 interface ScanTabProps {
   isScannerPaused: boolean;
@@ -23,6 +21,25 @@ interface ScanTabProps {
     initialIsbn?: string;
     reasonMessage?: string;
   }) => void;
+}
+
+function captureVideoFrame(video: HTMLVideoElement | null): string | null {
+  if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) {
+    return null;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return null;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } catch {
+    return null;
+  }
 }
 
 export const ScanTab: React.FC<ScanTabProps> = ({
@@ -39,7 +56,6 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const sessionRef = useRef<ScannerSession | null>(null);
   const isProcessingRef = useRef(false);
   const isPausedRef = useRef(isScannerPaused);
-  const postCompletionCooldownRef = useRef<Map<string, number>>(new Map());
 
   const [isScanning, setIsScanning] = useState(false);
   const [scannerError, setScannerError] = useState<ScannerError | null>(null);
@@ -47,9 +63,19 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const [manualError, setManualError] = useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
 
+  const [capturedFrameUrl, setCapturedFrameUrl] = useState<string | null>(null);
+  const [detectedIsbn, setDetectedIsbn] = useState<string | null>(null);
+  const [scanStatusMessage, setScanStatusMessage] = useState<string | null>(null);
+
   useEffect(() => {
     isPausedRef.current = isScannerPaused;
   }, [isScannerPaused]);
+
+  const stopCamera = useCallback(() => {
+    sessionRef.current?.stop();
+    sessionRef.current = null;
+    setIsScanning(false);
+  }, []);
 
   const processIsbn = useCallback(
     async (
@@ -64,17 +90,14 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         }
         const normalized = normalizeIsbn(rawCode);
         if (!normalized) {
-          // Silently ignore incidental non-ISBN barcodes from live camera frames.
-          return;
-        }
-        const lastCompleted = postCompletionCooldownRef.current.get(normalized.isbn13);
-        if (
-          lastCompleted !== undefined &&
-          Date.now() - lastCompleted < POST_COMPLETION_COOLDOWN_MS
-        ) {
           return;
         }
         isProcessingRef.current = true;
+        const snapshot = captureVideoFrame(videoRef.current);
+        setCapturedFrameUrl(snapshot);
+        stopCamera();
+        setDetectedIsbn(normalized.isbn13);
+        setScanStatusMessage('Looking up ISBN…');
         haptics.triggerScanSuccess();
       }
 
@@ -83,9 +106,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         setManualError(null);
       }
 
-      let normalizedIsbn13: string | null = null;
       try {
-        normalizedIsbn13 = normalizeIsbn(rawCode)?.isbn13 ?? null;
         const result = await libraryService.scanIsbn(rawCode, { allowDuplicate });
         if (result.status === 'invalid_isbn') {
           if (source === 'manual') {
@@ -95,6 +116,9 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         }
         if (result.status === 'duplicate') {
           haptics.triggerScanWarning();
+          if (source === 'camera') {
+            setScanStatusMessage('Already in library');
+          }
           const title = result.matches[0]?.book.title ?? `ISBN ${result.isbn13}`;
           onOpenDuplicate(title, result.matches, () => {
             void processIsbn(result.isbn13, { allowDuplicate: true, source: 'manual' });
@@ -102,6 +126,9 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           return;
         }
         if (result.status === 'needs_manual_entry') {
+          if (source === 'camera') {
+            setScanStatusMessage('Not found — enter details manually');
+          }
           onOpenManualBook({
             initialIsbn: result.isbn13,
             reasonMessage:
@@ -112,6 +139,9 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           return;
         }
         if (result.status === 'ingested') {
+          if (source === 'camera') {
+            setScanStatusMessage(`Added "${result.book.title}"`);
+          }
           onShowToast(`Added "${result.book.title}" to Unorganized`, result.book.id);
           if (source === 'manual') {
             setManualIsbn('');
@@ -120,14 +150,11 @@ export const ScanTab: React.FC<ScanTabProps> = ({
       } finally {
         setIsLookingUp(false);
         if (source === 'camera') {
-          if (normalizedIsbn13) {
-            postCompletionCooldownRef.current.set(normalizedIsbn13, Date.now());
-          }
           isProcessingRef.current = false;
         }
       }
     },
-    [haptics, libraryService, onOpenDuplicate, onOpenManualBook, onShowToast],
+    [haptics, libraryService, onOpenDuplicate, onOpenManualBook, onShowToast, stopCamera],
   );
 
   const handleCameraBarcodeRef = useRef<(rawValue: string) => void>(() => {});
@@ -137,16 +164,14 @@ export const ScanTab: React.FC<ScanTabProps> = ({
     };
   }, [processIsbn]);
 
-  const stopCamera = useCallback(() => {
-    sessionRef.current?.stop();
-    sessionRef.current = null;
-    setIsScanning(false);
-  }, []);
-
   const startCamera = useCallback(async () => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
+    haptics.unlock();
     setScannerError(null);
+    setCapturedFrameUrl(null);
+    setDetectedIsbn(null);
+    setScanStatusMessage(null);
     stopCamera();
 
     try {
@@ -169,7 +194,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
       });
       setIsScanning(false);
     }
-  }, [barcodeScanner, stopCamera]);
+  }, [barcodeScanner, haptics, stopCamera]);
 
   useEffect(() => {
     return () => {
@@ -240,7 +265,9 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           muted
           autoPlay
           data-testid="scanner-video"
-          className={`h-full w-full object-cover ${isScanning ? 'block' : 'hidden'}`}
+          className={`absolute inset-0 h-full w-full object-cover ${
+            isScanning ? 'opacity-100' : 'pointer-events-none opacity-0'
+          }`}
         />
 
         {isScanning && (
@@ -248,14 +275,6 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="h-28 w-64 rounded-xl border-2 border-emerald-400/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)]" />
             </div>
-
-            {isLookingUp && (
-              <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
-                <span className="rounded-full bg-slate-900/75 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
-                  Looking up ISBN…
-                </span>
-              </div>
-            )}
 
             <div className="absolute inset-x-0 bottom-3 flex justify-center">
               <button
@@ -271,7 +290,45 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           </>
         )}
 
-        {!isScanning && (
+        {!isScanning && (capturedFrameUrl || detectedIsbn) && (
+          <>
+            {capturedFrameUrl && (
+              <img
+                src={capturedFrameUrl}
+                alt="Captured barcode frame"
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+            )}
+            <div className="absolute inset-0 flex flex-col items-center justify-between bg-slate-950/45 p-4">
+              <div
+                className="mt-4 flex flex-col items-center gap-1.5 rounded-2xl bg-slate-900/85 px-4 py-2.5 text-center text-white shadow-lg backdrop-blur-md"
+                data-testid="detected-isbn-overlay"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>ISBN {detectedIsbn}</span>
+                </div>
+                {scanStatusMessage && (
+                  <p className="max-w-[240px] truncate text-xs text-slate-200">
+                    {scanStatusMessage}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void startCamera()}
+                data-testid="camera-toggle-button"
+                className="flex min-h-[44px] items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-slate-900 shadow-lg transition-transform hover:bg-slate-100 active:scale-[0.98]"
+              >
+                <Camera className="h-4 w-4" />
+                Scan Another
+              </button>
+            </div>
+          </>
+        )}
+
+        {!isScanning && !capturedFrameUrl && !detectedIsbn && (
           <div className="absolute inset-0 flex items-center justify-center">
             {scannerError ? (
               renderScannerFallback(scannerError)

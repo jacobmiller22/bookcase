@@ -20,7 +20,7 @@ type LibraryView =
 
 interface LibraryTabProps {
   onOpenBookDetail: (bookId: string) => void;
-  onPlaceOnShelf: (book: LibraryBook) => void;
+  onPlaceBooksOnShelf: (books: readonly LibraryBook[]) => void;
   onOpenDeleteConfirm: (opts: {
     targetType: 'case' | 'shelf';
     targetName: string;
@@ -31,7 +31,7 @@ interface LibraryTabProps {
 
 export const LibraryTab: React.FC<LibraryTabProps> = ({
   onOpenBookDetail,
-  onPlaceOnShelf,
+  onPlaceBooksOnShelf,
   onOpenDeleteConfirm,
 }) => {
   const library = useLibrary();
@@ -39,6 +39,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
   const [selectedView, setSelectedView] = useState<LibraryView>(null);
   const [expandedShelfId, setExpandedShelfId] = useState<string | null>(null);
+  const [isOrganizing, setIsOrganizing] = useState(false);
+  const [selectedBookIds, setSelectedBookIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   // Create Case state
   const [showNewCaseForm, setShowNewCaseForm] = useState(false);
@@ -104,18 +108,97 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   };
 
   if (selectedView?.kind === 'unorganized') {
+    const toggleBookSelection = (bookId: string) => {
+      setSelectedBookIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(bookId)) {
+          next.delete(bookId);
+        } else {
+          next.add(bookId);
+        }
+        return next;
+      });
+    };
+
+    const allSelected =
+      unorganizedBooks.length > 0 &&
+      unorganizedBooks.every((b) => selectedBookIds.has(b.id));
+
+    const handleOrganizeClick = () => {
+      if (unorganizedBooks.length === 1 && unorganizedBooks[0]) {
+        onPlaceBooksOnShelf([unorganizedBooks[0]]);
+        return;
+      }
+      setSelectedBookIds(new Set());
+      setIsOrganizing(true);
+    };
+
+    const handleConfirmOrganize = () => {
+      const chosen = unorganizedBooks.filter((b) => selectedBookIds.has(b.id));
+      if (chosen.length === 0) return;
+      setIsOrganizing(false);
+      setSelectedBookIds(new Set());
+      onPlaceBooksOnShelf(chosen);
+    };
+
     return (
       <div className="space-y-4 p-4" data-testid="unorganized-view">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setSelectedView(null)}
+            onClick={() => {
+              setIsOrganizing(false);
+              setSelectedBookIds(new Set());
+              setSelectedView(null);
+            }}
             data-testid="back-to-cases"
             className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
           >
             <ChevronLeft className="h-4 w-4" />
             All Bookcases
           </button>
+
+          {unorganizedBooks.length > 0 && !isOrganizing && (
+            <button
+              type="button"
+              onClick={handleOrganizeClick}
+              data-testid="organize-unorganized-button"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              Organize
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+
+          {isOrganizing && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedBookIds(
+                    allSelected
+                      ? new Set()
+                      : new Set(unorganizedBooks.map((b) => b.id)),
+                  )
+                }
+                data-testid="organize-select-all"
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                {allSelected ? 'Clear' : 'Select All'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOrganizing(false);
+                  setSelectedBookIds(new Set());
+                }}
+                data-testid="organize-cancel"
+                className="min-h-[44px] rounded-xl px-3 text-xs font-semibold text-slate-600 hover:bg-slate-200"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
 
         <div>
@@ -139,52 +222,79 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           </div>
         ) : (
           <ul className="space-y-2.5" data-testid="unorganized-list">
-            {unorganizedBooks.map((book) => (
-              <li
-                key={book.id}
-                className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3"
-                data-testid={`unorganized-book-${book.id}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onOpenBookDetail(book.id)}
-                  className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
+            {unorganizedBooks.map((book) => {
+              const isSelected = selectedBookIds.has(book.id);
+              return (
+                <li
+                  key={book.id}
+                  className={`rounded-2xl border bg-white transition-colors ${
+                    isOrganizing && isSelected
+                      ? 'border-slate-900 bg-slate-50'
+                      : 'border-slate-200'
+                  }`}
+                  data-testid={`unorganized-book-${book.id}`}
                 >
-                  {book.coverUrl ? (
-                    <img
-                      src={book.coverUrl}
-                      alt={book.title}
-                      className="h-12 w-9 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
-                      <BookOpen className="h-4 w-4" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isOrganizing
+                        ? toggleBookSelection(book.id)
+                        : onOpenBookDetail(book.id)
+                    }
+                    className="flex min-h-[44px] w-full items-center gap-3 p-3 text-left"
+                  >
+                    {isOrganizing && (
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs font-bold ${
+                          isSelected
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-300 bg-white text-transparent'
+                        }`}
+                      >
+                        ✓
+                      </span>
+                    )}
+                    {book.coverUrl ? (
+                      <img
+                        src={book.coverUrl}
+                        alt={book.title}
+                        className="h-12 w-9 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
+                        <BookOpen className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-slate-900">
+                        {book.title}
+                      </div>
+                      <div className="truncate text-xs text-slate-600">
+                        {book.authors.length > 0
+                          ? book.authors.join(', ')
+                          : 'Unknown author'}
+                      </div>
                     </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-slate-900">
-                      {book.title}
-                    </div>
-                    <div className="truncate text-xs text-slate-600">
-                      {book.authors.length > 0
-                        ? book.authors.join(', ')
-                        : 'Unknown author'}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onPlaceOnShelf(book)}
-                  data-testid={`place-unorganized-${book.id}`}
-                  className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  Place on Shelf
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            ))}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
+        )}
+
+        {isOrganizing && unorganizedBooks.length > 0 && (
+          <div className="sticky bottom-3 pt-2">
+            <button
+              type="button"
+              disabled={selectedBookIds.size === 0}
+              onClick={handleConfirmOrganize}
+              data-testid="organize-confirm-button"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 disabled:opacity-40"
+            >
+              Place on Shelf ({selectedBookIds.size})
+            </button>
+          </div>
         )}
       </div>
     );
