@@ -7,12 +7,20 @@ import {
   Trash2,
   BookOpen,
   Layers,
+  Inbox,
+  ArrowRight,
 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
-import type { DeleteBookHandling } from '../../domain/models';
+import type { DeleteBookHandling, LibraryBook } from '../../domain/models';
+
+type LibraryView =
+  | null
+  | { readonly kind: 'unorganized' }
+  | { readonly kind: 'case'; readonly caseId: string };
 
 interface LibraryTabProps {
   onOpenBookDetail: (bookId: string) => void;
+  onPlaceOnShelf: (book: LibraryBook) => void;
   onOpenDeleteConfirm: (opts: {
     targetType: 'case' | 'shelf';
     targetName: string;
@@ -23,12 +31,13 @@ interface LibraryTabProps {
 
 export const LibraryTab: React.FC<LibraryTabProps> = ({
   onOpenBookDetail,
+  onPlaceOnShelf,
   onOpenDeleteConfirm,
 }) => {
   const library = useLibrary();
   const libraryService = useLibraryService();
 
-  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [selectedView, setSelectedView] = useState<LibraryView>(null);
   const [expandedShelfId, setExpandedShelfId] = useState<string | null>(null);
 
   // Create Case state
@@ -49,9 +58,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   const [renameShelfValue, setRenameShelfValue] = useState('');
 
   const sortedCases = [...library.cases].sort((a, b) => a.order - b.order);
-  const activeCase = selectedCaseId
-    ? sortedCases.find((c) => c.id === selectedCaseId) ?? null
-    : null;
+  const unorganizedBooks = libraryService.getUnorganizedBooks();
+
+  const activeCase =
+    selectedView?.kind === 'case'
+      ? sortedCases.find((c) => c.id === selectedView.caseId) ?? null
+      : null;
 
   const handleCreateCase = (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,6 +103,93 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     setRenameShelfValue('');
   };
 
+  if (selectedView?.kind === 'unorganized') {
+    return (
+      <div className="space-y-4 p-4" data-testid="unorganized-view">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedView(null)}
+            data-testid="back-to-cases"
+            className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            All Bookcases
+          </button>
+        </div>
+
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Unorganized</h2>
+          <p className="text-xs text-slate-600">
+            Default bookshelf · {unorganizedBooks.length}{' '}
+            {unorganizedBooks.length === 1 ? 'book' : 'books'} waiting to be shelved
+          </p>
+        </div>
+
+        {unorganizedBooks.length === 0 ? (
+          <div
+            className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"
+            data-testid="unorganized-empty"
+          >
+            <Inbox className="mx-auto h-8 w-8 text-slate-400" />
+            <h3 className="mt-2 text-sm font-semibold text-slate-900">All caught up</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Scanned or saved books without a shelf appear here until you place them.
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2.5" data-testid="unorganized-list">
+            {unorganizedBooks.map((book) => (
+              <li
+                key={book.id}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3"
+                data-testid={`unorganized-book-${book.id}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenBookDetail(book.id)}
+                  className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  {book.coverUrl ? (
+                    <img
+                      src={book.coverUrl}
+                      alt={book.title}
+                      className="h-12 w-9 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
+                      <BookOpen className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-slate-900">
+                      {book.title}
+                    </div>
+                    <div className="truncate text-xs text-slate-600">
+                      {book.authors.length > 0
+                        ? book.authors.join(', ')
+                        : 'Unknown author'}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onPlaceOnShelf(book)}
+                  data-testid={`place-unorganized-${book.id}`}
+                  className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  Place on Shelf
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
   if (activeCase) {
     const sortedShelves = [...activeCase.shelves].sort((a, b) => a.order - b.order);
     const caseBookCount = library.books.filter(
@@ -103,7 +202,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              setSelectedCaseId(null);
+              setSelectedView(null);
               setExpandedShelfId(null);
               setShowNewShelfForm(false);
             }}
@@ -111,7 +210,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
           >
             <ChevronLeft className="h-4 w-4" />
-            All Cases
+            All Bookcases
           </button>
 
           <div className="flex items-center gap-1">
@@ -136,7 +235,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   bookCount: caseBookCount,
                   onConfirm: (bookHandling) => {
                     libraryService.deleteCase(activeCase.id, bookHandling);
-                    setSelectedCaseId(null);
+                    setSelectedView(null);
                   },
                 })
               }
@@ -457,13 +556,50 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         </form>
       )}
 
+      {/* Built-in default Unorganized bookshelf */}
+      <div
+        className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 shadow-xs"
+        data-testid="unorganized-bookshelf-card"
+      >
+        <button
+          type="button"
+          onClick={() => setSelectedView({ kind: 'unorganized' })}
+          data-testid="open-unorganized-shelf"
+          className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+            <Inbox className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold text-slate-900">
+                Unorganized
+              </span>
+              {unorganizedBooks.length > 0 && (
+                <span
+                  data-testid="unorganized-count"
+                  className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-900 px-1.5 text-[11px] font-bold text-white"
+                >
+                  {unorganizedBooks.length}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-slate-600">
+              Default bookshelf · {unorganizedBooks.length}{' '}
+              {unorganizedBooks.length === 1 ? 'book' : 'books'}
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+        </button>
+      </div>
+
       {sortedCases.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-          <Layers className="mx-auto h-8 w-8 text-slate-400" />
-          <h3 className="mt-2 text-sm font-semibold text-slate-900">No bookcases yet</h3>
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+          <Layers className="mx-auto h-7 w-7 text-slate-400" />
+          <h3 className="mt-2 text-sm font-semibold text-slate-900">No custom cases yet</h3>
           <p className="mt-1 text-xs text-slate-600">
-            Create a Case to mirror your physical bookshelves, or start scanning books into
-            Unorganized.
+            Tap <strong>New Case</strong> to mirror your physical bookshelves, or scan books
+            into your default Unorganized shelf above.
           </p>
         </div>
       ) : (
@@ -482,7 +618,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedCaseId(bookCase.id);
+                    setSelectedView({ kind: 'case', caseId: bookCase.id });
                     const firstShelf = [...bookCase.shelves].sort(
                       (a, b) => a.order - b.order,
                     )[0];

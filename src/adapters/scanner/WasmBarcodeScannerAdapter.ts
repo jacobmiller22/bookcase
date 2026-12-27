@@ -1,4 +1,5 @@
 import { BarcodeDetector } from 'barcode-detector/ponyfill';
+import { normalizeIsbn } from '../../domain/isbn';
 import type {
   BarcodeScannerCallbacks,
   BarcodeScannerPort,
@@ -7,8 +8,32 @@ import type {
 } from '../../ports/BarcodeScannerPort';
 
 const SCAN_CADENCE_MS = 150;
-const PER_CODE_COOLDOWN_MS = 2500;
+export const PER_CODE_COOLDOWN_MS = 2500;
 const SUPPORTED_FORMATS = ['ean_13', 'ean_8', 'upc_a'] as const;
+
+/**
+ * Trailing ("must leave frame") cooldown tracker:
+ * Every frame where a barcode is visible refreshes `lastSeenByKey` even when
+ * suppressed, so holding the same book in front of the lens will never re-emit
+ * until the barcode has been absent for at least `cooldownMs`.
+ */
+export class ScanCooldownTracker {
+  private readonly lastSeenByKey = new Map<string, number>();
+
+  constructor(private readonly cooldownMs: number = PER_CODE_COOLDOWN_MS) {}
+
+  shouldEmit(rawCode: string, now: number): boolean {
+    const trimmed = rawCode.trim();
+    if (!trimmed) {
+      return false;
+    }
+    const key = normalizeIsbn(trimmed)?.isbn13 ?? trimmed;
+    const lastSeen = this.lastSeenByKey.get(key);
+    this.lastSeenByKey.set(key, now);
+
+    return lastSeen === undefined || now - lastSeen >= this.cooldownMs;
+  }
+}
 
 function mapCameraError(error: unknown): ScannerError {
   if (error instanceof DOMException || (error instanceof Error && 'name' in error)) {
@@ -118,7 +143,7 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
     let stopped = false;
     let scanning = false;
     let timerId: ReturnType<typeof setTimeout> | null = null;
-    const lastSeenByCode = new Map<string, number>();
+    const cooldownTracker = new ScanCooldownTracker(PER_CODE_COOLDOWN_MS);
 
     const scheduleNext = () => {
       if (stopped) {
@@ -145,12 +170,12 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
             if (!raw) {
               continue;
             }
-            const lastSeen = lastSeenByCode.get(raw);
-            if (lastSeen !== undefined && now - lastSeen < PER_CODE_COOLDOWN_MS) {
+            if (!cooldownTracker.shouldEmit(raw, now)) {
               continue;
             }
-            lastSeenByCode.set(raw, now);
             callbacks.onBarcode(raw);
+            // Emit at most one barcode per frame to prevent dual-barcode back-to-back triggers.
+            break;
           }
         } catch {
           // Transient frame decode errors are ignored so scanning continues smoothly.

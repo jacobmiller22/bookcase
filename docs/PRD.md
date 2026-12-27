@@ -42,7 +42,9 @@ The V0 goal is functional clarity and architectural cleanliness:
 - **Metadata Lookup**: Queries the **Open Library API** (no API key required) for title, authors, cover image URL, and publication year.
 - **Instant Capture into Unorganized**:
   - Non-duplicate scans with a valid Open Library match are immediately saved into **Unorganized** (zero extra taps when scanning a stack of books).
-  - A `2.5s` per-ISBN cooldown prevents accidental double-captures across consecutive camera frames.
+  - A trailing (`2.5s` must-leave-frame) per-ISBN cooldown plus in-flight/modal scan locks and a `4s` post-completion cooldown prevent accidental double-captures across consecutive camera frames.
+  - On scan detection, the device triggers tactile haptic feedback (`navigator.vibrate` / iOS Safari Taptic Engine switch fallback), and a warning haptic on duplicate detection.
+  - The **Start Scanning** / **Stop Scanning** control is overlaid directly on the live camera viewfinder.
   - A non-blocking confirmation toast displays the captured title with a quick **"Place on Shelf"** shortcut if the user wants to organize it immediately.
 - **Manual Fallbacks**:
   - A **Manual ISBN Entry** input is always accessible below the viewfinder for worn barcodes or desktop use.
@@ -65,8 +67,8 @@ A single search bar queries both your personal inventory and the external catalo
    - Tapping **"Add"** opens a Quick Ingest bottom sheet with explicit **"Save Unorganized"** and **"Place on Shelf"** (Case → Shelf picker) buttons.
 - Includes a **"Can't find it? Add manually"** action at the bottom of search results.
 
-### FR-6: Unorganized Queue & Data Portability
-- **Unorganized Tab**: Lists all books with `placement === null` (newest first), displays a live count badge on the tab bar, and provides a one-tap **"Place on Shelf"** action. If the library has no Cases/Shelves yet, the picker supports inline quick-creation of a Case and Shelf.
+### FR-6: Default Unorganized Bookshelf & Data Portability
+- **Unorganized Default Bookshelf**: Rendered as a built-in default shelf at the top of the **Library** tab (`placement === null`, newest first), showing a live count badge and providing a one-tap **"Place on Shelf"** action. If the library has no custom Cases/Shelves yet, the picker supports inline quick-creation of a Case and Shelf.
 - **JSON Export / Import (Settings)**:
   - **Export**: Downloads a versioned `.json` backup of the entire library (`schemaVersion: 1`) to protect against iOS Safari `localStorage` eviction.
   - **Import**: Loads a `.json` backup file, validates all domain invariants before applying, and replaces the local library cleanly (or surfaces a clear validation error without corrupting existing data).
@@ -79,7 +81,7 @@ A single search bar queries both your personal inventory and the external catalo
   - Designed for `390×844` portrait viewports using `100dvh` and `env(safe-area-inset-top)` / `env(safe-area-inset-bottom)`.
   - Standalone PWA metadata (`apple-mobile-web-app-capable`, `viewport-fit=cover`, manifest icons) for Add to Home Screen.
   - Minimum `44×44px` tap targets on interactive controls.
-  - 4-tab thumb-reachable bottom navigation: **Library**, **Scan**, **Search**, **Unorganized**, plus a top-right **Settings** button.
+  - 3-tab thumb-reachable bottom navigation: **Library** (including the built-in **Unorganized** default bookshelf), **Scan**, **Search**, plus a top-right **Settings** button.
 - **Privacy**: All camera frames and barcode decoding stay strictly on-device. No analytics, tracking, or image uploads.
 - **HTTPS Secure Context Requirement**: iOS Safari requires HTTPS for `getUserMedia` (camera) and Service Workers on LAN or remote origins (`http://localhost` is exempt on desktop). Local iPhone testing uses HTTPS dev serving (`dev:https`), and production hosting uses standard HTTPS.
 - **Offline Resilience**: Browsing Cases/Shelves, organizing books, searching **In Your Library**, manual book entry, and JSON export/import all work 100% offline. External Open Library lookups degrade cleanly to manual entry when offline.

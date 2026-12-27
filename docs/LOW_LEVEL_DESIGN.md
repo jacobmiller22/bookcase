@@ -419,8 +419,12 @@ export interface CatalogSearchItem {
 - Checks `window.isSecureContext` and `navigator.mediaDevices?.getUserMedia`; if insecure context on LAN HTTP, emits `INSECURE_CONTEXT` error so UI explains HTTPS requirement and highlights Manual ISBN entry.
 - Acquires camera: `navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })`.
 - Configures `video.playsInline = true`, `video.muted = true`, `video.autoplay = true` (mandatory for iOS Safari inline playback).
-- Runs a throttled scan loop (`~150ms` interval) with a per-code `2500ms` cooldown map so holding a book in front of the camera does not fire duplicate reads.
+- Runs a throttled scan loop (`~150ms` interval) with a trailing `2500ms` per-code cooldown (`ScanCooldownTracker` keyed by normalized ISBN-13, refreshing `lastSeen` while the barcode remains in frame, and emitting at most 1 barcode per frame), paired with UI-level in-flight/modal locks and a `4000ms` post-completion cooldown.
 - `session.stop()` cancels the loop, stops every `MediaStreamTrack`, and detaches `video.srcObject = null`.
+
+### 7.4 `BrowserHapticsAdapter` (`src/adapters/system/BrowserHapticsAdapter.ts`) & `HapticsPort`
+- Implements `HapticsPort` (`triggerScanSuccess()`, `triggerScanWarning()`).
+- Uses `navigator.vibrate` where supported, falling back to an off-screen iOS 17.4+ Safari `<input type="checkbox" switch />` click trigger for Taptic Engine feedback.
 
 ### 7.4 System & In-Memory Adapters
 - `SystemClockAdapter`: `new Date().toISOString()`.
@@ -438,11 +442,10 @@ export interface CatalogSearchItem {
 ### 8.2 Layout & Tabs (`src/ui/App.tsx`)
 - Full-height mobile shell (`h-dvh flex flex-col bg-slate-50 text-slate-900`) respecting `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
 - Top bar: Library title + Settings gear icon (`SettingsSheet`).
-- 4-tab bottom navigation (`min-h-[44px]` touch targets):
-  1. **Library** (`LibraryTab.tsx`): Case list with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
-  2. **Scan** (`ScanTab.tsx`): Rear-camera viewfinder + framing overlay + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
+- 3-tab bottom navigation (`min-h-[44px]` touch targets):
+  1. **Library** (`LibraryTab.tsx`): Built-in **Unorganized** default bookshelf at the top (with live count and one-tap **"Place on Shelf"**) + custom Cases with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
+  2. **Scan** (`ScanTab.tsx`): Rear-camera viewfinder with overlaid **Start Scanning** / **Stop Scanning** control + framing reticle + haptic feedback + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
   3. **Search** (`SearchTab.tsx`): Sticky search input → **In Your Library** (instant, location pill) + **Add to Library** (debounced Open Library results, tap to open Quick Ingest sheet) + **"Can't find it? Add manually"**.
-  4. **Unorganized** (`UnorganizedTab.tsx`): Live badge count + list of unshelved books with one-tap **"Place on Shelf"**.
 
 ### 8.3 Reusable Bottom Sheets (`src/ui/components/`)
 - `ShelfPickerSheet.tsx`: Pick Case → Shelf; includes inline **"Create Case / Shelf"** form when the library is empty or user wants a new destination on the fly.
@@ -454,14 +457,19 @@ export interface CatalogSearchItem {
 
 ---
 
-## 9. PWA & Local HTTPS Strategy
+## 9. PWA, Local HTTPS & Cloudflare Workers Static Assets
 
 - **`vite.config.ts`**:
   - `VitePWA({ registerType: 'autoUpdate', manifest: { name: 'Bookcase', short_name: 'Bookcase', display: 'standalone', orientation: 'portrait', theme_color: '#ffffff', background_color: '#f8fafc', icons: [...] }, workbox: { runtimeCaching: [{ urlPattern: /^https:\/\/openlibrary\.org\/.*/i, handler: 'NetworkOnly' }] } })`
   - Optional `basicSsl()` from `@vitejs/plugin-basic-ssl` when `process.env.VITE_HTTPS === '1'`.
+- **`wrangler.jsonc`** (Cloudflare Workers Static Assets):
+  - `name: "bookcase"`, `compatibility_date: "2026-12-27"`, `assets: { directory: "./dist", not_found_handling: "single-page-application" }`.
 - **Scripts**:
   - `pnpm run dev` → `vite --host` (for Mac `http://localhost:5173`)
   - `pnpm run dev:https` → `VITE_HTTPS=1 vite --host` (for iPhone Safari LAN testing with camera + Service Worker)
+  - `pnpm run cf:dev` → `pnpm run build && wrangler dev`
+  - `pnpm run cf:dry-run` → `pnpm run build && wrangler deploy --dry-run`
+  - `pnpm run cf:deploy` → `pnpm run build && wrangler deploy`
 
 ---
 

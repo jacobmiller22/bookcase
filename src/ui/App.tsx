@@ -3,7 +3,6 @@ import {
   Library as LibraryIcon,
   ScanBarcode,
   Search,
-  Inbox,
   Settings,
   X,
 } from 'lucide-react';
@@ -17,7 +16,6 @@ import type {
 import { LibraryTab } from './tabs/LibraryTab';
 import { ScanTab } from './tabs/ScanTab';
 import { SearchTab } from './tabs/SearchTab';
-import { UnorganizedTab } from './tabs/UnorganizedTab';
 import { BookDetailSheet } from './components/BookDetailSheet';
 import { ShelfPickerSheet } from './components/ShelfPickerSheet';
 import { DuplicateBookSheet } from './components/DuplicateBookSheet';
@@ -25,7 +23,7 @@ import { ManualBookSheet, type ManualBookInput } from './components/ManualBookSh
 import { DeleteConfirmSheet } from './components/DeleteConfirmSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 
-type TabId = 'library' | 'scan' | 'search' | 'unorganized';
+type TabId = 'library' | 'scan' | 'search';
 
 type ShelfPickerState =
   | { mode: 'move-existing'; book: LibraryBook }
@@ -66,7 +64,9 @@ export const App: React.FC = () => {
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const unorganizedCount = libraryService.getUnorganizedBooks().length;
+  const isScannerPaused = Boolean(
+    duplicateState || manualBookState || shelfPickerState || detailBookId || settingsOpen,
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -220,11 +220,15 @@ export const App: React.FC = () => {
         {activeTab === 'library' && (
           <LibraryTab
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
+            onPlaceOnShelf={(book) =>
+              setShelfPickerState({ mode: 'move-existing', book })
+            }
             onOpenDeleteConfirm={(opts) => setDeleteConfirmState(opts)}
           />
         )}
         {activeTab === 'scan' && (
           <ScanTab
+            isScannerPaused={isScannerPaused}
             onShowToast={showToast}
             onOpenDuplicate={openDuplicate}
             onOpenManualBook={(opts) => setManualBookState(opts)}
@@ -243,14 +247,6 @@ export const App: React.FC = () => {
             }
             onOpenDuplicate={openDuplicate}
             onOpenManualBook={(opts) => setManualBookState(opts)}
-          />
-        )}
-        {activeTab === 'unorganized' && (
-          <UnorganizedTab
-            onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
-            onPlaceOnShelf={(book) =>
-              setShelfPickerState({ mode: 'move-existing', book })
-            }
           />
         )}
       </main>
@@ -289,7 +285,7 @@ export const App: React.FC = () => {
 
       <nav
         aria-label="Primary navigation"
-        className="grid shrink-0 grid-cols-4 border-t border-slate-200 bg-white"
+        className="grid shrink-0 grid-cols-3 border-t border-slate-200 bg-white"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <button
@@ -329,29 +325,6 @@ export const App: React.FC = () => {
         >
           <Search className="h-5 w-5" />
           <span>Search</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('unorganized')}
-          data-testid="tab-unorganized"
-          aria-current={activeTab === 'unorganized' ? 'page' : undefined}
-          className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-            activeTab === 'unorganized' ? 'text-slate-900' : 'text-slate-500'
-          }`}
-        >
-          <div className="relative">
-            <Inbox className="h-5 w-5" />
-            {unorganizedCount > 0 && (
-              <span
-                data-testid="unorganized-badge"
-                className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-slate-900 px-1 text-[10px] font-bold text-white"
-              >
-                {unorganizedCount}
-              </span>
-            )}
-          </div>
-          <span>Unorganized</span>
         </button>
       </nav>
 

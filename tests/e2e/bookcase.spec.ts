@@ -100,21 +100,22 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 2. Manual ISBN entry in Scan tab -> instant capture into Unorganized + toast "Place on Shelf" moves it to Shelf (#1)
     await page.getByTestId('tab-scan').click();
+    await expect(
+      page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
+    ).toBeVisible();
     await page.getByTestId('manual-isbn-input').fill(ISBN_1);
     await page.getByTestId('manual-isbn-submit').click();
 
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
-    await expect(page.getByTestId('unorganized-badge')).toHaveText('1');
 
     await page.getByTestId('toast-place-on-shelf').click();
     await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
-    await expect(page.getByTestId('unorganized-badge')).toHaveCount(0);
-
     await page.getByTestId('tab-library').click();
+    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
     await page.getByTestId('cases-list').getByText('Living Room Case').click();
     await expect(page.getByTestId('shelves-list')).toContainText(
       'Designing Data-Intensive Applications',
@@ -135,16 +136,19 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
-    await expect(page.getByTestId('unorganized-badge')).toHaveText('1');
 
-    // Place copy #2 onto Second Shelf so Top Shelf has only book #1
-    await page.getByTestId('tab-unorganized').click();
+    // Place copy #2 onto Second Shelf via the built-in Unorganized default bookshelf in Library tab
+    await page.getByTestId('tab-library').click();
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await page.getByTestId('open-unorganized-shelf').click();
+    await expect(page.getByTestId('unorganized-view')).toBeVisible();
     await page
       .getByTestId('unorganized-list')
       .getByRole('button', { name: /Place on Shelf/i })
       .click();
     await page.getByTestId('shelf-picker-cases').getByText('Second Shelf').click();
-    await expect(page.getByTestId('unorganized-badge')).toHaveCount(0);
+    await page.getByTestId('back-to-cases').click();
+    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
 
     // 4. Unified Search -> verifies "In Your Library" location badge AND external "Add to Library" quick-ingest into Top Shelf (#2)
     await page.getByTestId('tab-search').click();
@@ -204,7 +208,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('delete-confirm-button').click();
 
     await expect(page.getByTestId('cases-list')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-badge')).toHaveText('2');
+    await expect(page.getByTestId('unorganized-count')).toHaveText('2');
 
     // Create a temporary case, place one book inside it, then cascade-delete it
     await page.getByTestId('new-case-button').click();
@@ -212,16 +216,16 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('new-case-shelf-input').fill('Shelf A');
     await page.getByTestId('new-case-submit').click();
 
-    await page.getByTestId('tab-unorganized').click();
+    await page.getByTestId('open-unorganized-shelf').click();
     await page
       .getByTestId('unorganized-list')
       .getByRole('button', { name: /Place on Shelf/i })
       .first()
       .click();
     await page.getByTestId('shelf-picker-cases').getByText('Shelf A').click();
-    await expect(page.getByTestId('unorganized-badge')).toHaveText('1');
+    await page.getByTestId('back-to-cases').click();
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
 
-    await page.getByTestId('tab-library').click();
     await page.getByTestId('cases-list').getByText('Temp Case').click();
     await page.getByTestId('delete-active-case-button').click();
 
@@ -235,7 +239,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('delete-confirm-button')).toBeEnabled();
     await page.getByTestId('delete-confirm-button').click();
 
-    await expect(page.getByTestId('unorganized-badge')).toHaveText('1');
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
 
     // 8. JSON Export / Import round-trip in Settings
     await page.getByTestId('settings-button').click();
@@ -275,6 +279,6 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     await expect(page.getByTestId('import-success')).toBeVisible();
     await expect(page.getByTestId('library-title')).toHaveText('My Home Library');
-    await expect(page.getByTestId('unorganized-badge')).toHaveText('1');
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
   });
 });
