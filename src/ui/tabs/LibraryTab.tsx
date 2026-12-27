@@ -75,7 +75,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   // Create Case state
   const [showNewCaseForm, setShowNewCaseForm] = useState(false);
   const [newCaseName, setNewCaseName] = useState('');
-  const [newCaseFirstShelf, setNewCaseFirstShelf] = useState('Shelf 1');
+  const [newCaseFirstShelf, setNewCaseFirstShelf] = useState('');
 
   // Rename Case state
   const [renamingCaseId, setRenamingCaseId] = useState<string | null>(null);
@@ -125,7 +125,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     const shelfTrimmed = newCaseFirstShelf.trim();
     libraryService.createCase(trimmed, shelfTrimmed ? [shelfTrimmed] : undefined);
     setNewCaseName('');
-    setNewCaseFirstShelf('Shelf 1');
+    setNewCaseFirstShelf('');
     setShowNewCaseForm(false);
   };
 
@@ -334,8 +334,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           <p>
             This is your default bookcase. Newly scanned or unassigned books land here
             automatically as a single list without shelves, and it can&apos;t be deleted
-            (though you can rename it). Create custom bookcases with shelves for more
-            organization.
+            (though you can rename it). Create custom bookcases (with or without shelves)
+            to organize your collection.
           </p>
         </div>
 
@@ -419,7 +419,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               data-testid="organize-confirm-button"
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 disabled:opacity-40"
             >
-              Place on Shelf ({selectedBookIds.size})
+              Place in Bookcase ({selectedBookIds.size})
             </button>
           </div>
         )}
@@ -429,6 +429,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
   if (activeCase) {
     const sortedShelves = [...activeCase.shelves].sort((a, b) => a.order - b.order);
+    const directBooks = libraryService.getDirectBooksInCase(activeCase.id);
     const caseBookCount = library.books.filter(
       (b) => b.placement?.caseId === activeCase.id,
     ).length;
@@ -512,7 +513,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             <div>
               <h2 className="text-xl font-bold text-slate-900">{activeCase.name}</h2>
               <p className="text-xs text-slate-600">
-                {sortedShelves.length} {sortedShelves.length === 1 ? 'shelf' : 'shelves'} ·{' '}
+                {sortedShelves.length > 0
+                  ? `${sortedShelves.length} ${sortedShelves.length === 1 ? 'shelf' : 'shelves'} · `
+                  : ''}
                 {caseBookCount} {caseBookCount === 1 ? 'book' : 'books'}
               </p>
             </div>
@@ -555,11 +558,58 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         )}
 
         {sortedShelves.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600">
-            No shelves in this case yet. Tap <strong>Add Shelf</strong> to create one.
-          </div>
+          directBooks.length === 0 ? (
+            <div
+              className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600"
+              data-testid="case-empty-state"
+            >
+              <h3 className="text-sm font-semibold text-slate-900">
+                No books in this bookcase yet
+              </h3>
+              <p className="mt-1 text-xs text-slate-600">
+                Place books directly here from Scan, Search, or {defaultCaseName} — or tap{' '}
+                <strong>Add Shelf</strong> to organize with shelves.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2" data-testid="case-direct-books">
+              {directBooks.map((book) => (
+                <li key={book.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenBookDetail(book.id)}
+                    data-testid={`case-book-${book.id}`}
+                    className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 active:bg-slate-100"
+                  >
+                    <span
+                      className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-xs font-bold text-white"
+                      data-testid={`book-position-${book.id}`}
+                    >
+                      #{book.placement?.position ?? '?'}
+                    </span>
+                    <BookCover
+                      coverUrl={book.coverUrl}
+                      title={book.title}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-slate-900">
+                        {book.title}
+                      </div>
+                      <div className="truncate text-xs text-slate-600">
+                        {book.authors.length > 0
+                          ? book.authors.join(', ')
+                          : 'Unknown author'}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
-          <div className="space-y-3" data-testid="shelves-list">
+          <div className="space-y-4">
+            <div className="space-y-3" data-testid="shelves-list">
             {sortedShelves.map((shelf) => {
               const booksOnShelf = libraryService.getBooksOnShelf(activeCase.id, shelf.id);
               const isExpanded = expandedShelfId === shelf.id;
@@ -706,6 +756,64 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 </div>
               );
             })}
+            </div>
+
+            {directBooks.length > 0 && (
+              <div className="space-y-2.5" data-testid="case-direct-books">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Not on a Shelf
+                    </h3>
+                    <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-200 px-1.5 text-[11px] font-bold text-slate-700">
+                      {directBooks.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onPlaceBooksOnShelf(directBooks)}
+                    data-testid="move-direct-books-button"
+                    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    Move All
+                  </button>
+                </div>
+                <ul className="space-y-2">
+                  {directBooks.map((book) => (
+                    <li key={book.id}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBookDetail(book.id)}
+                        data-testid={`case-book-${book.id}`}
+                        className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 active:bg-slate-100"
+                      >
+                        <span
+                          className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-xs font-bold text-white"
+                          data-testid={`book-position-${book.id}`}
+                        >
+                          #{book.placement?.position ?? '?'}
+                        </span>
+                        <BookCover
+                          coverUrl={book.coverUrl}
+                          title={book.title}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-semibold text-slate-900">
+                            {book.title}
+                          </div>
+                          <div className="truncate text-xs text-slate-600">
+                            {book.authors.length > 0
+                              ? book.authors.join(', ')
+                              : 'Unknown author'}
+                          </div>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -791,7 +899,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               type="text"
               value={newCaseName}
               onChange={(e) => setNewCaseName(e.target.value)}
-              placeholder="e.g. Living Room Tall Case"
+              placeholder="e.g. Nightstand or Living Room Case"
               data-testid="new-case-input"
               autoFocus
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
@@ -809,7 +917,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               type="text"
               value={newCaseFirstShelf}
               onChange={(e) => setNewCaseFirstShelf(e.target.value)}
-              placeholder="e.g. Shelf 1"
+              placeholder="Leave blank if this case doesn't need shelves"
               data-testid="new-case-shelf-input"
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
             />
@@ -904,9 +1012,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                           {bookCase.name}
                         </div>
                         <div className="text-xs text-slate-600">
-                          {bookCase.shelves.length}{' '}
-                          {bookCase.shelves.length === 1 ? 'shelf' : 'shelves'} · {bookCount}{' '}
-                          {bookCount === 1 ? 'book' : 'books'}
+                          {bookCase.shelves.length > 0
+                            ? `${bookCase.shelves.length} ${bookCase.shelves.length === 1 ? 'shelf' : 'shelves'} · `
+                            : ''}
+                          {bookCount} {bookCount === 1 ? 'book' : 'books'}
                         </div>
                       </div>
                       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
@@ -928,12 +1037,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           <p className="mt-1 text-xs text-slate-600">
             {hasUnorganizedBooks ? (
               <>
-                Tap <strong>New Case</strong> to create bookcases with shelves and organize
-                books out of {defaultCaseName}.
+                Tap <strong>New Case</strong> to create bookcases and organize books out
+                of {defaultCaseName}.
               </>
             ) : (
               <>
-                Tap <strong>New Case</strong> to mirror your physical bookshelves, or scan a
+                Tap <strong>New Case</strong> to mirror your physical bookcases, or scan a
                 book to add it to {defaultCaseName}.
               </>
             )}

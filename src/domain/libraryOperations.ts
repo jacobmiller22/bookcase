@@ -18,6 +18,7 @@ import {
   type Library,
   type LibraryBook,
   type LibraryBookFilter,
+  type PlacementTarget,
   type ReadingProgress,
   type ReadingProgressInput,
   type ReadingState,
@@ -302,7 +303,11 @@ export function deleteShelf(
   };
 }
 
-export function nextShelfPosition(library: Library, caseId: string, shelfId: string): number {
+export function nextShelfPosition(
+  library: Library,
+  caseId: string,
+  shelfId: string | null,
+): number {
   let maxPosition = 0;
   for (const book of library.books) {
     if (book.placement?.caseId === caseId && book.placement?.shelfId === shelfId) {
@@ -319,7 +324,7 @@ export function addBookToLibrary(
   params: {
     readonly bookId: string;
     readonly catalogBook: CatalogBook;
-    readonly target?: { readonly caseId: string; readonly shelfId: string };
+    readonly target?: PlacementTarget;
     readonly initialReading?: InitialReadingInput;
     readonly now: string;
   },
@@ -330,11 +335,14 @@ export function addBookToLibrary(
   let placement: ShelfPlacement | null = null;
   if (params.target) {
     const targetCase = findCaseOrThrow(library, params.target.caseId);
-    findShelfOrThrow(targetCase, params.target.shelfId);
+    const targetShelfId = params.target.shelfId ?? null;
+    if (targetShelfId !== null) {
+      findShelfOrThrow(targetCase, targetShelfId);
+    }
     placement = {
       caseId: params.target.caseId,
-      shelfId: params.target.shelfId,
-      position: nextShelfPosition(library, params.target.caseId, params.target.shelfId),
+      shelfId: targetShelfId,
+      position: nextShelfPosition(library, params.target.caseId, targetShelfId),
     };
   }
 
@@ -432,27 +440,30 @@ export function updateBookPageCount(
   };
 }
 
-export function placeBookOnShelf(
+export function placeBook(
   library: Library,
   params: {
     readonly bookId: string;
     readonly caseId: string;
-    readonly shelfId: string;
+    readonly shelfId?: string | null;
     readonly now: string;
   },
 ): Library {
   const book = findBookOrThrow(library, params.bookId);
   const targetCase = findCaseOrThrow(library, params.caseId);
-  findShelfOrThrow(targetCase, params.shelfId);
+  const targetShelfId = params.shelfId ?? null;
+  if (targetShelfId !== null) {
+    findShelfOrThrow(targetCase, targetShelfId);
+  }
 
-  if (book.placement?.caseId === params.caseId && book.placement?.shelfId === params.shelfId) {
+  if (book.placement?.caseId === params.caseId && book.placement?.shelfId === targetShelfId) {
     return library;
   }
 
-  const position = nextShelfPosition(library, params.caseId, params.shelfId);
+  const position = nextShelfPosition(library, params.caseId, targetShelfId);
   const placement: ShelfPlacement = {
     caseId: params.caseId,
-    shelfId: params.shelfId,
+    shelfId: targetShelfId,
     position,
   };
 
@@ -494,8 +505,23 @@ export function resolveBookLocation(library: Library, book: LibraryBook): BookLo
     return { book, location: null };
   }
   const targetCase = library.cases.find((c) => c.id === book.placement?.caseId);
-  const targetShelf = targetCase?.shelves.find((s) => s.id === book.placement?.shelfId);
-  if (!targetCase || !targetShelf) {
+  if (!targetCase) {
+    return { book, location: null };
+  }
+  if (book.placement.shelfId === null) {
+    return {
+      book,
+      location: {
+        caseId: targetCase.id,
+        caseName: targetCase.name,
+        shelfId: null,
+        shelfName: null,
+        position: book.placement.position,
+      },
+    };
+  }
+  const targetShelf = targetCase.shelves.find((s) => s.id === book.placement?.shelfId);
+  if (!targetShelf) {
     return { book, location: null };
   }
   return {
@@ -508,6 +534,20 @@ export function resolveBookLocation(library: Library, book: LibraryBook): BookLo
       position: book.placement.position,
     },
   };
+}
+
+export function formatBookLocation(
+  location: BookLocationSummary['location'],
+  defaultCaseName: string,
+  options?: { readonly includePosition?: boolean },
+): string {
+  if (!location) {
+    return defaultCaseName;
+  }
+  const base = location.shelfName
+    ? `${location.caseName} › ${location.shelfName}`
+    : location.caseName;
+  return options?.includePosition ? `${base} · #${location.position}` : base;
 }
 
 export function findDuplicateBooks(
@@ -653,8 +693,14 @@ export function filterLibraryBooks(
       if (filter.caseId && b.placement?.caseId !== filter.caseId) {
         return false;
       }
-      if (filter.shelfId && b.placement?.shelfId !== filter.shelfId) {
-        return false;
+      if (filter.shelfId !== undefined) {
+        if (filter.shelfId === null) {
+          if (b.placement === null || b.placement.shelfId !== null) {
+            return false;
+          }
+        } else if (b.placement?.shelfId !== filter.shelfId) {
+          return false;
+        }
       }
       if (trimmedQuery && !matchesBookQuery(b, trimmedQuery)) {
         return false;
@@ -667,11 +713,18 @@ export function filterLibraryBooks(
 export function getBooksOnShelf(
   library: Library,
   caseId: string,
-  shelfId: string,
+  shelfId: string | null,
 ): readonly LibraryBook[] {
   return library.books
     .filter((b) => b.placement?.caseId === caseId && b.placement?.shelfId === shelfId)
     .sort((a, b) => (a.placement?.position ?? 0) - (b.placement?.position ?? 0));
+}
+
+export function getDirectBooksInCase(
+  library: Library,
+  caseId: string,
+): readonly LibraryBook[] {
+  return getBooksOnShelf(library, caseId, null);
 }
 
 export function getUnorganizedBooks(library: Library): readonly LibraryBook[] {
@@ -777,7 +830,7 @@ function validateSnapshotReading(rawReading: unknown, fieldPrefix: string): Read
 }
 
 /**
- * Validates a persisted library envelope (`{ schemaVersion: 2, library }`)
+ * Validates a persisted library envelope (`{ schemaVersion: CURRENT_SCHEMA_VERSION, library }`)
  * and enforces all structural and referential integrity invariants.
  */
 export function validateLibrarySnapshot(raw: unknown): Library {
@@ -919,7 +972,7 @@ export function validateLibrarySnapshot(raw: unknown): Library {
         rawBook.placement.caseId,
         `books[${bIdx}].placement.caseId`,
       );
-      const pShelfId = assertNonEmptyString(
+      const pShelfId = assertNullableNonEmptyString(
         rawBook.placement.shelfId,
         `books[${bIdx}].placement.shelfId`,
       );
@@ -929,7 +982,12 @@ export function validateLibrarySnapshot(raw: unknown): Library {
       );
 
       const shelvesInCase = shelfIndex.get(pCaseId);
-      if (!shelvesInCase || !shelvesInCase.has(pShelfId)) {
+      if (!shelvesInCase) {
+        throw new InvalidLibrarySnapshotError(
+          `books[${bIdx}].placement references non-existent case (${pCaseId})`,
+        );
+      }
+      if (pShelfId !== null && !shelvesInCase.has(pShelfId)) {
         throw new InvalidLibrarySnapshotError(
           `books[${bIdx}].placement references non-existent shelf (${pCaseId}, ${pShelfId})`,
         );

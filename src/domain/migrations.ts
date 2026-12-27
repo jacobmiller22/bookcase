@@ -40,13 +40,21 @@ function migrateV1ToV2(rawEnvelope: Record<string, unknown>): Record<string, unk
   };
 }
 
+function migrateV2ToV3(rawEnvelope: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...rawEnvelope,
+    schemaVersion: 3,
+  };
+}
+
 /**
  * Step-by-step migration registry from version N to N+1.
- * Future schema versions add a pure function here (e.g. `2: migrateV2ToV3`)
+ * Future schema versions add a pure function here (e.g. `3: migrateV3ToV4`)
  * without ever changing the primary LocalStorage key or wiping user data.
  */
 const MIGRATORS: Readonly<Record<number, SchemaMigrator>> = {
   1: migrateV1ToV2,
+  2: migrateV2ToV3,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

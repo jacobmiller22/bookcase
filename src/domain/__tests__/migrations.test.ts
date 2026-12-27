@@ -57,10 +57,10 @@ const GOLDEN_V0_SNAPSHOT = {
 };
 
 describe('migrateLibrarySnapshot', () => {
-  it('migrates the golden V0 schemaVersion 1 fixture losslessly to schemaVersion 2', () => {
+  it('migrates the golden V0 schemaVersion 1 fixture losslessly to schemaVersion 3', () => {
     const result = migrateLibrarySnapshot(GOLDEN_V0_SNAPSHOT);
 
-    expect(CURRENT_SCHEMA_VERSION).toBe(2);
+    expect(CURRENT_SCHEMA_VERSION).toBe(3);
     expect(result.migratedFromVersion).toBe(1);
     expect(result.library.name).toBe('My Library');
     expect(result.library.cases).toEqual(GOLDEN_V0_SNAPSHOT.library.cases);
@@ -90,7 +90,7 @@ describe('migrateLibrarySnapshot', () => {
     ]);
   });
 
-  it('passes schemaVersion 2 snapshots with migratedFromVersion null and preserves reading progress', () => {
+  it('migrates schemaVersion 2 snapshots to schemaVersion 3 and preserves reading progress', () => {
     const v2Snapshot = {
       schemaVersion: 2,
       library: {
@@ -112,7 +112,7 @@ describe('migrateLibrarySnapshot', () => {
     };
 
     const result = migrateLibrarySnapshot(v2Snapshot);
-    expect(result.migratedFromVersion).toBeNull();
+    expect(result.migratedFromVersion).toBe(2);
     expect(result.library.books[0].pageCount).toBe(616);
     expect(result.library.books[0].reading).toEqual({
       status: 'reading',
@@ -120,6 +120,62 @@ describe('migrateLibrarySnapshot', () => {
       startedAt: '2026-12-27T15:10:00.000Z',
       finishedAt: null,
       updatedAt: '2026-12-27T15:20:00.000Z',
+    });
+  });
+
+  it('passes schemaVersion 3 snapshots with migratedFromVersion null and supports shelfless placements', () => {
+    const v3Snapshot = {
+      schemaVersion: 3,
+      library: {
+        ...GOLDEN_V0_SNAPSHOT.library,
+        cases: [
+          ...GOLDEN_V0_SNAPSHOT.library.cases,
+          {
+            id: 'case-nightstand',
+            name: 'Nightstand',
+            order: 2,
+            shelves: [],
+          },
+        ],
+        books: [
+          {
+            ...GOLDEN_V0_SNAPSHOT.library.books[0],
+            pageCount: 616,
+            reading: {
+              status: 'reading',
+              progress: { unit: 'chapter', current: 7, total: 12 },
+              startedAt: '2026-12-27T15:10:00.000Z',
+              finishedAt: null,
+              updatedAt: '2026-12-27T15:20:00.000Z',
+            },
+          },
+          {
+            ...GOLDEN_V0_SNAPSHOT.library.books[1],
+            placement: {
+              caseId: 'case-nightstand',
+              shelfId: null,
+              position: 1,
+            },
+            pageCount: null,
+            reading: {
+              status: 'unread',
+              progress: null,
+              startedAt: null,
+              finishedAt: null,
+              updatedAt: null,
+            },
+          },
+        ],
+      },
+    };
+
+    const result = migrateLibrarySnapshot(v3Snapshot);
+    expect(result.migratedFromVersion).toBeNull();
+    expect(result.library.cases[1].shelves).toEqual([]);
+    expect(result.library.books[1].placement).toEqual({
+      caseId: 'case-nightstand',
+      shelfId: null,
+      position: 1,
     });
   });
 

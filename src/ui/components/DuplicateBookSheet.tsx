@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, MapPin, Plus, Eye } from 'lucide-react';
+import { formatBookLocation } from '../../domain/libraryOperations';
 import {
   DEFAULT_UNORGANIZED_CASE_NAME,
   type BookLocationSummary,
@@ -61,9 +62,9 @@ export const DuplicateBookSheet: React.FC<DuplicateBookSheetProps> = ({
                 <div className="flex min-w-0 items-center gap-2">
                   <MapPin className="h-4 w-4 shrink-0 text-slate-600" />
                   <span className="truncate text-sm font-medium text-slate-900">
-                    {match.location
-                      ? `${match.location.caseName} › ${match.location.shelfName} · #${match.location.position}`
-                      : defaultCaseName}
+                    {formatBookLocation(match.location, defaultCaseName, {
+                      includePosition: true,
+                    })}
                   </span>
                 </div>
                 <button

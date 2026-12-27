@@ -100,23 +100,28 @@ export const App: React.FC = () => {
     [],
   );
 
-  const handleSelectShelf = (caseId: string, shelfId: string) => {
+  const handleSelectPlacement = (caseId: string, shelfId: string | null) => {
     if (!shelfPickerState) return;
+
+    const targetCase = libraryService
+      .getLibrary()
+      .cases.find((c) => c.id === caseId);
+    const targetShelf =
+      shelfId !== null ? targetCase?.shelves.find((s) => s.id === shelfId) : null;
+    const destLabel = targetShelf
+      ? `${targetCase?.name ?? 'Case'} › ${targetShelf.name}`
+      : (targetCase?.name ?? 'Case');
+    const preposition = targetShelf ? 'on' : 'in';
 
     if (shelfPickerState.mode === 'move-existing') {
       for (const book of shelfPickerState.books) {
-        libraryService.placeBookOnShelf(book.id, caseId, shelfId);
+        libraryService.placeBook(book.id, caseId, shelfId);
       }
-      const targetCase = libraryService
-        .getLibrary()
-        .cases.find((c) => c.id === caseId);
-      const targetShelf = targetCase?.shelves.find((s) => s.id === shelfId);
-      const destLabel = `${targetCase?.name ?? 'Case'} › ${targetShelf?.name ?? 'Shelf'}`;
       setShelfPickerState(null);
       showToast(
         shelfPickerState.books.length === 1 && shelfPickerState.books[0]
-          ? `Placed "${shelfPickerState.books[0].title}" on ${destLabel}`
-          : `Placed ${shelfPickerState.books.length} books on ${destLabel}`,
+          ? `Placed "${shelfPickerState.books[0].title}" ${preposition} ${destLabel}`
+          : `Placed ${shelfPickerState.books.length} books ${preposition} ${destLabel}`,
       );
       return;
     }
@@ -136,12 +141,12 @@ export const App: React.FC = () => {
             allowDuplicate: true,
           });
           if (forced.status === 'ingested') {
-            showToast(`Added "${forced.book.title}" to shelf`);
+            showToast(`Added "${forced.book.title}" to ${destLabel}`);
           }
         });
         return;
       }
-      showToast(`Added "${res.book.title}" to shelf`);
+      showToast(`Added "${res.book.title}" to ${destLabel}`);
       return;
     }
 
@@ -160,12 +165,12 @@ export const App: React.FC = () => {
             allowDuplicate: true,
           });
           if (forced.status === 'ingested') {
-            showToast(`Added "${forced.book.title}" to shelf`);
+            showToast(`Added "${forced.book.title}" to ${destLabel}`);
           }
         });
         return;
       }
-      showToast(`Added "${res.book.title}" to shelf`);
+      showToast(`Added "${res.book.title}" to ${destLabel}`);
     }
   };
 
@@ -295,7 +300,7 @@ export const App: React.FC = () => {
                   data-testid="toast-place-on-shelf"
                   className="min-h-[36px] rounded-lg bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
                 >
-                  Place on Shelf
+                  Place Book
                 </button>
               )}
               <button
@@ -363,7 +368,7 @@ export const App: React.FC = () => {
         onClose={() => setShelfPickerState(null)}
         bookTitle={shelfPickerBookTitle}
         currentPlacement={shelfPickerCurrentPlacement}
-        onSelectShelf={handleSelectShelf}
+        onSelectPlacement={handleSelectPlacement}
       />
 
       <DuplicateBookSheet

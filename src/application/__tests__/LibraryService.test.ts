@@ -269,4 +269,53 @@ describe('LibraryService', () => {
     expect(imported.books[0].reading.status).toBe('unread');
     expect(imported.books[0].pageCount).toBeNull();
   });
+
+  it('supports shelfless bookcases, direct book placement, adding shelves later, and backup round-trip', () => {
+    const { service } = createTestService();
+    const afterCase = service.createCase('Nightstand');
+    const caseId = afterCase.cases[0].id;
+    expect(afterCase.cases[0].shelves).toEqual([]);
+
+    const manual = service.ingestManualBook(
+      { title: 'Bedside Novel', authors: ['Author A'] },
+      { target: { caseId } },
+    );
+    expect(manual.status).toBe('ingested');
+    if (manual.status !== 'ingested') return;
+
+    expect(manual.book.placement).toEqual({ caseId, shelfId: null, position: 1 });
+    expect(service.getDirectBooksInCase(caseId)).toHaveLength(1);
+    expect(service.getBookLocation(manual.book.id)?.location).toEqual({
+      caseId,
+      caseName: 'Nightstand',
+      shelfId: null,
+      shelfName: null,
+      position: 1,
+    });
+
+    // Move an unorganized book directly into the shelfless case
+    const unorg = service.ingestManualBook({ title: 'Second Bedside', authors: ['Author B'] });
+    expect(unorg.status).toBe('ingested');
+    if (unorg.status !== 'ingested') return;
+    service.placeBook(unorg.book.id, caseId);
+    expect(service.getDirectBooksInCase(caseId).map((b) => [b.id, b.placement?.position])).toEqual([
+      [manual.book.id, 1],
+      [unorg.book.id, 2],
+    ]);
+
+    // Add a shelf later and move one book onto it
+    const withShelf = service.addShelf(caseId, 'Top Tier');
+    const shelfId = withShelf.cases[0].shelves[0].id;
+    service.placeBook(manual.book.id, caseId, shelfId);
+    expect(service.getBooksOnShelf(caseId, shelfId)).toHaveLength(1);
+    expect(service.getDirectBooksInCase(caseId)).toHaveLength(1);
+
+    // JSON backup round-trip preserves both direct and shelved placements
+    const backup = service.exportBackupJson();
+    service.resetLibrary();
+    const restored = service.importBackupJson(backup);
+    expect(restored.cases[0].shelves).toHaveLength(1);
+    expect(service.getBooksOnShelf(caseId, shelfId)).toHaveLength(1);
+    expect(service.getDirectBooksInCase(caseId)).toHaveLength(1);
+  });
 });

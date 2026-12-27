@@ -16,19 +16,22 @@ import {
   deleteShelf,
   filterLibraryBooks,
   findDuplicateBooks,
+  formatBookLocation,
   getBooksByReadingStatus,
   getBooksOnShelf,
   getDefaultCaseName,
+  getDirectBooksInCase,
   getReadingStats,
   getUnorganizedBooks,
   nextShelfPosition,
-  placeBookOnShelf,
+  placeBook,
   removeBook,
   renameCase,
   renameDefaultCase,
   renameLibrary,
   renameShelf,
   resetLibrary,
+  resolveBookLocation,
   searchLibraryBooks,
   setBookReadingStatus,
   unassignBook,
@@ -131,7 +134,7 @@ describe('libraryOperations', () => {
     ]);
 
     // Move middle book b2 to shelf-2 -> b1 stays at 1 and b3 stays at 3 (no shifting!)
-    lib = placeBookOnShelf(lib, { bookId: 'b2', caseId: 'case-1', shelfId: 'shelf-2', now: LATER });
+    lib = placeBook(lib, { bookId: 'b2', caseId: 'case-1', shelfId: 'shelf-2', now: LATER });
     expect(getBooksOnShelf(lib, 'case-1', 'shelf-1').map((b) => [b.id, b.placement?.position])).toEqual([
       ['b1', 1],
       ['b3', 3],
@@ -274,9 +277,9 @@ describe('libraryOperations', () => {
     expect(() => validateLibrarySnapshot({ schemaVersion: 1, library: lib })).toThrow(
       InvalidLibrarySnapshotError,
     );
-    expect(() => validateLibrarySnapshot({ schemaVersion: 3, library: lib })).toThrow(
-      InvalidLibrarySnapshotError,
-    );
+    expect(() =>
+      validateLibrarySnapshot({ schemaVersion: CURRENT_SCHEMA_VERSION + 1, library: lib }),
+    ).toThrow(InvalidLibrarySnapshotError);
 
     const brokenPlacement = {
       schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -449,5 +452,129 @@ describe('libraryOperations', () => {
     const reset = resetLibrary(lib, { now: LATER });
     expect(getDefaultCaseName(reset)).toBe('Unorganized');
     expect(reset.defaultCaseName).toBeUndefined();
+  });
+
+  it('supports shelfless bookcases, direct book placement, optional shelves added later, and snapshot validation', () => {
+    let lib = createEmptyLibrary({ id: 'lib-1', ownerId: 'local-user', name: 'Home', now: NOW });
+    lib = createCase(lib, { id: 'c-small', name: 'Nightstand', now: NOW });
+    expect(lib.cases[0].shelves).toEqual([]);
+
+    // Add books directly to the shelfless case (both omitted shelfId and explicit null)
+    lib = addBookToLibrary(lib, {
+      bookId: 'b1',
+      catalogBook: sampleBook({ title: 'Book 1', isbn13: '9780140283334' }),
+      target: { caseId: 'c-small' },
+      now: NOW,
+    });
+    lib = addBookToLibrary(lib, {
+      bookId: 'b2',
+      catalogBook: sampleBook({ title: 'Book 2', isbn13: null }),
+      target: { caseId: 'c-small', shelfId: null },
+      now: NOW,
+    });
+
+    expect(getDirectBooksInCase(lib, 'c-small').map((b) => [b.id, b.placement?.position])).toEqual([
+      ['b1', 1],
+      ['b2', 2],
+    ]);
+
+    // No-op when placing in the same shelfless case preserves position
+    const unchanged = placeBook(lib, { bookId: 'b1', caseId: 'c-small', shelfId: null, now: LATER });
+    expect(unchanged).toBe(lib);
+
+    // Location resolution & formatting for shelfless, shelved, and unorganized
+    const locB1 = resolveBookLocation(lib, lib.books[0]);
+    expect(locB1.location).toEqual({
+      caseId: 'c-small',
+      caseName: 'Nightstand',
+      shelfId: null,
+      shelfName: null,
+      position: 1,
+    });
+    expect(formatBookLocation(locB1.location, 'Unorganized')).toBe('Nightstand');
+    expect(formatBookLocation(locB1.location, 'Unorganized', { includePosition: true })).toBe(
+      'Nightstand · #1',
+    );
+    expect(formatBookLocation(null, 'Inbox')).toBe('Inbox');
+
+    // Add a shelf later and move b1 onto it; b2 stays at #2 (gap-tolerant, no shifting)
+    lib = addShelf(lib, { caseId: 'c-small', shelfId: 's1', name: 'Top Tier', now: LATER });
+    lib = placeBook(lib, { bookId: 'b1', caseId: 'c-small', shelfId: 's1', now: LATER });
+    expect(getDirectBooksInCase(lib, 'c-small').map((b) => [b.id, b.placement?.position])).toEqual([
+      ['b2', 2],
+    ]);
+    expect(getBooksOnShelf(lib, 'c-small', 's1').map((b) => [b.id, b.placement?.position])).toEqual([
+      ['b1', 1],
+    ]);
+    expect(
+      formatBookLocation(resolveBookLocation(lib, lib.books[0]).location, 'Unorganized', {
+        includePosition: true,
+      }),
+    ).toBe('Nightstand › Top Tier · #1');
+
+    // Filter by shelfId: null vs specific shelfId vs caseId
+    expect(filterLibraryBooks(lib, { caseId: 'c-small', shelfId: null }).map((s) => s.book.id)).toEqual([
+      'b2',
+    ]);
+    expect(filterLibraryBooks(lib, { caseId: 'c-small', shelfId: 's1' }).map((s) => s.book.id)).toEqual([
+      'b1',
+    ]);
+
+    // deleteShelf does not disturb direct (shelfId: null) books in the same case
+    const afterShelfDelete = deleteShelf(lib, {
+      caseId: 'c-small',
+      shelfId: 's1',
+      bookHandling: 'unassign',
+      now: LATER,
+    });
+    expect(getDirectBooksInCase(afterShelfDelete, 'c-small').map((b) => b.id)).toEqual(['b2']);
+    expect(getUnorganizedBooks(afterShelfDelete).map((b) => b.id)).toEqual(['b1']);
+
+    // Move b1 back to direct placement (shelfId: null) -> gets position 3
+    lib = placeBook(lib, { bookId: 'b1', caseId: 'c-small', shelfId: null, now: LATER });
+    expect(getDirectBooksInCase(lib, 'c-small').map((b) => [b.id, b.placement?.position])).toEqual([
+      ['b2', 2],
+      ['b1', 3],
+    ]);
+
+    // Snapshot validation accepts valid shelfless placement and rejects invalid ones
+    expect(
+      validateLibrarySnapshot({ schemaVersion: CURRENT_SCHEMA_VERSION, library: lib }),
+    ).toEqual(lib);
+    expect(() =>
+      validateLibrarySnapshot({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        library: {
+          ...lib,
+          books: [{ ...lib.books[0], placement: { caseId: 'missing', shelfId: null, position: 1 } }],
+        },
+      }),
+    ).toThrow(InvalidLibrarySnapshotError);
+    expect(() =>
+      validateLibrarySnapshot({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        library: {
+          ...lib,
+          books: [{ ...lib.books[0], placement: { caseId: 'c-small', shelfId: '', position: 1 } }],
+        },
+      }),
+    ).toThrow(InvalidLibrarySnapshotError);
+
+    // deleteCase unassign vs delete on shelfless case
+    const afterSafeDelete = deleteCase(lib, {
+      caseId: 'c-small',
+      bookHandling: 'unassign',
+      now: LATER,
+    });
+    expect(afterSafeDelete.cases).toHaveLength(0);
+    expect(getUnorganizedBooks(afterSafeDelete)).toHaveLength(2);
+
+    const afterCascadeDelete = deleteCase(lib, {
+      caseId: 'c-small',
+      bookHandling: 'delete',
+      now: LATER,
+    });
+    expect(afterCascadeDelete.cases).toHaveLength(0);
+    expect(afterCascadeDelete.books).toHaveLength(0);
   });
 });

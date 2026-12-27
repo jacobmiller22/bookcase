@@ -275,7 +275,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       schemaVersion: number;
       library: { name: string; books: unknown[] };
     };
-    expect(parsedBackup.schemaVersion).toBe(2);
+    expect(parsedBackup.schemaVersion).toBe(3);
     expect(parsedBackup.library.name).toBe('My Home Library');
     expect(parsedBackup.library.books).toHaveLength(1);
 
@@ -772,6 +772,125 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('reading-status-read').click();
     await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 616 / 616 (100%)');
+  });
+
+  test('supports shelfless bookcases, direct book placement, optional shelves added later, and persistence', async ({
+    page,
+  }) => {
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/');
+
+    // 1. Create a shelfless bookcase "Nightstand" leaving First Shelf blank
+    await page.getByTestId('new-case-button').click();
+    await expect(page.getByTestId('new-case-shelf-input')).toHaveValue('');
+    await page.getByTestId('new-case-input').fill('Nightstand');
+    await page.getByTestId('new-case-submit').click();
+
+    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
+    await expect(page.getByTestId('cases-list')).toContainText('0 books');
+    await expect(page.getByTestId('cases-list')).not.toContainText('0 shelves');
+
+    // Open Nightstand -> clean empty state without "0 shelves"
+    await page.getByTestId('cases-list').getByText('Nightstand').click();
+    await expect(page.getByTestId('case-detail-view')).toBeVisible();
+    await expect(page.getByTestId('case-empty-state')).toBeVisible();
+    await expect(page.getByTestId('case-detail-view')).not.toContainText('0 shelves');
+
+    // 2. Scan ISBN_1 and place directly into Nightstand
+    await page.getByTestId('tab-scan').click();
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    await page.getByTestId('toast-place-on-shelf').click();
+    await expect(page.getByTestId('shelf-picker-sheet')).toBeVisible();
+    await page.getByTestId('shelf-picker-cases').getByText('Place in Nightstand').click();
+
+    await page.getByTestId('tab-library').click();
+    await expect(page.getByTestId('cases-list')).toContainText('1 book');
+    await page.getByTestId('cases-list').getByText('Nightstand').click();
+    await expect(page.getByTestId('case-direct-books')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('case-direct-books')).toContainText('#1');
+
+    // 3. Verify location formatting in BookDetailSheet, DuplicateBookSheet, and Search
+    await page
+      .getByTestId('case-direct-books')
+      .getByText('Designing Data-Intensive Applications')
+      .click();
+    await expect(page.getByTestId('book-detail-location')).toHaveText('Nightstand · #1');
+    await page
+      .getByTestId('book-detail-sheet')
+      .getByRole('button', { name: /Close/i })
+      .click();
+
+    await page.getByTestId('tab-scan').click();
+    await page.getByTestId('manual-isbn-input').fill(ISBN_1);
+    await page.getByTestId('manual-isbn-submit').click();
+    await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
+    await expect(page.getByTestId('duplicate-locations-list')).toContainText(
+      'Nightstand · #1',
+    );
+    await page
+      .getByTestId('duplicate-book-sheet')
+      .getByRole('button', { name: /Close/i })
+      .click();
+
+    await page.getByTestId('tab-library').click();
+    await page.getByTestId('search-input').fill('Designing');
+    await expect(page.getByTestId('local-search-results')).toContainText('Nightstand');
+    await expect(page.getByTestId('local-search-results')).not.toContainText('Nightstand ›');
+
+    // 4. Add Effective Java via Search -> create shelfless "Desk Stack" inline (blank shelf)
+    await page.getByTestId('search-input').fill('Effective Java');
+    await expect(page.getByTestId('catalog-search-results')).toContainText('Effective Java');
+    await page.getByTestId('catalog-add-0').click();
+    await page.getByTestId('quick-ingest-place').click();
+    await page.getByTestId('toggle-create-case-shelf').click();
+    await expect(page.getByTestId('picker-new-shelf-input')).toHaveValue('');
+    await page.getByTestId('picker-new-case-input').fill('Desk Stack');
+    await page.getByTestId('picker-create-submit').click();
+
+    await page.getByTestId('clear-search-button').click();
+    await expect(page.getByTestId('cases-list')).toContainText('Desk Stack');
+
+    // 5. Reload and verify persistence
+    await page.reload();
+    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
+    await expect(page.getByTestId('cases-list')).toContainText('Desk Stack');
+
+    // 6. Add a shelf later to Nightstand -> both shelf & "Not on a Shelf" render, then move book onto shelf
+    await page.getByTestId('cases-list').getByText('Nightstand').click();
+    await page.getByTestId('add-shelf-button').click();
+    await page.getByTestId('new-shelf-input').fill('Top Tier');
+    await page.getByTestId('new-shelf-submit').click();
+
+    await expect(page.getByTestId('shelves-list')).toContainText('Top Tier');
+    await expect(page.getByTestId('case-direct-books')).toContainText('Not on a Shelf');
+    await expect(page.getByTestId('case-direct-books')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    await page.getByTestId('move-direct-books-button').click();
+    await page.getByTestId('shelf-picker-cases').getByText('Top Tier').click();
+
+    await expect(page.getByTestId('case-direct-books')).toHaveCount(0);
+    await page.getByTestId('shelves-list').getByText('Top Tier').click();
+    await expect(page.getByTestId('shelves-list')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('shelves-list')).toContainText('#1');
+
+    // 7. Delete shelfless "Desk Stack" safely -> Effective Java moves to Unorganized
+    await page.getByTestId('back-to-cases').click();
+    await page.getByTestId('cases-list').getByText('Desk Stack').click();
+    await page.getByTestId('delete-active-case-button').click();
+    await page.getByTestId('delete-confirm-button').click();
+
+    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
   });
 });
 

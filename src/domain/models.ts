@@ -1,7 +1,7 @@
 export const DEFAULT_UNORGANIZED_CASE_NAME = 'Unorganized';
 export const DEFAULT_UNORGANIZED_CASE_ID = 'system:unorganized';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export const READING_STATUSES = ['unread', 'reading', 'read', 'dnf'] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
@@ -44,7 +44,7 @@ export interface LibraryBookFilter {
   readonly query?: string;
   readonly status?: ReadingStatus;
   readonly caseId?: string;
-  readonly shelfId?: string;
+  readonly shelfId?: string | null;
   readonly unorganizedOnly?: boolean;
 }
 
@@ -75,9 +75,14 @@ export interface Shelf {
 
 export interface ShelfPlacement {
   readonly caseId: string;
-  readonly shelfId: string;
-  /** Gap-tolerant physical order on the shelf (append-only in V0, ready for V1 ordering). */
+  readonly shelfId: string | null;
+  /** Gap-tolerant physical order on the shelf or directly in the bookcase (append-only in V0, ready for V1 ordering). */
   readonly position: number;
+}
+
+export interface PlacementTarget {
+  readonly caseId: string;
+  readonly shelfId?: string | null;
 }
 
 export interface LibraryBook {
@@ -112,8 +117,8 @@ export interface BookLocationSummary {
   readonly location: {
     readonly caseId: string;
     readonly caseName: string;
-    readonly shelfId: string;
-    readonly shelfName: string;
+    readonly shelfId: string | null;
+    readonly shelfName: string | null;
     readonly position: number;
   } | null; // null => Unorganized
 }

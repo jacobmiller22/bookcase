@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MapPin, Plus, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type { CatalogSearchItem } from '../../application/LibraryService';
+import { formatBookLocation } from '../../domain/libraryOperations';
 import type { BookLocationSummary, CatalogBook } from '../../domain/models';
 import { BookCover } from './BookCover';
 import { BottomSheet } from './BottomSheet';
@@ -131,9 +132,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                     </div>
                     <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-800">
                       <MapPin className="h-3 w-3" />
-                      {location
-                        ? `${location.caseName} › ${location.shelfName}`
-                        : defaultCaseName}
+                      {formatBookLocation(location, defaultCaseName)}
                     </div>
                   </div>
                 </button>
@@ -280,7 +279,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 data-testid="quick-ingest-place"
                 className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
               >
-                Place on Shelf
+                Place in Bookcase
               </button>
               <button
                 type="button"

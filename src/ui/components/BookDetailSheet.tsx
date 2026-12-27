@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MapPin, ArrowRightLeft, Inbox, Trash2, BookOpenCheck } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import { InvalidReadingProgressError } from '../../domain/errors';
+import { formatBookLocation } from '../../domain/libraryOperations';
 import {
   READING_STATUSES,
   type LibraryBook,
@@ -219,13 +220,9 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
             data-testid="book-detail-location"
           >
             <MapPin className="h-4 w-4 shrink-0 text-slate-700" />
-            {location ? (
-              <span className="text-sm font-medium text-slate-900">
-                {location.caseName} › {location.shelfName} · #{location.position}
-              </span>
-            ) : (
-              <span className="text-sm font-medium text-slate-900">{defaultCaseName}</span>
-            )}
+            <span className="text-sm font-medium text-slate-900">
+              {formatBookLocation(location, defaultCaseName, { includePosition: true })}
+            </span>
           </div>
 
           <section
@@ -411,7 +408,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 active:bg-slate-950"
             >
               <ArrowRightLeft className="h-4 w-4" />
-              {location ? 'Move to Another Shelf' : 'Place on Shelf'}
+              {location ? 'Move Book' : 'Place in Bookcase'}
             </button>
 
             {location && (

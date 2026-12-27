@@ -12,9 +12,10 @@ import {
   getBooksByReadingStatus,
   getBooksOnShelf,
   getDefaultCaseName,
+  getDirectBooksInCase,
   getReadingStats,
   getUnorganizedBooks,
-  placeBookOnShelf,
+  placeBook,
   removeBook,
   renameCase,
   renameDefaultCase,
@@ -36,6 +37,7 @@ import type {
   Library,
   LibraryBook,
   LibraryBookFilter,
+  PlacementTarget,
   ReadingProgressInput,
   ReadingStats,
   ReadingStatus,
@@ -142,8 +144,12 @@ export class LibraryService {
     return resolveBookLocation(this.library, book);
   }
 
-  getBooksOnShelf(caseId: string, shelfId: string): readonly LibraryBook[] {
+  getBooksOnShelf(caseId: string, shelfId: string | null): readonly LibraryBook[] {
     return getBooksOnShelf(this.library, caseId, shelfId);
+  }
+
+  getDirectBooksInCase(caseId: string): readonly LibraryBook[] {
+    return getDirectBooksInCase(this.library, caseId);
   }
 
   getUnorganizedBooks(): readonly LibraryBook[] {
@@ -322,7 +328,7 @@ export class LibraryService {
   ingestCatalogBook(
     catalogBook: CatalogBook,
     options?: {
-      readonly target?: { readonly caseId: string; readonly shelfId: string };
+      readonly target?: PlacementTarget;
       readonly allowDuplicate?: boolean;
       readonly initialReading?: InitialReadingInput;
     },
@@ -365,7 +371,7 @@ export class LibraryService {
       readonly pageCount?: number | null;
     },
     options?: {
-      readonly target?: { readonly caseId: string; readonly shelfId: string };
+      readonly target?: PlacementTarget;
       readonly allowDuplicate?: boolean;
       readonly initialReading?: InitialReadingInput;
     },
@@ -402,9 +408,9 @@ export class LibraryService {
     return this.ingestCatalogBook(catalogBook, options);
   }
 
-  placeBookOnShelf(bookId: string, caseId: string, shelfId: string): Library {
+  placeBook(bookId: string, caseId: string, shelfId: string | null = null): Library {
     return this.commit(
-      placeBookOnShelf(this.library, {
+      placeBook(this.library, {
         bookId,
         caseId,
         shelfId,

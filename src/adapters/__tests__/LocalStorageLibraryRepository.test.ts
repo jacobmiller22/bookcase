@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
-import type { Library } from '../../domain/models';
+import { CURRENT_SCHEMA_VERSION, type Library } from '../../domain/models';
 import {
   LAST_GOOD_KEY_PREFIX,
   LocalStorageLibraryRepository,
@@ -108,7 +108,7 @@ describe('LocalStorageLibraryRepository', () => {
     const raw = storage.getItem(`${STORAGE_KEY_PREFIX}local-user`);
     expect(raw).not.toBeNull();
     const parsed = JSON.parse(raw!);
-    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(repo.load('local-user')).toEqual(library);
   });
 
@@ -148,7 +148,32 @@ describe('LocalStorageLibraryRepository', () => {
 
     expect(storage.getItem(`${PRE_MIGRATION_BACKUP_PREFIX}v1:local-user`)).toBe(v1Raw);
     const upgraded = JSON.parse(storage.getItem(`${STORAGE_KEY_PREFIX}local-user`)!);
-    expect(upgraded.schemaVersion).toBe(2);
+    expect(upgraded.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+  });
+
+  it('persists shelfless bookcases and direct book placements losslessly', () => {
+    const storage = new MemoryStorage();
+    const repo = new LocalStorageLibraryRepository(storage);
+    const base = makeSampleLibrary();
+    const withShelfless: Library = {
+      ...base,
+      cases: [
+        ...base.cases,
+        { id: 'case-small', name: 'Nightstand', order: 2, shelves: [] },
+      ],
+      books: [
+        ...base.books,
+        {
+          ...base.books[0],
+          id: 'book-direct',
+          placement: { caseId: 'case-small', shelfId: null, position: 1 },
+        },
+      ],
+    };
+
+    repo.save(withShelfless);
+    const loaded = repo.load('local-user');
+    expect(loaded).toEqual(withShelfless);
   });
 
   it('exports and imports JSON round-trip', () => {
@@ -209,7 +234,9 @@ describe('LocalStorageLibraryRepository', () => {
     const repo = new LocalStorageLibraryRepository(storage);
 
     expect(() =>
-      repo.parseImportJson(JSON.stringify({ schemaVersion: 3, library: makeSampleLibrary() })),
+      repo.parseImportJson(
+        JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION + 1, library: makeSampleLibrary() }),
+      ),
     ).toThrow(InvalidLibrarySnapshotError);
 
     expect(() =>
