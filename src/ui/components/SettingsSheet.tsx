@@ -1,11 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { Download, Upload, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Download,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  Trash2,
+  RefreshCw,
+} from 'lucide-react';
 import {
   useAppMetadata,
+  useAppUpdater,
   useCoverCache,
   useLibrary,
   useLibraryService,
 } from '../../composition/AppContext';
+import type { AppUpdateCheckResult } from '../../ports/AppUpdatePort';
 import { BottomSheet } from './BottomSheet';
 
 interface SettingsSheetProps {
@@ -35,6 +44,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const library = useLibrary();
   const libraryService = useLibraryService();
   const appMetadata = useAppMetadata();
+  const appUpdater = useAppUpdater();
   const coverCache = useCoverCache();
 
   const [libraryName, setLibraryName] = useState(library.name);
@@ -47,6 +57,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [dangerExpanded, setDangerExpanded] = useState(false);
   const [dangerPhrase, setDangerPhrase] = useState('');
 
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateCheckResult, setUpdateCheckResult] =
+    useState<AppUpdateCheckResult | null>(null);
+  const updateCheckRequestIdRef = useRef(0);
+
   useEffect(() => {
     if (isOpen) {
       setLibraryName(library.name);
@@ -54,6 +69,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   }, [isOpen, library.name]);
 
   useEffect(() => {
+    updateCheckRequestIdRef.current += 1;
+    setIsCheckingUpdate(false);
+    setUpdateCheckResult(null);
     if (isOpen) {
       setNameFeedback(null);
       setImportStatus(null);
@@ -120,6 +138,36 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     setDangerPhrase('');
     onClose();
     onLibraryDeleted?.();
+  };
+
+  const handleCheckForUpdates = async () => {
+    if (isCheckingUpdate) {
+      return;
+    }
+    const requestId = updateCheckRequestIdRef.current + 1;
+    updateCheckRequestIdRef.current = requestId;
+    setIsCheckingUpdate(true);
+    setUpdateCheckResult(null);
+    try {
+      const result = await appUpdater.checkForUpdate();
+      if (updateCheckRequestIdRef.current === requestId) {
+        setUpdateCheckResult(result);
+      }
+    } catch (err) {
+      if (updateCheckRequestIdRef.current === requestId) {
+        setUpdateCheckResult({
+          status: 'error',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Unable to check for updates right now. Please try again.',
+        });
+      }
+    } finally {
+      if (updateCheckRequestIdRef.current === requestId) {
+        setIsCheckingUpdate(false);
+      }
+    }
   };
 
   return (
@@ -345,6 +393,67 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </dd>
             </div>
           </dl>
+
+          <button
+            type="button"
+            onClick={handleCheckForUpdates}
+            disabled={isCheckingUpdate}
+            data-testid="check-for-updates-button"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isCheckingUpdate ? 'animate-spin' : ''}`}
+            />
+            {isCheckingUpdate ? 'Checking for Updates…' : 'Check for Updates'}
+          </button>
+
+          {updateCheckResult && (
+            <div
+              role="status"
+              data-testid="app-update-status"
+              className={`flex items-start gap-2 rounded-xl border p-3 text-xs font-medium ${
+                updateCheckResult.status === 'update_found' ||
+                updateCheckResult.status === 'up_to_date'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : updateCheckResult.status === 'offline'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : updateCheckResult.status === 'unavailable'
+                      ? 'border-slate-200 bg-slate-50 text-slate-700'
+                      : 'border-red-200 bg-red-50 text-red-900'
+              }`}
+            >
+              {updateCheckResult.status === 'update_found' ? (
+                <>
+                  <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-emerald-700" />
+                  <span>Update found — installing and reloading…</span>
+                </>
+              ) : updateCheckResult.status === 'up_to_date' ? (
+                <>
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                  <span>
+                    You&apos;re on the latest version (v{appMetadata.version}).
+                  </span>
+                </>
+              ) : updateCheckResult.status === 'offline' ? (
+                <>
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <span>
+                    You&apos;re offline. Connect to the internet to check for updates.
+                  </span>
+                </>
+              ) : updateCheckResult.status === 'unavailable' ? (
+                <>
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
+                  <span>{updateCheckResult.reason}</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                  <span>{updateCheckResult.message}</span>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </BottomSheet>

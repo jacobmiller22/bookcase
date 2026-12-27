@@ -1,10 +1,22 @@
+import type { AppUpdateCheckResult } from '../../ports/AppUpdatePort';
+
 export const DEFAULT_SW_URL = '/sw.js';
 export const DEFAULT_SW_SCOPE = '/';
 export const DEFAULT_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const DEFAULT_MIN_CHECK_INTERVAL_MS = 15 * 1000;
 
 export interface ServiceWorkerRegistrationLike {
+  readonly installing?: unknown | null;
+  readonly waiting?: unknown | null;
   update(): Promise<unknown>;
+  addEventListener?(
+    type: 'updatefound',
+    listener: EventListenerOrEventListenerObject,
+  ): void;
+  removeEventListener?(
+    type: 'updatefound',
+    listener: EventListenerOrEventListenerObject,
+  ): void;
 }
 
 export interface ServiceWorkerContainerLike {
@@ -62,12 +74,17 @@ export interface PwaAutoUpdateOptions {
 
 export interface PwaAutoUpdateHandle {
   stop(): void;
-  checkNow(): Promise<void>;
+  checkNow(): Promise<AppUpdateCheckResult>;
 }
 
 const NOOP_HANDLE: PwaAutoUpdateHandle = {
   stop() {},
-  async checkNow() {},
+  async checkNow() {
+    return {
+      status: 'unavailable',
+      reason: 'Update checks are not supported in this browser.',
+    };
+  },
 };
 
 /**
@@ -117,8 +134,9 @@ export function startPwaAutoUpdate(
   let hasController = Boolean(serviceWorker.controller);
   let reloading = false;
   let registration: ServiceWorkerRegistrationLike | null = null;
+  let registerPromise: Promise<void> | null = null;
   let lastCheckAt = 0;
-  let inFlightCheck: Promise<void> | null = null;
+  let inFlightCheck: Promise<AppUpdateCheckResult> | null = null;
   let stopped = false;
 
   const onControllerChange: EventListener = () => {
@@ -138,63 +156,166 @@ export function startPwaAutoUpdate(
 
   serviceWorker.addEventListener('controllerchange', onControllerChange);
 
-  const registerSw = async (): Promise<void> => {
-    if (stopped) {
-      return;
+  const ensureRegistered = (): Promise<void> => {
+    if (stopped || registration) {
+      return Promise.resolve();
     }
-    try {
-      const reg = await serviceWorker.register(swUrl, {
-        scope,
-        updateViaCache: 'none',
-      });
-      if (stopped) {
-        return;
+    if (registerPromise) {
+      return registerPromise;
+    }
+    registerPromise = (async () => {
+      try {
+        const reg = await serviceWorker.register(swUrl, {
+          scope,
+          updateViaCache: 'none',
+        });
+        if (stopped) {
+          return;
+        }
+        registration = reg;
+        lastCheckAt = now();
+      } catch {
+        // Ignore registration failures (e.g. offline or restricted browser mode).
+      } finally {
+        registerPromise = null;
       }
-      registration = reg;
-      lastCheckAt = now();
-    } catch {
-      // Ignore registration failures (e.g. offline or restricted browser mode).
-    }
+    })();
+    return registerPromise;
   };
 
-  const runUpdateCheck = (force = false): Promise<void> => {
-    if (stopped || !registration || !isOnline()) {
-      return Promise.resolve();
-    }
-    if (inFlightCheck) {
-      return inFlightCheck;
-    }
-    if (!force && now() - lastCheckAt < minCheckIntervalMs) {
-      return Promise.resolve();
+  const executeRegistrationUpdate = (
+    currentReg: ServiceWorkerRegistrationLike,
+  ): Promise<AppUpdateCheckResult> => {
+    if (reloading) {
+      return Promise.resolve({ status: 'update_found' });
     }
 
     lastCheckAt = now();
-    const currentReg = registration;
+    let updateFound = false;
+    const onUpdateFound: EventListener = () => {
+      updateFound = true;
+    };
+    currentReg.addEventListener?.('updatefound', onUpdateFound);
+
     let updatePromise: Promise<unknown>;
     try {
       updatePromise = Promise.resolve(currentReg.update());
     } catch {
-      return Promise.resolve();
+      currentReg.removeEventListener?.('updatefound', onUpdateFound);
+      return Promise.resolve(
+        !isOnline()
+          ? { status: 'offline' }
+          : {
+              status: 'error',
+              message: 'Unable to check for updates right now. Please try again.',
+            },
+      );
     }
 
-    inFlightCheck = updatePromise
-      .then(
-        () => undefined,
-        () => undefined,
-      )
-      .finally(() => {
-        inFlightCheck = null;
-      });
+    return updatePromise.then(
+      (): AppUpdateCheckResult => {
+        currentReg.removeEventListener?.('updatefound', onUpdateFound);
+        if (stopped) {
+          return {
+            status: 'unavailable',
+            reason: 'Update checks are inactive.',
+          };
+        }
+        const controlled = hasController || Boolean(serviceWorker.controller);
+        const hasPendingWorker =
+          Boolean(currentReg.installing) || Boolean(currentReg.waiting);
+        if (reloading || (controlled && (updateFound || hasPendingWorker))) {
+          return { status: 'update_found' };
+        }
+        return { status: 'up_to_date' };
+      },
+      (): AppUpdateCheckResult => {
+        currentReg.removeEventListener?.('updatefound', onUpdateFound);
+        if (!isOnline()) {
+          return { status: 'offline' };
+        }
+        return {
+          status: 'error',
+          message: 'Unable to check for updates right now. Please try again.',
+        };
+      },
+    );
+  };
 
-    return inFlightCheck;
+  const runUpdateCheck = (
+    checkOptions: { force?: boolean; allowRegister?: boolean } = {},
+  ): Promise<AppUpdateCheckResult> => {
+    const { force = false, allowRegister = false } = checkOptions;
+    if (stopped) {
+      return Promise.resolve({
+        status: 'unavailable',
+        reason: 'Update checks are inactive.',
+      });
+    }
+    if (!isOnline()) {
+      return Promise.resolve({ status: 'offline' });
+    }
+    if (inFlightCheck) {
+      return inFlightCheck;
+    }
+
+    if (!registration) {
+      if (!allowRegister) {
+        return Promise.resolve({
+          status: 'unavailable',
+          reason: 'Service worker is not registered yet.',
+        });
+      }
+
+      const pendingCheck = ensureRegistered()
+        .then((): Promise<AppUpdateCheckResult> => {
+          if (stopped) {
+            return Promise.resolve({
+              status: 'unavailable',
+              reason: 'Update checks are inactive.',
+            });
+          }
+          if (!isOnline()) {
+            return Promise.resolve({ status: 'offline' });
+          }
+          if (!registration) {
+            return Promise.resolve({
+              status: 'error',
+              message: 'Unable to connect to the update service. Please try again.',
+            });
+          }
+          return executeRegistrationUpdate(registration);
+        })
+        .finally(() => {
+          if (inFlightCheck === pendingCheck) {
+            inFlightCheck = null;
+          }
+        });
+
+      inFlightCheck = pendingCheck;
+      return pendingCheck;
+    }
+
+    if (!force && now() - lastCheckAt < minCheckIntervalMs) {
+      return Promise.resolve({ status: 'up_to_date' });
+    }
+
+    const pendingCheck = executeRegistrationUpdate(registration).finally(() => {
+      if (inFlightCheck === pendingCheck) {
+        inFlightCheck = null;
+      }
+    });
+
+    inFlightCheck = pendingCheck;
+    return pendingCheck;
   };
 
   const onLoad: EventListener = () => {
-    void registerSw();
+    void ensureRegistered();
   };
 
   if (doc.readyState === 'complete') {
-    void registerSw();
+    void ensureRegistered();
   } else {
     win.addEventListener('load', onLoad, { once: true });
   }
@@ -216,7 +337,7 @@ export function startPwaAutoUpdate(
   };
 
   const onOnline: EventListener = () => {
-    void runUpdateCheck(true);
+    void runUpdateCheck({ force: true });
   };
 
   doc.addEventListener('visibilitychange', onVisibilityChange);
@@ -245,7 +366,7 @@ export function startPwaAutoUpdate(
       win.removeEventListener('online', onOnline);
     },
     checkNow() {
-      return runUpdateCheck(true);
+      return runUpdateCheck({ force: true, allowRegister: true });
     },
   };
 }

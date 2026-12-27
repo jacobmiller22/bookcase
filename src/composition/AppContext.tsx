@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import type { LibraryService } from '../application/LibraryService';
 import type { Library } from '../domain/models';
 import type { AppInstallMetadata } from '../ports/AppMetadataPort';
+import type { AppUpdatePort } from '../ports/AppUpdatePort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
 import type { CoverCachePort } from '../ports/CoverCachePort';
 import type { HapticsPort } from '../ports/HapticsPort';
@@ -45,6 +46,10 @@ export function useHaptics(): HapticsPort {
 
 export function useAppMetadata(): AppInstallMetadata {
   return useAppContainer().appMetadata.getMetadata();
+}
+
+export function useAppUpdater(): AppUpdatePort {
+  return useAppContainer().appUpdater;
 }
 
 export function useCoverCache(): CoverCachePort {

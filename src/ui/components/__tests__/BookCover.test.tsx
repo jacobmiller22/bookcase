@@ -39,6 +39,9 @@ function createTestContainer(coverCache: CoverCachePort): AppContainer {
         previousVersion: null,
       }),
     },
+    appUpdater: {
+      checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })),
+    },
     coverCache,
   };
 }

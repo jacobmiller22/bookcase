@@ -4,6 +4,7 @@ import {
   LocalStorageLibraryRepository,
   requestPersistentStorage,
 } from './adapters/storage/LocalStorageLibraryRepository';
+import { PwaAppUpdateAdapter } from './adapters/system/PwaAppUpdateAdapter';
 import { startPwaAutoUpdate } from './adapters/system/pwaAutoUpdate';
 import { DEFAULT_OWNER_ID } from './application/LibraryService';
 import { AppProvider } from './composition/AppContext';
@@ -14,9 +15,11 @@ import './index.css';
 
 requestPersistentStorage();
 
-if (import.meta.env.PROD) {
-  startPwaAutoUpdate();
-}
+const pwaAutoUpdate = import.meta.env.PROD ? startPwaAutoUpdate() : null;
+const appUpdater = new PwaAppUpdateAdapter(
+  pwaAutoUpdate,
+  'Update checks are only available in production builds.',
+);
 
 const rootEl = document.getElementById('root')!;
 const root = createRoot(rootEl);
@@ -32,7 +35,7 @@ function renderApp(container: AppContainer): void {
 }
 
 try {
-  const container = createAppContainer();
+  const container = createAppContainer({ appUpdater });
   renderApp(container);
 } catch (error) {
   const repo = new LocalStorageLibraryRepository();

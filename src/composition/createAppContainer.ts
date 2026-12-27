@@ -5,9 +5,11 @@ import { LocalStorageLibraryRepository } from '../adapters/storage/LocalStorageL
 import { BrowserHapticsAdapter } from '../adapters/system/BrowserHapticsAdapter';
 import { CryptoIdGeneratorAdapter } from '../adapters/system/CryptoIdGeneratorAdapter';
 import { LocalStorageAppMetadataAdapter } from '../adapters/system/LocalStorageAppMetadataAdapter';
+import { PwaAppUpdateAdapter } from '../adapters/system/PwaAppUpdateAdapter';
 import { SystemClockAdapter } from '../adapters/system/SystemClockAdapter';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
 import type { AppBuildInfo, AppMetadataPort } from '../ports/AppMetadataPort';
+import type { AppUpdatePort } from '../ports/AppUpdatePort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
 import type { CoverCachePort } from '../ports/CoverCachePort';
 import type { HapticsPort } from '../ports/HapticsPort';
@@ -17,7 +19,12 @@ export interface AppContainer {
   readonly barcodeScanner: BarcodeScannerPort;
   readonly haptics: HapticsPort;
   readonly appMetadata: AppMetadataPort;
+  readonly appUpdater: AppUpdatePort;
   readonly coverCache: CoverCachePort;
+}
+
+export interface CreateAppContainerOptions {
+  readonly appUpdater?: AppUpdatePort;
 }
 
 function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
@@ -29,7 +36,7 @@ function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
   };
 }
 
-export function createAppContainer(): AppContainer {
+export function createAppContainer(options?: CreateAppContainerOptions): AppContainer {
   const repository = new LocalStorageLibraryRepository();
   const catalog = new OpenLibraryCatalogAdapter();
   const barcodeScanner = new WasmBarcodeScannerAdapter();
@@ -37,6 +44,7 @@ export function createAppContainer(): AppContainer {
   const idGenerator = new CryptoIdGeneratorAdapter();
   const haptics = new BrowserHapticsAdapter();
   const appMetadata = new LocalStorageAppMetadataAdapter(resolveBuildInfo(clock), clock);
+  const appUpdater = options?.appUpdater ?? new PwaAppUpdateAdapter(null);
   const coverCache = new BrowserCoverCacheAdapter();
 
   const libraryService = new LibraryService({
@@ -52,6 +60,7 @@ export function createAppContainer(): AppContainer {
     barcodeScanner,
     haptics,
     appMetadata,
+    appUpdater,
     coverCache,
   };
 }

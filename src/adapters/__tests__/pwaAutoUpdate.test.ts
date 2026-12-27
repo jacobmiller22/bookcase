@@ -8,6 +8,7 @@ import {
   type ServiceWorkerRegistrationLike,
   type WindowLike,
 } from '../system/pwaAutoUpdate';
+import { PwaAppUpdateAdapter } from '../system/PwaAppUpdateAdapter';
 
 class FakeServiceWorkerContainer
   extends EventTarget
@@ -56,9 +57,17 @@ function createHarness(options?: {
   doc.readyState = options?.readyState ?? 'complete';
   doc.visibilityState = options?.visibilityState ?? 'visible';
 
-  const registration: ServiceWorkerRegistrationLike = {
-    update: vi.fn<ServiceWorkerRegistrationLike['update']>().mockResolvedValue(undefined),
-  };
+  const registration = new EventTarget() as EventTarget &
+    ServiceWorkerRegistrationLike & {
+      installing: unknown | null;
+      waiting: unknown | null;
+      update: ReturnType<typeof vi.fn<ServiceWorkerRegistrationLike['update']>>;
+    };
+  registration.installing = null;
+  registration.waiting = null;
+  registration.update = vi
+    .fn<ServiceWorkerRegistrationLike['update']>()
+    .mockResolvedValue(undefined);
   serviceWorker.register.mockResolvedValue(registration);
 
   const reload = vi.fn();
@@ -366,7 +375,10 @@ describe('startPwaAutoUpdate', () => {
       isOnline: h2.isOnline,
     });
     await flushMicrotasks();
-    await expect(handle2.checkNow()).resolves.toBeUndefined();
+    await expect(handle2.checkNow()).resolves.toEqual({
+      status: 'error',
+      message: 'Unable to check for updates right now. Please try again.',
+    });
     handle2.stop();
   });
 
@@ -391,5 +403,141 @@ describe('startPwaAutoUpdate', () => {
 
     expect(h.registration.update).not.toHaveBeenCalled();
     expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  it('checkNow() returns up_to_date when no update is found', async () => {
+    const h = createHarness({ controller: { state: 'activated' } });
+    const handle = startPwaAutoUpdate({
+      serviceWorker: h.serviceWorker,
+      win: h.win,
+      doc: h.doc,
+      reload: h.reload,
+      isOnline: h.isOnline,
+    });
+
+    await flushMicrotasks();
+    await expect(handle.checkNow()).resolves.toEqual({ status: 'up_to_date' });
+    handle.stop();
+  });
+
+  it('checkNow() returns update_found when updatefound fires or installing/waiting worker exists on controlled page', async () => {
+    const h = createHarness({ controller: { state: 'activated' } });
+    h.registration.update.mockImplementationOnce(async () => {
+      h.registration.installing = { state: 'installing' };
+      h.registration.dispatchEvent(new Event('updatefound'));
+    });
+
+    const handle = startPwaAutoUpdate({
+      serviceWorker: h.serviceWorker,
+      win: h.win,
+      doc: h.doc,
+      reload: h.reload,
+      isOnline: h.isOnline,
+    });
+
+    await flushMicrotasks();
+    await expect(handle.checkNow()).resolves.toEqual({ status: 'update_found' });
+    handle.stop();
+  });
+
+  it('checkNow() returns up_to_date during first-ever install when controller is null', async () => {
+    const h = createHarness({ controller: null });
+    h.registration.update.mockImplementationOnce(async () => {
+      h.registration.installing = { state: 'installing' };
+      h.registration.dispatchEvent(new Event('updatefound'));
+    });
+
+    const handle = startPwaAutoUpdate({
+      serviceWorker: h.serviceWorker,
+      win: h.win,
+      doc: h.doc,
+      reload: h.reload,
+      isOnline: h.isOnline,
+    });
+
+    await flushMicrotasks();
+    await expect(handle.checkNow()).resolves.toEqual({ status: 'up_to_date' });
+    handle.stop();
+  });
+
+  it('checkNow() returns offline when offline and unavailable when serviceWorker is null or stopped', async () => {
+    const noopHandle = startPwaAutoUpdate({
+      serviceWorker: null,
+      win: new FakeWindow(),
+      doc: new FakeDocument(),
+    });
+    await expect(noopHandle.checkNow()).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'Update checks are not supported in this browser.',
+    });
+
+    const h = createHarness({ controller: {}, online: false });
+    const handle = startPwaAutoUpdate({
+      serviceWorker: h.serviceWorker,
+      win: h.win,
+      doc: h.doc,
+      reload: h.reload,
+      isOnline: h.isOnline,
+    });
+
+    await expect(handle.checkNow()).resolves.toEqual({ status: 'offline' });
+
+    h.setOnline(true);
+    handle.stop();
+    await expect(handle.checkNow()).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'Update checks are inactive.',
+    });
+  });
+
+  it('checkNow() retries registration if initial register failed while offline', async () => {
+    const h = createHarness({ controller: {} });
+    h.serviceWorker.register
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(h.registration);
+
+    const handle = startPwaAutoUpdate({
+      serviceWorker: h.serviceWorker,
+      win: h.win,
+      doc: h.doc,
+      reload: h.reload,
+      isOnline: h.isOnline,
+    });
+
+    await flushMicrotasks();
+    expect(h.serviceWorker.register).toHaveBeenCalledTimes(1);
+
+    const result = await handle.checkNow();
+    expect(result).toEqual({ status: 'up_to_date' });
+    expect(h.serviceWorker.register).toHaveBeenCalledTimes(2);
+    expect(h.registration.update).toHaveBeenCalledTimes(1);
+    handle.stop();
+  });
+});
+
+describe('PwaAppUpdateAdapter', () => {
+  it('delegates checkForUpdate() to handle.checkNow() when handle is provided', async () => {
+    const checkNow = vi.fn(async () => ({ status: 'up_to_date' as const }));
+    const adapter = new PwaAppUpdateAdapter({
+      stop: vi.fn(),
+      checkNow,
+    });
+
+    await expect(adapter.checkForUpdate()).resolves.toEqual({
+      status: 'up_to_date',
+    });
+    expect(checkNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns unavailable with configured reason when handle is null', async () => {
+    const adapter = new PwaAppUpdateAdapter(
+      null,
+      'Update checks are only available in production builds.',
+    );
+
+    await expect(adapter.checkForUpdate()).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'Update checks are only available in production builds.',
+    });
   });
 });

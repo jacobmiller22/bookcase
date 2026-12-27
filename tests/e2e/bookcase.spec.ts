@@ -767,3 +767,60 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 616 / 616 (100%)');
   });
 });
+
+test.describe('Bookcase PWA Update E2E', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: 'allow',
+  });
+
+  test('checks for app updates on demand from About Bookcase in Settings', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/');
+
+    // Wait for the Service Worker to finish registering in the production preview build
+    await page.evaluate(() => navigator.serviceWorker.ready);
+
+    // Spy on ServiceWorkerRegistration.prototype.update while delegating to the real browser method
+    await page.evaluate(() => {
+      const w = window as Window & { __swUpdateCalls?: number };
+      w.__swUpdateCalls = 0;
+      const origUpdate = ServiceWorkerRegistration.prototype.update;
+      ServiceWorkerRegistration.prototype.update = function updateSpy() {
+        w.__swUpdateCalls = (w.__swUpdateCalls ?? 0) + 1;
+        return origUpdate.call(this);
+      };
+    });
+
+    await page.getByTestId('settings-button').click();
+    const appInfo = page.getByTestId('settings-app-info');
+    const checkButton = appInfo.getByTestId('check-for-updates-button');
+
+    await expect(checkButton).toBeVisible();
+    const buttonBox = await checkButton.boundingBox();
+    expect(buttonBox).not.toBeNull();
+    expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+
+    await checkButton.click();
+
+    await expect(page.getByTestId('app-update-status')).toContainText(
+      `You're on the latest version (v${APP_VERSION}).`,
+    );
+    const swUpdateCalls = await page.evaluate(
+      () => (window as Window & { __swUpdateCalls?: number }).__swUpdateCalls ?? 0,
+    );
+    expect(swUpdateCalls).toBeGreaterThanOrEqual(1);
+
+    await context.setOffline(true);
+    try {
+      await checkButton.click();
+      await expect(page.getByTestId('app-update-status')).toContainText(
+        "You're offline. Connect to the internet to check for updates.",
+      );
+    } finally {
+      await context.setOffline(false);
+    }
+  });
+});
