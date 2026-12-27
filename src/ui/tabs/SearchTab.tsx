@@ -114,7 +114,10 @@ export const SearchTab: React.FC<SearchTabProps> = ({
 
   return (
     <div className="flex flex-col" data-testid="search-tab">
-      <div className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50/95 p-4 backdrop-blur-xs">
+      <div
+        className="sticky z-10 border-b border-slate-200 bg-slate-50 p-4"
+        style={{ top: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))' }}
+      >
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-500" />
           <input

@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+:root {
+  --app-header-height: 3.5rem;
+  --bottom-nav-pad: max(0px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+  --bottom-nav-height: calc(2.875rem + var(--bottom-nav-pad));
+}
+
+html,
+body {
+  background-color: #ffffff;
+}
+
+@media (min-width: 640px) {
+  body {
+    background-color: #f8fafc;
+  }
+}
+
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
 }

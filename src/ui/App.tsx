@@ -69,6 +69,10 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab]);
+
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => {
       setToast(null);
@@ -201,29 +205,37 @@ export const App: React.FC = () => {
       : null;
 
   return (
-    <div
-      className="mx-auto flex h-dvh w-full max-w-lg flex-col bg-slate-50 text-slate-900 shadow-xl"
-      style={{ paddingTop: 'env(safe-area-inset-top)' }}
-    >
-      <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
-        <h1
-          className="truncate text-lg font-bold tracking-tight text-slate-900"
-          data-testid="library-title"
-        >
-          {library.name}
-        </h1>
-        <button
-          type="button"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="Library settings"
-          data-testid="settings-button"
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200"
-        >
-          <Settings className="h-5 w-5" />
-        </button>
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-slate-50 text-slate-900 sm:shadow-xl">
+      <header
+        className="fixed inset-x-0 top-0 z-30 mx-auto w-full max-w-lg border-b border-slate-200 bg-white"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
+        <div className="flex h-14 items-center justify-between px-4">
+          <h1
+            className="truncate text-lg font-bold tracking-tight text-slate-900"
+            data-testid="library-title"
+          >
+            {library.name}
+          </h1>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Library settings"
+            data-testid="settings-button"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200"
+          >
+            <Settings className="h-5 w-5" />
+          </button>
+        </div>
       </header>
 
-      <main className="relative flex-1 overflow-y-auto">
+      <main
+        className="relative flex-1"
+        style={{
+          paddingTop: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))',
+          paddingBottom: 'var(--bottom-nav-height)',
+        }}
+      >
         {activeTab === 'library' && (
           <LibraryTab
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
@@ -260,47 +272,52 @@ export const App: React.FC = () => {
 
       {toast && (
         <div
-          role="status"
-          data-testid="toast-banner"
-          className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-2xl bg-slate-900 px-3.5 py-2.5 text-white shadow-lg"
+          className="pointer-events-none fixed inset-x-0 z-30 mx-auto w-full max-w-lg px-3"
+          style={{ bottom: 'calc(var(--bottom-nav-height) + 0.5rem)' }}
         >
-          <span className="min-w-0 flex-1 truncate text-xs font-medium">
-            {toast.message}
-          </span>
-          <div className="flex shrink-0 items-center gap-1">
-            {toast.bookId && (
+          <div
+            role="status"
+            data-testid="toast-banner"
+            className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl bg-slate-900 px-3.5 py-2.5 text-white shadow-lg"
+          >
+            <span className="min-w-0 flex-1 truncate text-xs font-medium">
+              {toast.message}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {toast.bookId && (
+                <button
+                  type="button"
+                  onClick={handleToastPlaceOnShelf}
+                  data-testid="toast-place-on-shelf"
+                  className="min-h-[36px] rounded-lg bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                >
+                  Place on Shelf
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleToastPlaceOnShelf}
-                data-testid="toast-place-on-shelf"
-                className="min-h-[36px] rounded-lg bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                onClick={() => setToast(null)}
+                aria-label="Dismiss notification"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-slate-300 hover:text-white"
               >
-                Place on Shelf
+                <X className="h-4 w-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-slate-300 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            </div>
           </div>
         </div>
       )}
 
       <nav
         aria-label="Primary navigation"
-        className="grid shrink-0 grid-cols-3 border-t border-slate-200 bg-white"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        className="fixed inset-x-0 bottom-0 z-30 mx-auto grid w-full max-w-lg grid-cols-3 border-t border-slate-200 bg-white"
+        style={{ paddingBottom: 'var(--bottom-nav-pad)' }}
       >
         <button
           type="button"
           onClick={() => setActiveTab('library')}
           data-testid="tab-library"
           aria-current={activeTab === 'library' ? 'page' : undefined}
-          className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
             activeTab === 'library' ? 'text-slate-900' : 'text-slate-500'
           }`}
         >
@@ -313,7 +330,7 @@ export const App: React.FC = () => {
           onClick={() => setActiveTab('scan')}
           data-testid="tab-scan"
           aria-current={activeTab === 'scan' ? 'page' : undefined}
-          className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
             activeTab === 'scan' ? 'text-slate-900' : 'text-slate-500'
           }`}
         >
@@ -326,7 +343,7 @@ export const App: React.FC = () => {
           onClick={() => setActiveTab('search')}
           data-testid="tab-search"
           aria-current={activeTab === 'search' ? 'page' : undefined}
-          className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold leading-none ${
             activeTab === 'search' ? 'text-slate-900' : 'text-slate-500'
           }`}
         >

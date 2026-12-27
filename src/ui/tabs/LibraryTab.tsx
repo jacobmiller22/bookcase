@@ -284,7 +284,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         )}
 
         {isOrganizing && unorganizedBooks.length > 0 && (
-          <div className="sticky bottom-3 pt-2">
+          <div
+            className="sticky pt-2"
+            style={{ bottom: 'calc(var(--bottom-nav-height) + 0.75rem)' }}
+          >
             <button
               type="button"
               disabled={selectedBookIds.size === 0}

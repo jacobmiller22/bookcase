@@ -420,4 +420,66 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       'Designing Data-Intensive Applications',
     );
   });
+
+  test('renders opaque fixed header without blur and compact fixed bottom nav on mobile', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    const header = page.locator('header');
+    const title = page.getByTestId('library-title');
+    const nav = page.locator('nav[aria-label="Primary navigation"]');
+
+    await expect(title).toBeVisible();
+    await expect(title).toHaveText('My Library');
+
+    const headerStyles = await header.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        position: s.position,
+        top: s.top,
+        backgroundColor: s.backgroundColor,
+        backdropFilter: s.backdropFilter,
+        webkitBackdropFilter: s.getPropertyValue('-webkit-backdrop-filter'),
+      };
+    });
+
+    expect(headerStyles.position).toBe('fixed');
+    expect(headerStyles.top).toBe('0px');
+    expect(headerStyles.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(headerStyles.backdropFilter === 'none' || headerStyles.backdropFilter === '').toBe(
+      true,
+    );
+    expect(
+      headerStyles.webkitBackdropFilter === 'none' ||
+        headerStyles.webkitBackdropFilter === '',
+    ).toBe(true);
+
+    const headerBox = await header.boundingBox();
+    const titleBox = await title.boundingBox();
+    expect(headerBox).not.toBeNull();
+    expect(titleBox).not.toBeNull();
+    expect(titleBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+    expect(titleBox!.y + titleBox!.height).toBeLessThanOrEqual(
+      headerBox!.y + headerBox!.height,
+    );
+
+    const navPosition = await nav.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { position: s.position, bottom: s.bottom };
+    });
+    expect(navPosition.position).toBe('fixed');
+    expect(navPosition.bottom).toBe('0px');
+
+    const navBox = await nav.boundingBox();
+    expect(navBox).not.toBeNull();
+    expect(navBox!.height).toBeGreaterThanOrEqual(44);
+    expect(navBox!.height).toBeLessThanOrEqual(50);
+
+    for (const tabId of ['tab-library', 'tab-scan', 'tab-search']) {
+      const tabBox = await page.getByTestId(tabId).boundingBox();
+      expect(tabBox).not.toBeNull();
+      expect(tabBox!.height).toBeGreaterThanOrEqual(44);
+    }
+  });
 });
