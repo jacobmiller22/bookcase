@@ -1,0 +1,45 @@
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import type { LibraryService } from '../application/LibraryService';
+import type { Library } from '../domain/models';
+import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
+import { createAppContainer, type AppContainer } from './createAppContainer';
+
+const AppContainerContext = createContext<AppContainer | null>(null);
+
+export interface AppProviderProps {
+  readonly children: ReactNode;
+  readonly container?: AppContainer;
+}
+
+export function AppProvider({ children, container }: AppProviderProps) {
+  const value = useMemo(() => container ?? createAppContainer(), [container]);
+  return (
+    <AppContainerContext.Provider value={value}>
+      {children}
+    </AppContainerContext.Provider>
+  );
+}
+
+function useAppContainer(): AppContainer {
+  const container = useContext(AppContainerContext);
+  if (!container) {
+    throw new Error('useAppContainer must be used within an AppProvider.');
+  }
+  return container;
+}
+
+export function useLibraryService(): LibraryService {
+  return useAppContainer().libraryService;
+}
+
+export function useBarcodeScanner(): BarcodeScannerPort {
+  return useAppContainer().barcodeScanner;
+}
+
+export function useLibrary(): Library {
+  const libraryService = useLibraryService();
+  return useSyncExternalStore(
+    (onStoreChange) => libraryService.subscribe(onStoreChange),
+    () => libraryService.getLibrary(),
+  );
+}

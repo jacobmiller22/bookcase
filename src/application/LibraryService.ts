@@ -1,0 +1,421 @@
+import { InvalidIsbnError, InvalidNameError } from '../domain/errors';
+import { normalizeIsbn } from '../domain/isbn';
+import {
+  addBookToLibrary,
+  addShelf,
+  createCase,
+  createEmptyLibrary,
+  deleteCase,
+  deleteShelf,
+  findDuplicateBooks,
+  getBooksOnShelf,
+  getUnorganizedBooks,
+  placeBookOnShelf,
+  removeBook,
+  renameCase,
+  renameLibrary,
+  renameShelf,
+  resolveBookLocation,
+  searchLibraryBooks,
+  unassignBook,
+} from '../domain/libraryOperations';
+import type {
+  BookLocationSummary,
+  CatalogBook,
+  DeleteBookHandling,
+  Library,
+  LibraryBook,
+} from '../domain/models';
+import type { BookCatalogPort } from '../ports/BookCatalogPort';
+import type { LibraryRepositoryPort } from '../ports/LibraryRepositoryPort';
+import type { ClockPort, IdGeneratorPort } from '../ports/SystemPorts';
+
+export const DEFAULT_OWNER_ID = 'local-user';
+
+export type ScanIsbnResult =
+  | { readonly status: 'invalid_isbn'; readonly rawCode: string }
+  | {
+      readonly status: 'duplicate';
+      readonly matches: readonly BookLocationSummary[];
+      readonly isbn13: string;
+      readonly isbn10: string | null;
+    }
+  | { readonly status: 'ingested'; readonly book: LibraryBook }
+  | {
+      readonly status: 'needs_manual_entry';
+      readonly isbn13: string;
+      readonly isbn10: string | null;
+      readonly reason: 'not_found' | 'offline_or_error';
+      readonly message?: string;
+    };
+
+export type IngestResult =
+  | {
+      readonly status: 'duplicate';
+      readonly matches: readonly BookLocationSummary[];
+      readonly catalogBook: CatalogBook;
+    }
+  | { readonly status: 'ingested'; readonly book: LibraryBook };
+
+export interface CatalogSearchItem {
+  readonly catalogBook: CatalogBook;
+  readonly existingMatches: readonly BookLocationSummary[];
+}
+
+export interface LibraryServiceDeps {
+  readonly repository: LibraryRepositoryPort;
+  readonly catalog: BookCatalogPort;
+  readonly clock: ClockPort;
+  readonly idGenerator: IdGeneratorPort;
+  readonly ownerId?: string;
+}
+
+export class LibraryService {
+  private readonly repository: LibraryRepositoryPort;
+  private readonly catalog: BookCatalogPort;
+  private readonly clock: ClockPort;
+  private readonly idGenerator: IdGeneratorPort;
+  private readonly listeners = new Set<(library: Library) => void>();
+  private library: Library;
+
+  constructor(deps: LibraryServiceDeps) {
+    this.repository = deps.repository;
+    this.catalog = deps.catalog;
+    this.clock = deps.clock;
+    this.idGenerator = deps.idGenerator;
+
+    const ownerId = deps.ownerId ?? DEFAULT_OWNER_ID;
+    const loaded = this.repository.load(ownerId);
+    if (loaded) {
+      this.library = loaded;
+    } else {
+      this.library = createEmptyLibrary({
+        id: this.idGenerator.nextId(),
+        ownerId,
+        name: 'My Library',
+        now: this.clock.nowIso(),
+      });
+      this.repository.save(this.library);
+    }
+  }
+
+  private commit(next: Library): Library {
+    this.repository.save(next);
+    this.library = next;
+    for (const listener of this.listeners) {
+      listener(next);
+    }
+    return next;
+  }
+
+  getLibrary(): Library {
+    return this.library;
+  }
+
+  subscribe(listener: (library: Library) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  getBookLocation(bookId: string): BookLocationSummary | null {
+    const book = this.library.books.find((b) => b.id === bookId);
+    if (!book) {
+      return null;
+    }
+    return resolveBookLocation(this.library, book);
+  }
+
+  getBooksOnShelf(caseId: string, shelfId: string): readonly LibraryBook[] {
+    return getBooksOnShelf(this.library, caseId, shelfId);
+  }
+
+  getUnorganizedBooks(): readonly LibraryBook[] {
+    return getUnorganizedBooks(this.library);
+  }
+
+  renameLibrary(name: string): Library {
+    return this.commit(
+      renameLibrary(this.library, {
+        name,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  createCase(name: string, initialShelfNames?: readonly string[]): Library {
+    const caseId = this.idGenerator.nextId();
+    const shelfIds = initialShelfNames?.map(() => this.idGenerator.nextId());
+    return this.commit(
+      createCase(this.library, {
+        id: caseId,
+        name,
+        initialShelfNames,
+        shelfIds,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  renameCase(caseId: string, name: string): Library {
+    return this.commit(
+      renameCase(this.library, {
+        caseId,
+        name,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  deleteCase(caseId: string, bookHandling: DeleteBookHandling): Library {
+    return this.commit(
+      deleteCase(this.library, {
+        caseId,
+        bookHandling,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  addShelf(caseId: string, name: string): Library {
+    return this.commit(
+      addShelf(this.library, {
+        caseId,
+        shelfId: this.idGenerator.nextId(),
+        name,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  renameShelf(caseId: string, shelfId: string, name: string): Library {
+    return this.commit(
+      renameShelf(this.library, {
+        caseId,
+        shelfId,
+        name,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  deleteShelf(caseId: string, shelfId: string, bookHandling: DeleteBookHandling): Library {
+    return this.commit(
+      deleteShelf(this.library, {
+        caseId,
+        shelfId,
+        bookHandling,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  async scanIsbn(
+    rawCode: string,
+    options?: { readonly allowDuplicate?: boolean },
+  ): Promise<ScanIsbnResult> {
+    const normalized = normalizeIsbn(rawCode);
+    if (!normalized) {
+      return { status: 'invalid_isbn', rawCode };
+    }
+
+    if (!options?.allowDuplicate) {
+      const matches = findDuplicateBooks(this.library, {
+        isbn13: normalized.isbn13,
+        isbn10: normalized.isbn10,
+      });
+      if (matches.length > 0) {
+        return {
+          status: 'duplicate',
+          matches,
+          isbn13: normalized.isbn13,
+          isbn10: normalized.isbn10,
+        };
+      }
+    }
+
+    const lookup = await this.catalog.lookupByIsbn(normalized.isbn13);
+    if (lookup.status === 'found') {
+      const catalogBook: CatalogBook = {
+        ...lookup.book,
+        isbn13: lookup.book.isbn13 ?? normalized.isbn13,
+        isbn10: lookup.book.isbn10 ?? normalized.isbn10,
+      };
+      const bookId = this.idGenerator.nextId();
+      const next = addBookToLibrary(this.library, {
+        bookId,
+        catalogBook,
+        now: this.clock.nowIso(),
+      });
+      this.commit(next);
+      const book = next.books.find((b) => b.id === bookId)!;
+      return { status: 'ingested', book };
+    }
+
+    if (lookup.status === 'not_found') {
+      return {
+        status: 'needs_manual_entry',
+        isbn13: normalized.isbn13,
+        isbn10: normalized.isbn10,
+        reason: 'not_found',
+      };
+    }
+
+    return {
+      status: 'needs_manual_entry',
+      isbn13: normalized.isbn13,
+      isbn10: normalized.isbn10,
+      reason: 'offline_or_error',
+      message: lookup.message,
+    };
+  }
+
+  ingestCatalogBook(
+    catalogBook: CatalogBook,
+    options?: {
+      readonly target?: { readonly caseId: string; readonly shelfId: string };
+      readonly allowDuplicate?: boolean;
+    },
+  ): IngestResult {
+    if (!options?.allowDuplicate) {
+      const matches = findDuplicateBooks(this.library, {
+        isbn13: catalogBook.isbn13,
+        isbn10: catalogBook.isbn10,
+        title: catalogBook.title,
+        authors: catalogBook.authors,
+      });
+      if (matches.length > 0) {
+        return {
+          status: 'duplicate',
+          matches,
+          catalogBook,
+        };
+      }
+    }
+
+    const bookId = this.idGenerator.nextId();
+    const next = addBookToLibrary(this.library, {
+      bookId,
+      catalogBook,
+      target: options?.target,
+      now: this.clock.nowIso(),
+    });
+    this.commit(next);
+    const book = next.books.find((b) => b.id === bookId)!;
+    return { status: 'ingested', book };
+  }
+
+  ingestManualBook(
+    input: {
+      readonly title: string;
+      readonly authors: readonly string[];
+      readonly isbn?: string;
+      readonly publishedYear?: number | null;
+    },
+    options?: {
+      readonly target?: { readonly caseId: string; readonly shelfId: string };
+      readonly allowDuplicate?: boolean;
+    },
+  ): IngestResult {
+    const trimmedTitle = input.title.trim();
+    if (trimmedTitle.length === 0) {
+      throw new InvalidNameError('Book title');
+    }
+
+    let isbn13: string | null = null;
+    let isbn10: string | null = null;
+    if (input.isbn && input.isbn.trim().length > 0) {
+      const normalized = normalizeIsbn(input.isbn);
+      if (!normalized) {
+        throw new InvalidIsbnError(input.isbn);
+      }
+      isbn13 = normalized.isbn13;
+      isbn10 = normalized.isbn10;
+    }
+
+    const catalogBook: CatalogBook = {
+      isbn13,
+      isbn10,
+      title: trimmedTitle,
+      authors: input.authors.map((a) => a.trim()).filter((a) => a.length > 0),
+      coverUrl: null,
+      publishedYear: input.publishedYear ?? null,
+      source: 'manual',
+    };
+
+    return this.ingestCatalogBook(catalogBook, options);
+  }
+
+  placeBookOnShelf(bookId: string, caseId: string, shelfId: string): Library {
+    return this.commit(
+      placeBookOnShelf(this.library, {
+        bookId,
+        caseId,
+        shelfId,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  unassignBook(bookId: string): Library {
+    return this.commit(
+      unassignBook(this.library, {
+        bookId,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  removeBook(bookId: string): Library {
+    return this.commit(
+      removeBook(this.library, {
+        bookId,
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  searchLocal(query: string): readonly BookLocationSummary[] {
+    return searchLibraryBooks(this.library, query);
+  }
+
+  async searchCatalog(
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<
+    | { readonly status: 'ok'; readonly items: readonly CatalogSearchItem[] }
+    | { readonly status: 'offline_or_error'; readonly message: string }
+  > {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return { status: 'ok', items: [] };
+    }
+
+    const result = await this.catalog.searchByTitle(trimmed, signal);
+    if (result.status === 'offline_or_error') {
+      return result;
+    }
+
+    const items: CatalogSearchItem[] = result.books.map((catalogBook) => ({
+      catalogBook,
+      existingMatches: findDuplicateBooks(this.library, {
+        isbn13: catalogBook.isbn13,
+        isbn10: catalogBook.isbn10,
+        title: catalogBook.title,
+        authors: catalogBook.authors,
+      }),
+    }));
+
+    return { status: 'ok', items };
+  }
+
+  exportBackupJson(): string {
+    return this.repository.exportJson(this.library);
+  }
+
+  importBackupJson(json: string): Library {
+    const imported = this.repository.parseImportJson(json);
+    return this.commit(imported);
+  }
+}

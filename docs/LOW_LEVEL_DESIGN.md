@@ -1,0 +1,491 @@
+# Bookcase V0 — Low-Level Design (LLD)
+
+**Architecture Style:** Hexagonal (Ports & Adapters)  
+**Stack:** Vite + React + TypeScript (strict) + Tailwind CSS v4 + `vite-plugin-pwa` + `barcode-detector`  
+**Testing:** Vitest + Testing Library + Playwright
+
+---
+
+## 1. System Architecture
+
+Bookcase V0 strictly isolates business logic from browser APIs, persistence, network I/O, and React UI. All dependencies point inward toward `src/domain` and `src/ports`.
+
+```mermaid
+flowchart LR
+    UI["src/ui (Thin iPhone-First React + Tailwind PWA)"] --> COMP["src/composition (DI Container)"]
+    UI --> APP["src/application (LibraryService Use Cases)"]
+    COMP --> APP
+    COMP --> ADAPTERS["src/adapters (LocalStorage, OpenLibrary, WASM Scanner)"]
+    APP --> PORTS["src/ports (Repository, Catalog, Scanner, Clock, Id)"]
+    APP --> DOMAIN["src/domain (Pure Entities, Value Objects, Invariants)"]
+    PORTS --> DOMAIN
+    ADAPTERS --> PORTS
+    ADAPTERS --> DOMAIN
+```
+
+### 1.1 Layer Dependency Matrix & Mechanical Enforcement
+
+| Layer | Allowed Imports | Strictly Forbidden |
+| :--- | :--- | :--- |
+| `src/domain` | `src/domain` only (pure TypeScript) | `ports`, `application`, `adapters`, `composition`, `ui`, `react`, browser globals (`window`, `localStorage`, `fetch`, `navigator`) |
+| `src/ports` | `src/domain`, `src/ports` | `application`, `adapters`, `composition`, `ui`, `react`, concrete I/O libs |
+| `src/application` | `src/domain`, `src/ports`, `src/application` | `adapters`, `composition`, `ui`, `react`, browser globals |
+| `src/adapters` | `src/domain`, `src/ports`, `src/adapters`, concrete I/O libs | `application`, `composition`, `ui`, `react` |
+| `src/composition` | `domain`, `ports`, `application`, `adapters` | `ui` |
+| `src/ui` | `src/domain` (types/read helpers), `src/application`, `src/ui`, `react` | `src/adapters` (receives services only via `src/composition` React Context) |
+
+Enforced in `eslint.config.js` via scoped `no-restricted-imports` rules per directory:
+- `src/domain/**` blocks `../ports/**`, `../application/**`, `../adapters/**`, `../composition/**`, `../ui/**`, `react`, `react-dom`, `barcode-detector`, `lucide-react`.
+- `src/ports/**` blocks `../application/**`, `../adapters/**`, `../composition/**`, `../ui/**`, `react`.
+- `src/application/**` blocks `../adapters/**`, `../composition/**`, `../ui/**`, `react`.
+- `src/adapters/**` blocks `../application/**`, `../composition/**`, `../ui/**`, `react`.
+- `src/ui/**` blocks `../adapters/**`.
+
+---
+
+## 2. Tech Stack & Project Layout
+
+- **Build & Runtime**: `vite`, `@vitejs/plugin-react`, `typescript`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`, `vite-plugin-pwa`, `@vitejs/plugin-basic-ssl` (enabled when `VITE_HTTPS=1`).
+- **On-Device Barcode Decoding**: `barcode-detector` (ZXing-C++ WASM ponyfill).
+- **Testing & Linting**: `vitest`, `jsdom`, `@testing-library/react`, `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `@playwright/test`.
+
+```text
+bookcase/
+├── docs/
+│   ├── PRD.md
+│   └── LOW_LEVEL_DESIGN.md
+├── public/
+│   ├── apple-touch-icon-180.png
+│   ├── icon-192.png
+│   └── icon-512.png
+├── src/
+│   ├── domain/
+│   │   ├── models.ts
+│   │   ├── errors.ts
+│   │   ├── isbn.ts
+│   │   ├── libraryOperations.ts
+│   │   └── __tests__/
+│   │       ├── isbn.test.ts
+│   │       └── libraryOperations.test.ts
+│   ├── ports/
+│   │   ├── LibraryRepositoryPort.ts
+│   │   ├── BookCatalogPort.ts
+│   │   ├── BarcodeScannerPort.ts
+│   │   └── SystemPorts.ts
+│   ├── application/
+│   │   ├── LibraryService.ts
+│   │   └── __tests__/
+│   │       └── LibraryService.test.ts
+│   ├── adapters/
+│   │   ├── storage/LocalStorageLibraryRepository.ts
+│   │   ├── catalog/OpenLibraryCatalogAdapter.ts
+│   │   ├── scanner/WasmBarcodeScannerAdapter.ts
+│   │   ├── system/SystemClockAdapter.ts
+│   │   ├── system/CryptoIdGeneratorAdapter.ts
+│   │   ├── inMemory/InMemoryAdapters.ts
+│   │   └── __tests__/
+│   │       ├── LocalStorageLibraryRepository.test.ts
+│   │       └── OpenLibraryCatalogAdapter.test.ts
+│   ├── composition/
+│   │   ├── createAppContainer.ts
+│   │   └── AppContext.tsx
+│   ├── ui/
+│   │   ├── App.tsx
+│   │   ├── tabs/
+│   │   │   ├── LibraryTab.tsx
+│   │   │   ├── ScanTab.tsx
+│   │   │   ├── SearchTab.tsx
+│   │   │   └── UnorganizedTab.tsx
+│   │   └── components/
+│   │       ├── ShelfPickerSheet.tsx
+│   │       ├── BookDetailSheet.tsx
+│   │       ├── DuplicateBookSheet.tsx
+│   │       ├── ManualBookSheet.tsx
+│   │       ├── DeleteConfirmSheet.tsx
+│   │       └── SettingsSheet.tsx
+│   └── main.tsx
+├── tests/e2e/
+│   └── bookcase.spec.ts
+├── index.html
+├── package.json
+├── tsconfig.json
+├── eslint.config.js
+├── vite.config.ts
+├── vitest.config.ts
+└── playwright.config.ts
+```
+
+---
+
+## 3. Domain Model & Error Types
+
+### 3.1 `src/domain/models.ts`
+
+> Named `BookCase` in TypeScript (displayed as **Case** in UI) to avoid collision with the JavaScript reserved keyword `case`.
+
+```ts
+export interface Library {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly name: string;
+  readonly cases: readonly BookCase[];
+  readonly books: readonly LibraryBook[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface BookCase {
+  readonly id: string;
+  readonly name: string;
+  readonly order: number;
+  readonly shelves: readonly Shelf[];
+}
+
+export interface Shelf {
+  readonly id: string;
+  readonly caseId: string;
+  readonly name: string;
+  readonly order: number;
+}
+
+export interface ShelfPlacement {
+  readonly caseId: string;
+  readonly shelfId: string;
+  /** Gap-tolerant physical order on the shelf (append-only in V0, ready for V1 ordering). */
+  readonly position: number;
+}
+
+export interface LibraryBook {
+  readonly id: string; // Unique per physical copy
+  readonly isbn13: string | null;
+  readonly isbn10: string | null;
+  readonly title: string;
+  readonly authors: readonly string[];
+  readonly coverUrl: string | null;
+  readonly publishedYear: number | null;
+  readonly placement: ShelfPlacement | null; // null => Unorganized
+  readonly addedAt: string;
+}
+
+export interface CatalogBook {
+  readonly isbn13: string | null;
+  readonly isbn10: string | null;
+  readonly title: string;
+  readonly authors: readonly string[];
+  readonly coverUrl: string | null;
+  readonly publishedYear: number | null;
+  readonly source: 'open-library' | 'manual';
+}
+
+export type DeleteBookHandling = 'unassign' | 'delete';
+
+export interface BookLocationSummary {
+  readonly book: LibraryBook;
+  readonly location: {
+    readonly caseId: string;
+    readonly caseName: string;
+    readonly shelfId: string;
+    readonly shelfName: string;
+    readonly position: number;
+  } | null; // null => Unorganized
+}
+
+export interface NormalizedIsbn {
+  readonly isbn13: string;
+  readonly isbn10: string | null;
+}
+```
+
+### 3.2 `src/domain/errors.ts`
+
+```ts
+export class DomainError extends Error {
+  constructor(message: string, public readonly code: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+export class InvalidIsbnError extends DomainError {
+  constructor(raw: string) {
+    super(`Invalid ISBN: "${raw}"`, 'INVALID_ISBN');
+  }
+}
+
+export class CaseNotFoundError extends DomainError {
+  constructor(caseId: string) {
+    super(`Case not found: ${caseId}`, 'CASE_NOT_FOUND');
+  }
+}
+
+export class ShelfNotFoundError extends DomainError {
+  constructor(caseId: string, shelfId: string) {
+    super(`Shelf not found: ${shelfId} in case ${caseId}`, 'SHELF_NOT_FOUND');
+  }
+}
+
+export class BookNotFoundError extends DomainError {
+  constructor(bookId: string) {
+    super(`Book not found: ${bookId}`, 'BOOK_NOT_FOUND');
+  }
+}
+
+export class InvalidNameError extends DomainError {
+  constructor(entity: string) {
+    super(`${entity} name cannot be empty`, 'INVALID_NAME');
+  }
+}
+
+export class InvalidLibrarySnapshotError extends DomainError {
+  constructor(reason: string) {
+    super(`Invalid library snapshot: ${reason}`, 'INVALID_LIBRARY_SNAPSHOT');
+  }
+}
+```
+
+---
+
+## 4. Domain Algorithms & Pure Operations
+
+### 4.1 `src/domain/isbn.ts`
+- `stripIsbnFormatting(raw: string): string` — removes hyphens, spaces, and uppercases `x`.
+- `isValidIsbn13(code: string): boolean` — verifies 13 digits and weighted mod-10 checksum (`sum(d[i] * (i % 2 === 0 ? 1 : 3)) % 10 === 0`).
+- `isValidIsbn10(code: string): boolean` — verifies 9 digits + check digit (`0-9` or `X` = 10) with `sum(d[i] * (10 - i)) % 11 === 0`.
+- `isbn10ToIsbn13(isbn10: string): string` — prepends `978` to the first 9 digits and computes the ISBN-13 check digit.
+- `normalizeIsbn(raw: string): NormalizedIsbn | null` — accepts ISBN-13 (returns `{ isbn13, isbn10: null }`) or ISBN-10 (returns `{ isbn13: isbn10ToIsbn13(clean), isbn10: clean }`); returns `null` if invalid.
+
+### 4.2 `src/domain/libraryOperations.ts`
+All functions are pure and return a new immutable `Library` (updating `updatedAt = now` on mutations):
+- `createEmptyLibrary({ id, ownerId, name, now }): Library`
+- `renameLibrary(library, { name, now }): Library`
+- `createCase(library, { id, name, initialShelfNames?, shelfIds?, now }): Library` — trims/validates non-empty name; appends with `order = maxCaseOrder + 1`. Optionally creates initial shelves in the same atomic transition.
+- `renameCase(library, { caseId, name, now }): Library`
+- `deleteCase(library, { caseId, bookHandling, now }): Library`
+  - `'unassign'`: sets `placement = null` for all books where `book.placement?.caseId === caseId`.
+  - `'delete'`: filters out all books where `book.placement?.caseId === caseId`.
+- `addShelf(library, { caseId, shelfId, name, now }): Library` — validates non-empty name; appends shelf with `order = maxShelfOrder + 1`.
+- `renameShelf(library, { caseId, shelfId, name, now }): Library`
+- `deleteShelf(library, { caseId, shelfId, bookHandling, now }): Library`
+  - `'unassign'`: sets `placement = null` for books on `(caseId, shelfId)`.
+  - `'delete'`: removes books on `(caseId, shelfId)`.
+- `nextShelfPosition(library, caseId, shelfId): number` — computes `max(position) + 1` across books on `(caseId, shelfId)`, returning `1` if empty.
+- `addBookToLibrary(library, { bookId, catalogBook, target?, now }): Library`
+  - If `target` (`{ caseId, shelfId }`) is provided, asserts Case & Shelf exist and sets `placement = { caseId, shelfId, position: nextShelfPosition(library, caseId, shelfId) }`; otherwise `placement = null`.
+- `placeBookOnShelf(library, { bookId, caseId, shelfId, now }): Library`
+  - Moves any existing book (unorganized or on another shelf) to `{ caseId, shelfId, position: nextShelfPosition(...) }`. Does **not** shift sibling positions on the source shelf.
+- `unassignBook(library, { bookId, now }): Library` — sets `placement = null`.
+- `removeBook(library, { bookId, now }): Library` — removes the physical copy.
+- `findDuplicateBooks(library, { isbn13?, isbn10?, title?, authors? }): readonly BookLocationSummary[]`
+  - Primary match: normalized `isbn13` equality.
+  - Fallback match (when no ISBN): case-insensitive trimmed `title` + normalized first author equality.
+- `resolveBookLocation(library, book): BookLocationSummary`
+- `searchLibraryBooks(library, query): readonly BookLocationSummary[]` — case-insensitive substring match on `title`, `authors`, `isbn13`, `isbn10`.
+- `getBooksOnShelf(library, caseId, shelfId): readonly LibraryBook[]` — sorted ascending by `placement.position`.
+- `getUnorganizedBooks(library): readonly LibraryBook[]` — `placement === null`, sorted descending by `addedAt`.
+- `validateLibrarySnapshot(raw: unknown): Library` — verifies `schemaVersion === 1`, required fields, array types, non-negative integers for `order`/`position`, and referential integrity (every `placement` references an existing `caseId` + `shelfId`); throws `InvalidLibrarySnapshotError` on violation.
+
+---
+
+## 5. Outbound Port Interfaces (`src/ports/`)
+
+### 5.1 `LibraryRepositoryPort.ts`
+```ts
+export interface LibraryRepositoryPort {
+  load(ownerId: string): Library | null;
+  save(library: Library): void;
+  exportJson(library: Library): string;
+  parseImportJson(json: string): Library;
+}
+```
+
+### 5.2 `BookCatalogPort.ts`
+```ts
+export type CatalogLookupResult =
+  | { readonly status: 'found'; readonly book: CatalogBook }
+  | { readonly status: 'not_found' }
+  | { readonly status: 'offline_or_error'; readonly message: string };
+
+export type CatalogSearchResult =
+  | { readonly status: 'ok'; readonly books: readonly CatalogBook[] }
+  | { readonly status: 'offline_or_error'; readonly message: string };
+
+export interface BookCatalogPort {
+  lookupByIsbn(isbn13: string, signal?: AbortSignal): Promise<CatalogLookupResult>;
+  searchByTitle(query: string, signal?: AbortSignal): Promise<CatalogSearchResult>;
+}
+```
+
+### 5.3 `BarcodeScannerPort.ts`
+```ts
+export interface ScannerError {
+  readonly code: 'PERMISSION_DENIED' | 'UNSUPPORTED' | 'INSECURE_CONTEXT' | 'CAMERA_ERROR';
+  readonly message: string;
+}
+
+export interface ScannerSession {
+  stop(): void;
+}
+
+export interface BarcodeScannerCallbacks {
+  onBarcode(rawValue: string): void;
+  onError(error: ScannerError): void;
+}
+
+export interface BarcodeScannerPort {
+  isSupported(): boolean;
+  start(videoElement: HTMLVideoElement, callbacks: BarcodeScannerCallbacks): Promise<ScannerSession>;
+}
+```
+
+### 5.4 `SystemPorts.ts`
+```ts
+export interface ClockPort {
+  nowIso(): string;
+}
+
+export interface IdGeneratorPort {
+  nextId(): string;
+}
+```
+
+---
+
+## 6. Application Service Contract (`src/application/LibraryService.ts`)
+
+`LibraryService` is framework-agnostic (zero React imports) and coordinates `domain` + `ports`.
+
+### 6.1 State & Subscription
+- `getLibrary(): Library`
+- `subscribe(listener: (library: Library) => void): () => void`
+- `getBookLocation(bookId: string): BookLocationSummary | null`
+- `getBooksOnShelf(caseId: string, shelfId: string): readonly LibraryBook[]`
+- `getUnorganizedBooks(): readonly LibraryBook[]`
+
+### 6.2 Ingestion Return Contracts
+```ts
+export type ScanIsbnResult =
+  | { readonly status: 'invalid_isbn'; readonly rawCode: string }
+  | { readonly status: 'duplicate'; readonly matches: readonly BookLocationSummary[]; readonly isbn13: string; readonly isbn10: string | null }
+  | { readonly status: 'ingested'; readonly book: LibraryBook }
+  | { readonly status: 'needs_manual_entry'; readonly isbn13: string; readonly isbn10: string | null; readonly reason: 'not_found' | 'offline_or_error'; readonly message?: string };
+
+export type IngestResult =
+  | { readonly status: 'duplicate'; readonly matches: readonly BookLocationSummary[]; readonly catalogBook: CatalogBook }
+  | { readonly status: 'ingested'; readonly book: LibraryBook };
+
+export interface CatalogSearchItem {
+  readonly catalogBook: CatalogBook;
+  readonly existingMatches: readonly BookLocationSummary[];
+}
+```
+
+### 6.3 Methods
+- **Library / Case / Shelf**: `renameLibrary(name)`, `createCase(name, initialShelfNames?)`, `renameCase(caseId, name)`, `deleteCase(caseId, bookHandling)`, `addShelf(caseId, name)`, `renameShelf(caseId, shelfId, name)`, `deleteShelf(caseId, shelfId, bookHandling)`.
+- **Ingestion**:
+  - `scanIsbn(rawCode, options?: { allowDuplicate?: boolean }): Promise<ScanIsbnResult>` — normalizes ISBN → checks duplicates (unless `allowDuplicate`) → queries `BookCatalogPort.lookupByIsbn` → persists immediately into **Unorganized** (`target: undefined`) or returns `needs_manual_entry`.
+  - `ingestCatalogBook(catalogBook, options?: { target?: { caseId: string; shelfId: string }; allowDuplicate?: boolean }): IngestResult`
+  - `ingestManualBook(input: { title: string; authors: string[]; isbn?: string; publishedYear?: number | null }, options?: { target?: { caseId: string; shelfId: string }; allowDuplicate?: boolean }): IngestResult`
+- **Placement**: `placeBookOnShelf(bookId, caseId, shelfId)`, `unassignBook(bookId)`, `removeBook(bookId)`.
+- **Search**: `searchLocal(query): readonly BookLocationSummary[]`, `searchCatalog(query, signal?): Promise<{ status: 'ok'; items: readonly CatalogSearchItem[] } | { status: 'offline_or_error'; message: string }>`.
+- **Portability**: `exportBackupJson(): string`, `importBackupJson(json: string): Library`.
+
+---
+
+## 7. Adapter Designs (`src/adapters/`)
+
+### 7.1 `LocalStorageLibraryRepository` (`src/adapters/storage/LocalStorageLibraryRepository.ts`)
+- **Key**: `bookcase:library:v1:<ownerId>` (V0 default: `bookcase:library:v1:local-user`).
+- **Envelope**:
+  ```ts
+  export interface PersistedLibraryV1 {
+    readonly schemaVersion: 1;
+    readonly library: Library;
+  }
+  ```
+- **Hydration & Import**: Parses JSON, checks `schemaVersion === 1`, and runs `validateLibrarySnapshot` before returning. Throws `InvalidLibrarySnapshotError` on corrupt JSON or invalid structure.
+- **Save**: Serializes `PersistedLibraryV1` and catches `QuotaExceededError` cleanly with a descriptive error.
+
+### 7.2 `OpenLibraryCatalogAdapter` (`src/adapters/catalog/OpenLibraryCatalogAdapter.ts`)
+- **ISBN Lookup**: `GET https://openlibrary.org/api/books?bibkeys=ISBN:<isbn13>&format=json&jscmd=data`
+  - Reads `data["ISBN:" + isbn13]`; extracts `title`, `authors[].name`, `cover.medium ?? cover.large ?? cover.small`, `publish_date` (parsed 4-digit year), and `identifiers.isbn_10[0]`.
+  - Missing key → `{ status: 'not_found' }`.
+- **Title Search**: `GET https://openlibrary.org/search.json?q=<encoded>&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year`
+  - Normalizes `doc.isbn` list via `normalizeIsbn`, preferring the first valid `978`/`979` ISBN-13.
+  - Cover URL: `doc.cover_i ? "https://covers.openlibrary.org/b/id/" + doc.cover_i + "-M.jpg" : null`.
+- **Resilience**: Enforces an `8000ms` timeout combined with caller `AbortSignal`; network/abort/5xx errors return `{ status: 'offline_or_error', message }`.
+
+### 7.3 `WasmBarcodeScannerAdapter` (`src/adapters/scanner/WasmBarcodeScannerAdapter.ts`)
+- Uses `BarcodeDetector` from `barcode-detector/ponyfill` configured for `['ean_13', 'ean_8', 'upc_a']`. All decoding runs locally inside the browser's WASM worker/context—zero images leave the device.
+- Checks `window.isSecureContext` and `navigator.mediaDevices?.getUserMedia`; if insecure context on LAN HTTP, emits `INSECURE_CONTEXT` error so UI explains HTTPS requirement and highlights Manual ISBN entry.
+- Acquires camera: `navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })`.
+- Configures `video.playsInline = true`, `video.muted = true`, `video.autoplay = true` (mandatory for iOS Safari inline playback).
+- Runs a throttled scan loop (`~150ms` interval) with a per-code `2500ms` cooldown map so holding a book in front of the camera does not fire duplicate reads.
+- `session.stop()` cancels the loop, stops every `MediaStreamTrack`, and detaches `video.srcObject = null`.
+
+### 7.4 System & In-Memory Adapters
+- `SystemClockAdapter`: `new Date().toISOString()`.
+- `CryptoIdGeneratorAdapter`: `crypto.randomUUID()` with safe RFC-4122 v4 fallback using `crypto.getRandomValues` if `randomUUID` is unavailable.
+- `InMemoryAdapters.ts`: `InMemoryLibraryRepository`, `FakeBookCatalog`, `FixedClock`, `SequentialIdGenerator` for deterministic unit tests.
+
+---
+
+## 8. Composition Root & Thin iPhone-First UI (`src/composition/`, `src/ui/`)
+
+### 8.1 `createAppContainer.ts` & `AppContext.tsx`
+- Instantiates `LocalStorageLibraryRepository`, `OpenLibraryCatalogAdapter`, `WasmBarcodeScannerAdapter`, `SystemClockAdapter`, `CryptoIdGeneratorAdapter`, and `LibraryService`.
+- Provides `useLibraryService()` and `useBarcodeScanner()` hooks; `useLibrary()` subscribes to `LibraryService.subscribe`.
+
+### 8.2 Layout & Tabs (`src/ui/App.tsx`)
+- Full-height mobile shell (`h-dvh flex flex-col bg-slate-50 text-slate-900`) respecting `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
+- Top bar: Library title + Settings gear icon (`SettingsSheet`).
+- 4-tab bottom navigation (`min-h-[44px]` touch targets):
+  1. **Library** (`LibraryTab.tsx`): Case list with shelf/book counts → drill into Case to view/add/rename/delete Shelves → expand Shelf to view books sorted ascending by `position`.
+  2. **Scan** (`ScanTab.tsx`): Rear-camera viewfinder + framing overlay + instant capture into Unorganized + non-blocking toast with **"Place on Shelf"** button + always-visible **Manual ISBN** input.
+  3. **Search** (`SearchTab.tsx`): Sticky search input → **In Your Library** (instant, location pill) + **Add to Library** (debounced Open Library results, tap to open Quick Ingest sheet) + **"Can't find it? Add manually"**.
+  4. **Unorganized** (`UnorganizedTab.tsx`): Live badge count + list of unshelved books with one-tap **"Place on Shelf"**.
+
+### 8.3 Reusable Bottom Sheets (`src/ui/components/`)
+- `ShelfPickerSheet.tsx`: Pick Case → Shelf; includes inline **"Create Case / Shelf"** form when the library is empty or user wants a new destination on the fly.
+- `BookDetailSheet.tsx`: Cover, title, authors, ISBN, current location (`Case › Shelf · #pos` or `Unorganized`), **Place / Move**, **Move to Unorganized**, **Remove Copy**.
+- `DuplicateBookSheet.tsx`: Lists existing copy location(s), **"View / Move Existing"**, and **"Add Another Copy"**.
+- `ManualBookSheet.tsx`: Title, Author(s), optional ISBN, optional Published Year, with **"Save Unorganized"** and **"Place on Shelf"** actions.
+- `DeleteConfirmSheet.tsx`: Radio choice between **Move books to Unorganized** (default) and **Delete all books inside**, disabling the destructive confirm button until the user types `"delete books in case"` (or `"delete books in shelf"`).
+- `SettingsSheet.tsx`: Edit Library name, **Export JSON Backup**, **Import JSON Backup** (file input with validation feedback).
+
+---
+
+## 9. PWA & Local HTTPS Strategy
+
+- **`vite.config.ts`**:
+  - `VitePWA({ registerType: 'autoUpdate', manifest: { name: 'Bookcase', short_name: 'Bookcase', display: 'standalone', orientation: 'portrait', theme_color: '#ffffff', background_color: '#f8fafc', icons: [...] }, workbox: { runtimeCaching: [{ urlPattern: /^https:\/\/openlibrary\.org\/.*/i, handler: 'NetworkOnly' }] } })`
+  - Optional `basicSsl()` from `@vitejs/plugin-basic-ssl` when `process.env.VITE_HTTPS === '1'`.
+- **Scripts**:
+  - `pnpm run dev` → `vite --host` (for Mac `http://localhost:5173`)
+  - `pnpm run dev:https` → `VITE_HTTPS=1 vite --host` (for iPhone Safari LAN testing with camera + Service Worker)
+
+---
+
+## 10. Verification & Testing Strategy
+
+1. **Unit & Adapter Tests (`pnpm run test`)**:
+   - `isbn.test.ts`: ISBN-13 checksums, ISBN-10 → ISBN-13 conversion, formatting stripping, invalid rejection.
+   - `libraryOperations.test.ts`: Case/Shelf CRUD, gap-tolerant non-shifting `position`, safe vs cascade delete, duplicate detection, local search, snapshot validation.
+   - `LibraryService.test.ts`: Scan instant-capture, duplicate warning + second copy, offline/not-found manual fallback, search quick-ingest (Unorganized & Shelf), export/import round-trip.
+   - `LocalStorageLibraryRepository.test.ts` & `OpenLibraryCatalogAdapter.test.ts`: Storage round-trip, corrupt JSON rejection, Open Library mapping & timeout/offline handling.
+2. **Type & Boundary Checks (`pnpm run typecheck && pnpm run lint`)**:
+   - Zero TypeScript errors; zero ESLint hexagonal boundary violations.
+3. **Production PWA Build (`pnpm run build`)**:
+   - Clean `dist/` build with `manifest.webmanifest` and `sw.js`.
+4. **iPhone Viewport E2E (`pnpm run test:e2e`)**:
+   - Playwright at `390×844` against `vite preview` with mocked Open Library routes covering Case/Shelf creation, manual ISBN instant capture + toast organize, duplicate warning + second copy, unified search + quick-ingest, reload persistence, and safe vs typed-confirmation cascade delete.
+5. **Manual iPhone Check**:
+   - Test `pnpm run dev:https` on iPhone Safari, Add to Home Screen, live rear-camera barcode scan, search, and JSON export.
+
+---
+
+## 11. Key Pitfalls & V1 Deferrals
+
+- **iOS Safari `<video>`**: Must set `playsInline`, `muted`, and `autoPlay` to prevent fullscreen takeover or black viewfinder.
+- **Scanner Frame Flood**: Per-ISBN `2500ms` cooldown + `150ms` cadence prevents duplicate captures.
+- **Open Library Dirty Data**: Search results can contain mixed/invalid ISBNs; normalize and pick the first valid ISBN-13.
+- **Deferred to V1**: Auth/cloud sync, drag-and-drop shelf position shifting, cover-wall UI polish, reading status/lending.

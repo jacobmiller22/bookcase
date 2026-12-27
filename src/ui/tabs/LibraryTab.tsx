@@ -1,0 +1,516 @@
+import React, { useState } from 'react';
+import {
+  ChevronRight,
+  ChevronLeft,
+  Plus,
+  Pencil,
+  Trash2,
+  BookOpen,
+  Layers,
+} from 'lucide-react';
+import { useLibrary, useLibraryService } from '../../composition/AppContext';
+import type { DeleteBookHandling } from '../../domain/models';
+
+interface LibraryTabProps {
+  onOpenBookDetail: (bookId: string) => void;
+  onOpenDeleteConfirm: (opts: {
+    targetType: 'case' | 'shelf';
+    targetName: string;
+    bookCount: number;
+    onConfirm: (bookHandling: DeleteBookHandling) => void;
+  }) => void;
+}
+
+export const LibraryTab: React.FC<LibraryTabProps> = ({
+  onOpenBookDetail,
+  onOpenDeleteConfirm,
+}) => {
+  const library = useLibrary();
+  const libraryService = useLibraryService();
+
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [expandedShelfId, setExpandedShelfId] = useState<string | null>(null);
+
+  // Create Case state
+  const [showNewCaseForm, setShowNewCaseForm] = useState(false);
+  const [newCaseName, setNewCaseName] = useState('');
+  const [newCaseFirstShelf, setNewCaseFirstShelf] = useState('Shelf 1');
+
+  // Rename Case state
+  const [renamingCaseId, setRenamingCaseId] = useState<string | null>(null);
+  const [renameCaseValue, setRenameCaseValue] = useState('');
+
+  // Add Shelf state
+  const [showNewShelfForm, setShowNewShelfForm] = useState(false);
+  const [newShelfName, setNewShelfName] = useState('');
+
+  // Rename Shelf state
+  const [renamingShelfId, setRenamingShelfId] = useState<string | null>(null);
+  const [renameShelfValue, setRenameShelfValue] = useState('');
+
+  const sortedCases = [...library.cases].sort((a, b) => a.order - b.order);
+  const activeCase = selectedCaseId
+    ? sortedCases.find((c) => c.id === selectedCaseId) ?? null
+    : null;
+
+  const handleCreateCase = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCaseName.trim();
+    if (!trimmed) return;
+    const shelfTrimmed = newCaseFirstShelf.trim();
+    libraryService.createCase(trimmed, shelfTrimmed ? [shelfTrimmed] : undefined);
+    setNewCaseName('');
+    setNewCaseFirstShelf('Shelf 1');
+    setShowNewCaseForm(false);
+  };
+
+  const handleRenameCase = (e: React.FormEvent, caseId: string) => {
+    e.preventDefault();
+    const trimmed = renameCaseValue.trim();
+    if (!trimmed) return;
+    libraryService.renameCase(caseId, trimmed);
+    setRenamingCaseId(null);
+    setRenameCaseValue('');
+  };
+
+  const handleAddShelf = (e: React.FormEvent, caseId: string) => {
+    e.preventDefault();
+    const trimmed = newShelfName.trim();
+    if (!trimmed) return;
+    libraryService.addShelf(caseId, trimmed);
+    setNewShelfName('');
+    setShowNewShelfForm(false);
+  };
+
+  const handleRenameShelf = (e: React.FormEvent, caseId: string, shelfId: string) => {
+    e.preventDefault();
+    const trimmed = renameShelfValue.trim();
+    if (!trimmed) return;
+    libraryService.renameShelf(caseId, shelfId, trimmed);
+    setRenamingShelfId(null);
+    setRenameShelfValue('');
+  };
+
+  if (activeCase) {
+    const sortedShelves = [...activeCase.shelves].sort((a, b) => a.order - b.order);
+    const caseBookCount = library.books.filter(
+      (b) => b.placement?.caseId === activeCase.id,
+    ).length;
+
+    return (
+      <div className="space-y-4 p-4" data-testid="case-detail-view">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedCaseId(null);
+              setExpandedShelfId(null);
+              setShowNewShelfForm(false);
+            }}
+            data-testid="back-to-cases"
+            className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            All Cases
+          </button>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setRenamingCaseId(activeCase.id);
+                setRenameCaseValue(activeCase.name);
+              }}
+              aria-label={`Rename ${activeCase.name}`}
+              data-testid="rename-active-case-button"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenDeleteConfirm({
+                  targetType: 'case',
+                  targetName: activeCase.name,
+                  bookCount: caseBookCount,
+                  onConfirm: (bookHandling) => {
+                    libraryService.deleteCase(activeCase.id, bookHandling);
+                    setSelectedCaseId(null);
+                  },
+                })
+              }
+              aria-label={`Delete ${activeCase.name}`}
+              data-testid="delete-active-case-button"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {renamingCaseId === activeCase.id ? (
+          <form
+            onSubmit={(e) => handleRenameCase(e, activeCase.id)}
+            className="flex gap-2 rounded-xl border border-slate-200 bg-white p-3"
+          >
+            <input
+              type="text"
+              value={renameCaseValue}
+              onChange={(e) => setRenameCaseValue(e.target.value)}
+              aria-label="Case name"
+              data-testid="rename-case-input"
+              autoFocus
+              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            />
+            <button
+              type="submit"
+              data-testid="rename-case-submit"
+              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+            >
+              Save
+            </button>
+          </form>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">{activeCase.name}</h2>
+              <p className="text-xs text-slate-600">
+                {sortedShelves.length} {sortedShelves.length === 1 ? 'shelf' : 'shelves'} ·{' '}
+                {caseBookCount} {caseBookCount === 1 ? 'book' : 'books'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewShelfForm((prev) => !prev)}
+              data-testid="add-shelf-button"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4" />
+              Add Shelf
+            </button>
+          </div>
+        )}
+
+        {showNewShelfForm && (
+          <form
+            onSubmit={(e) => handleAddShelf(e, activeCase.id)}
+            className="flex gap-2 rounded-xl border border-slate-200 bg-white p-3"
+            data-testid="new-shelf-form"
+          >
+            <input
+              type="text"
+              value={newShelfName}
+              onChange={(e) => setNewShelfName(e.target.value)}
+              placeholder="e.g. Shelf 2"
+              aria-label="New shelf name"
+              data-testid="new-shelf-input"
+              autoFocus
+              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            />
+            <button
+              type="submit"
+              data-testid="new-shelf-submit"
+              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+            >
+              Add
+            </button>
+          </form>
+        )}
+
+        {sortedShelves.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600">
+            No shelves in this case yet. Tap <strong>Add Shelf</strong> to create one.
+          </div>
+        ) : (
+          <div className="space-y-3" data-testid="shelves-list">
+            {sortedShelves.map((shelf) => {
+              const booksOnShelf = libraryService.getBooksOnShelf(activeCase.id, shelf.id);
+              const isExpanded = expandedShelfId === shelf.id;
+
+              return (
+                <div
+                  key={shelf.id}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                  data-testid={`shelf-card-${shelf.id}`}
+                >
+                  {renamingShelfId === shelf.id ? (
+                    <form
+                      onSubmit={(e) => handleRenameShelf(e, activeCase.id, shelf.id)}
+                      className="flex gap-2 p-3"
+                    >
+                      <input
+                        type="text"
+                        value={renameShelfValue}
+                        onChange={(e) => setRenameShelfValue(e.target.value)}
+                        aria-label="Shelf name"
+                        data-testid="rename-shelf-input"
+                        autoFocus
+                        className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        data-testid="rename-shelf-submit"
+                        className="min-h-[44px] rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white"
+                      >
+                        Save
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedShelfId(isExpanded ? null : shelf.id)
+                        }
+                        aria-expanded={isExpanded}
+                        data-testid={`shelf-toggle-${shelf.id}`}
+                        className="flex min-h-[44px] flex-1 items-center gap-2.5 text-left"
+                      >
+                        <ChevronRight
+                          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                            isExpanded ? 'rotate-90' : ''
+                          }`}
+                        />
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900">
+                            {shelf.name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {booksOnShelf.length}{' '}
+                            {booksOnShelf.length === 1 ? 'book' : 'books'}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingShelfId(shelf.id);
+                            setRenameShelfValue(shelf.name);
+                          }}
+                          aria-label={`Rename ${shelf.name}`}
+                          data-testid={`rename-shelf-${shelf.id}`}
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenDeleteConfirm({
+                              targetType: 'shelf',
+                              targetName: shelf.name,
+                              bookCount: booksOnShelf.length,
+                              onConfirm: (bookHandling) => {
+                                libraryService.deleteShelf(
+                                  activeCase.id,
+                                  shelf.id,
+                                  bookHandling,
+                                );
+                                if (expandedShelfId === shelf.id) {
+                                  setExpandedShelfId(null);
+                                }
+                              },
+                            })
+                          }
+                          aria-label={`Delete ${shelf.name}`}
+                          data-testid={`delete-shelf-${shelf.id}`}
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {isExpanded && (
+                    <div
+                      className="border-t border-slate-100 bg-slate-50/70 px-3 py-2"
+                      data-testid={`shelf-books-${shelf.id}`}
+                    >
+                      {booksOnShelf.length === 0 ? (
+                        <p className="py-3 text-center text-xs text-slate-500">
+                          This shelf is empty.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {booksOnShelf.map((book) => (
+                            <li key={book.id}>
+                              <button
+                                type="button"
+                                onClick={() => onOpenBookDetail(book.id)}
+                                data-testid={`shelf-book-${book.id}`}
+                                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:bg-slate-50 active:bg-slate-100"
+                              >
+                                <span
+                                  className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-xs font-bold text-white"
+                                  data-testid={`book-position-${book.id}`}
+                                >
+                                  #{book.placement?.position ?? '?'}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-sm font-semibold text-slate-900">
+                                    {book.title}
+                                  </div>
+                                  <div className="truncate text-xs text-slate-600">
+                                    {book.authors.length > 0
+                                      ? book.authors.join(', ')
+                                      : 'Unknown author'}
+                                  </div>
+                                </div>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 p-4" data-testid="cases-list-view">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">Bookcases</h2>
+          <p className="text-xs text-slate-600">
+            {sortedCases.length} {sortedCases.length === 1 ? 'case' : 'cases'} ·{' '}
+            {library.books.length} total {library.books.length === 1 ? 'book' : 'books'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowNewCaseForm((prev) => !prev)}
+          data-testid="new-case-button"
+          className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
+        >
+          <Plus className="h-4 w-4" />
+          New Case
+        </button>
+      </div>
+
+      {showNewCaseForm && (
+        <form
+          onSubmit={handleCreateCase}
+          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          data-testid="new-case-form"
+        >
+          <div>
+            <label
+              htmlFor="new-case-name"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              Case Name
+            </label>
+            <input
+              id="new-case-name"
+              type="text"
+              value={newCaseName}
+              onChange={(e) => setNewCaseName(e.target.value)}
+              placeholder="e.g. Living Room Tall Case"
+              data-testid="new-case-input"
+              autoFocus
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="new-case-first-shelf"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              First Shelf Name (optional)
+            </label>
+            <input
+              id="new-case-first-shelf"
+              type="text"
+              value={newCaseFirstShelf}
+              onChange={(e) => setNewCaseFirstShelf(e.target.value)}
+              placeholder="e.g. Shelf 1"
+              data-testid="new-case-shelf-input"
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowNewCaseForm(false)}
+              className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-testid="new-case-submit"
+              className="min-h-[44px] flex-1 rounded-xl bg-slate-900 text-sm font-semibold text-white"
+            >
+              Create Case
+            </button>
+          </div>
+        </form>
+      )}
+
+      {sortedCases.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <Layers className="mx-auto h-8 w-8 text-slate-400" />
+          <h3 className="mt-2 text-sm font-semibold text-slate-900">No bookcases yet</h3>
+          <p className="mt-1 text-xs text-slate-600">
+            Create a Case to mirror your physical bookshelves, or start scanning books into
+            Unorganized.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5" data-testid="cases-list">
+          {sortedCases.map((bookCase) => {
+            const bookCount = library.books.filter(
+              (b) => b.placement?.caseId === bookCase.id,
+            ).length;
+
+            return (
+              <div
+                key={bookCase.id}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
+                data-testid={`case-card-${bookCase.id}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCaseId(bookCase.id);
+                    const firstShelf = [...bookCase.shelves].sort(
+                      (a, b) => a.order - b.order,
+                    )[0];
+                    setExpandedShelfId(firstShelf?.id ?? null);
+                  }}
+                  data-testid={`open-case-${bookCase.id}`}
+                  className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                    <BookOpen className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-slate-900">
+                      {bookCase.name}
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      {bookCase.shelves.length}{' '}
+                      {bookCase.shelves.length === 1 ? 'shelf' : 'shelves'} · {bookCount}{' '}
+                      {bookCount === 1 ? 'book' : 'books'}
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
