@@ -130,25 +130,33 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                   </div>
 
                   {addingShelfToCaseId === bookCase.id && (
-                    <form
-                      onSubmit={(e) => handleAddInlineShelf(e, bookCase.id)}
-                      className="mb-2 flex gap-2"
-                    >
-                      <input
-                        type="text"
-                        value={inlineShelfName}
-                        onChange={(e) => setInlineShelfName(e.target.value)}
-                        placeholder="Shelf name"
-                        autoFocus
-                        className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        className="min-h-[44px] rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
+                    <div className="mb-2 space-y-1.5">
+                      <form
+                        onSubmit={(e) => handleAddInlineShelf(e, bookCase.id)}
+                        className="flex gap-2"
                       >
-                        Add
-                      </button>
-                    </form>
+                        <input
+                          type="text"
+                          value={inlineShelfName}
+                          onChange={(e) => setInlineShelfName(e.target.value)}
+                          placeholder="Shelf name"
+                          autoFocus
+                          className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="min-h-[44px] rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </form>
+                      {sortedShelves.length === 0 && directCount > 0 && (
+                        <p className="text-[11px] text-slate-600">
+                          Existing {directCount} {directCount === 1 ? 'book' : 'books'} in{' '}
+                          {bookCase.name} will move onto this shelf.
+                        </p>
+                      )}
+                    </div>
                   )}
 
                   {sortedShelves.length === 0 ? (
@@ -202,26 +210,6 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                           </button>
                         );
                       })}
-                      <button
-                        type="button"
-                        onClick={() => onSelectPlacement(bookCase.id, null)}
-                        data-testid={`pick-case-${bookCase.id}`}
-                        className={`flex min-h-[44px] w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                          isCurrentDirect
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : 'border-dashed border-slate-300 bg-white text-slate-700 hover:bg-slate-100 active:bg-slate-200'
-                        }`}
-                      >
-                        <span className="font-medium">Directly in case (no shelf)</span>
-                        <span className="flex items-center gap-2 opacity-80">
-                          {directCount > 0 && (
-                            <span>
-                              {directCount} {directCount === 1 ? 'book' : 'books'}
-                            </span>
-                          )}
-                          {isCurrentDirect && <Check className="h-4 w-4" />}
-                        </span>
-                      </button>
                     </div>
                   )}
                 </div>

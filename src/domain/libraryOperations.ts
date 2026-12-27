@@ -5,6 +5,7 @@ import {
   InvalidLibrarySnapshotError,
   InvalidNameError,
   ShelfNotFoundError,
+  ShelfRequiredError,
 } from './errors';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -224,6 +225,7 @@ export function addShelf(
 ): Library {
   const name = requireNonEmptyName(params.name, 'Shelf');
   const targetCase = findCaseOrThrow(library, params.caseId);
+  const isFirstShelf = targetCase.shelves.length === 0;
   const maxOrder = targetCase.shelves.reduce((max, s) => Math.max(max, s.order), 0);
 
   const newShelf: Shelf = {
@@ -233,11 +235,20 @@ export function addShelf(
     order: maxOrder + 1,
   };
 
+  const nextBooks = isFirstShelf
+    ? library.books.map((b) =>
+        b.placement?.caseId === params.caseId && b.placement.shelfId === null
+          ? { ...b, placement: { ...b.placement, shelfId: params.shelfId } }
+          : b,
+      )
+    : library.books;
+
   return {
     ...library,
     cases: library.cases.map((c) =>
       c.id === params.caseId ? { ...c, shelves: [...c.shelves, newShelf] } : c,
     ),
+    books: nextBooks,
     updatedAt: params.now,
   };
 }
@@ -280,6 +291,7 @@ export function deleteShelf(
 ): Library {
   const targetCase = findCaseOrThrow(library, params.caseId);
   findShelfOrThrow(targetCase, params.shelfId);
+  const isLastShelf = targetCase.shelves.length === 1;
 
   const isOnTargetShelf = (b: LibraryBook) =>
     b.placement?.caseId === params.caseId && b.placement?.shelfId === params.shelfId;
@@ -293,7 +305,22 @@ export function deleteShelf(
   const nextBooks =
     params.bookHandling === 'delete'
       ? library.books.filter((b) => !isOnTargetShelf(b))
-      : library.books.map((b) => (isOnTargetShelf(b) ? { ...b, placement: null } : b));
+      : library.books.map((b) => {
+          if (!isOnTargetShelf(b)) {
+            return b;
+          }
+          if (isLastShelf && b.placement) {
+            return {
+              ...b,
+              placement: {
+                caseId: params.caseId,
+                shelfId: null,
+                position: b.placement.position,
+              },
+            };
+          }
+          return { ...b, placement: null };
+        });
 
   return {
     ...library,
@@ -336,7 +363,12 @@ export function addBookToLibrary(
   if (params.target) {
     const targetCase = findCaseOrThrow(library, params.target.caseId);
     const targetShelfId = params.target.shelfId ?? null;
-    if (targetShelfId !== null) {
+    if (targetCase.shelves.length > 0) {
+      if (targetShelfId === null) {
+        throw new ShelfRequiredError(targetCase.id);
+      }
+      findShelfOrThrow(targetCase, targetShelfId);
+    } else if (targetShelfId !== null) {
       findShelfOrThrow(targetCase, targetShelfId);
     }
     placement = {
@@ -452,7 +484,12 @@ export function placeBook(
   const book = findBookOrThrow(library, params.bookId);
   const targetCase = findCaseOrThrow(library, params.caseId);
   const targetShelfId = params.shelfId ?? null;
-  if (targetShelfId !== null) {
+  if (targetCase.shelves.length > 0) {
+    if (targetShelfId === null) {
+      throw new ShelfRequiredError(targetCase.id);
+    }
+    findShelfOrThrow(targetCase, targetShelfId);
+  } else if (targetShelfId !== null) {
     findShelfOrThrow(targetCase, targetShelfId);
   }
 
@@ -509,6 +546,9 @@ export function resolveBookLocation(library: Library, book: LibraryBook): BookLo
     return { book, location: null };
   }
   if (book.placement.shelfId === null) {
+    if (targetCase.shelves.length > 0) {
+      return { book, location: null };
+    }
     return {
       book,
       location: {
@@ -987,7 +1027,13 @@ export function validateLibrarySnapshot(raw: unknown): Library {
           `books[${bIdx}].placement references non-existent case (${pCaseId})`,
         );
       }
-      if (pShelfId !== null && !shelvesInCase.has(pShelfId)) {
+      if (pShelfId === null) {
+        if (shelvesInCase.size > 0) {
+          throw new InvalidLibrarySnapshotError(
+            `books[${bIdx}].placement must specify a shelf for shelved case (${pCaseId})`,
+          );
+        }
+      } else if (!shelvesInCase.has(pShelfId)) {
         throw new InvalidLibrarySnapshotError(
           `books[${bIdx}].placement references non-existent shelf (${pCaseId}, ${pShelfId})`,
         );

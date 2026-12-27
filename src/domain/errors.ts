@@ -61,3 +61,12 @@ export class InvalidPageCountError extends DomainError {
     super(`Invalid page count: ${reason}`, 'INVALID_PAGE_COUNT');
   }
 }
+
+export class ShelfRequiredError extends DomainError {
+  constructor(caseId: string) {
+    super(
+      `A shelf must be specified when placing a book into shelved bookcase ${caseId}`,
+      'SHELF_REQUIRED',
+    );
+  }
+}

@@ -36,6 +36,7 @@ interface LibraryTabProps {
     targetType: 'case' | 'shelf';
     targetName: string;
     bookCount: number;
+    keepInCaseName?: string;
     onConfirm: (bookHandling: DeleteBookHandling) => void;
   }) => void;
   onShowToast: (message: string, bookId?: string) => void;
@@ -151,9 +152,30 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     e.preventDefault();
     const trimmed = newShelfName.trim();
     if (!trimmed) return;
+    const existingCase = library.cases.find((c) => c.id === caseId);
+    const wasShelfless = (existingCase?.shelves.length ?? 0) === 0;
+    const movedBookCount = wasShelfless
+      ? libraryService.getDirectBooksInCase(caseId).length
+      : 0;
+    const prevShelfIds = new Set((existingCase?.shelves ?? []).map((s) => s.id));
+
     libraryService.addShelf(caseId, trimmed);
     setNewShelfName('');
     setShowNewShelfForm(false);
+
+    const createdShelf = libraryService
+      .getLibrary()
+      .cases.find((c) => c.id === caseId)
+      ?.shelves.find((s) => !prevShelfIds.has(s.id));
+
+    if (wasShelfless && createdShelf) {
+      setExpandedShelfId(createdShelf.id);
+      if (movedBookCount > 0) {
+        onShowToast(
+          `Moved ${movedBookCount} ${movedBookCount === 1 ? 'book' : 'books'} onto "${trimmed}"`,
+        );
+      }
+    }
   };
 
   const handleRenameShelf = (e: React.FormEvent, caseId: string, shelfId: string) => {
@@ -534,26 +556,41 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         {showNewShelfForm && (
           <form
             onSubmit={(e) => handleAddShelf(e, activeCase.id)}
-            className="flex gap-2 rounded-xl border border-slate-200 bg-white p-3"
+            className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"
             data-testid="new-shelf-form"
           >
-            <input
-              type="text"
-              value={newShelfName}
-              onChange={(e) => setNewShelfName(e.target.value)}
-              placeholder="e.g. Shelf 2"
-              aria-label="New shelf name"
-              data-testid="new-shelf-input"
-              autoFocus
-              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-            />
-            <button
-              type="submit"
-              data-testid="new-shelf-submit"
-              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
-            >
-              Add
-            </button>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newShelfName}
+                onChange={(e) => setNewShelfName(e.target.value)}
+                placeholder={
+                  sortedShelves.length === 0
+                    ? 'e.g. Shelf 1'
+                    : `e.g. Shelf ${sortedShelves.length + 1}`
+                }
+                aria-label="New shelf name"
+                data-testid="new-shelf-input"
+                autoFocus
+                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+              <button
+                type="submit"
+                data-testid="new-shelf-submit"
+                className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+              >
+                Add
+              </button>
+            </div>
+            {sortedShelves.length === 0 && directBooks.length > 0 && (
+              <p
+                className="text-xs text-slate-600"
+                data-testid="first-shelf-migration-note"
+              >
+                Your {directBooks.length} {directBooks.length === 1 ? 'book' : 'books'} in{' '}
+                {activeCase.name} will move onto this shelf.
+              </p>
+            )}
           </form>
         )}
 
@@ -608,8 +645,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             </ul>
           )
         ) : (
-          <div className="space-y-4">
-            <div className="space-y-3" data-testid="shelves-list">
+          <div className="space-y-3" data-testid="shelves-list">
             {sortedShelves.map((shelf) => {
               const booksOnShelf = libraryService.getBooksOnShelf(activeCase.id, shelf.id);
               const isExpanded = expandedShelfId === shelf.id;
@@ -689,6 +725,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                               targetType: 'shelf',
                               targetName: shelf.name,
                               bookCount: booksOnShelf.length,
+                              keepInCaseName:
+                                sortedShelves.length === 1 ? activeCase.name : undefined,
                               onConfirm: (bookHandling) => {
                                 libraryService.deleteShelf(
                                   activeCase.id,
@@ -756,64 +794,6 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 </div>
               );
             })}
-            </div>
-
-            {directBooks.length > 0 && (
-              <div className="space-y-2.5" data-testid="case-direct-books">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Not on a Shelf
-                    </h3>
-                    <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-200 px-1.5 text-[11px] font-bold text-slate-700">
-                      {directBooks.length}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onPlaceBooksOnShelf(directBooks)}
-                    data-testid="move-direct-books-button"
-                    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                  >
-                    Move All
-                  </button>
-                </div>
-                <ul className="space-y-2">
-                  {directBooks.map((book) => (
-                    <li key={book.id}>
-                      <button
-                        type="button"
-                        onClick={() => onOpenBookDetail(book.id)}
-                        data-testid={`case-book-${book.id}`}
-                        className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 active:bg-slate-100"
-                      >
-                        <span
-                          className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-xs font-bold text-white"
-                          data-testid={`book-position-${book.id}`}
-                        >
-                          #{book.placement?.position ?? '?'}
-                        </span>
-                        <BookCover
-                          coverUrl={book.coverUrl}
-                          title={book.title}
-                          size="sm"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-semibold text-slate-900">
-                            {book.title}
-                          </div>
-                          <div className="truncate text-xs text-slate-600">
-                            {book.authors.length > 0
-                              ? book.authors.join(', ')
-                              : 'Unknown author'}
-                          </div>
-                        </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </div>
         )}
       </div>

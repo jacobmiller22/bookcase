@@ -12,6 +12,7 @@ interface DeleteConfirmSheetProps {
   targetName: string;
   bookCount: number;
   defaultCaseName?: string;
+  keepInCaseName?: string;
   onConfirm: (bookHandling: DeleteBookHandling) => void;
 }
 
@@ -22,6 +23,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
   targetName,
   bookCount,
   defaultCaseName = DEFAULT_UNORGANIZED_CASE_NAME,
+  keepInCaseName,
   onConfirm,
 }) => {
   const [bookHandling, setBookHandling] = useState<DeleteBookHandling>('unassign');
@@ -78,12 +80,25 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
               className="mt-1 h-4 w-4 accent-slate-900"
             />
             <div className="text-sm">
-              <div className="font-semibold text-slate-900">
-                Keep books (move to {defaultCaseName})
-              </div>
-              <div className="text-xs text-slate-600">
-                Safe default. Books remain in your library under {defaultCaseName}.
-              </div>
+              {targetType === 'shelf' && keepInCaseName ? (
+                <>
+                  <div className="font-semibold text-slate-900">
+                    Keep books in {keepInCaseName}
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    Safe default. Books stay in {keepInCaseName} without shelves.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="font-semibold text-slate-900">
+                    Keep books (move to {defaultCaseName})
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    Safe default. Books remain in your library under {defaultCaseName}.
+                  </div>
+                </>
+              )}
             </div>
           </label>
 

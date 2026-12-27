@@ -47,14 +47,97 @@ function migrateV2ToV3(rawEnvelope: Record<string, unknown>): Record<string, unk
   };
 }
 
+function migrateV3ToV4(rawEnvelope: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(rawEnvelope.library)) {
+    return { ...rawEnvelope, schemaVersion: 4 };
+  }
+  const lib = rawEnvelope.library;
+  if (!Array.isArray(lib.cases) || !Array.isArray(lib.books)) {
+    return { ...rawEnvelope, schemaVersion: 4 };
+  }
+
+  // Map shelved caseId -> lowest-order shelfId
+  const firstShelfByCase = new Map<string, string>();
+  for (const rawCase of lib.cases) {
+    if (!isRecord(rawCase) || typeof rawCase.id !== 'string' || !Array.isArray(rawCase.shelves)) {
+      continue;
+    }
+    const validShelves = rawCase.shelves.filter(
+      (s): s is Record<string, unknown> & { id: string; order: number } =>
+        isRecord(s) && typeof s.id === 'string' && typeof s.order === 'number',
+    );
+    if (validShelves.length === 0) {
+      continue;
+    }
+    validShelves.sort((a, b) => a.order - b.order);
+    firstShelfByCase.set(rawCase.id, validShelves[0]!.id);
+  }
+
+  // Compute current max position on each target first shelf
+  const maxPosByCase = new Map<string, number>();
+  for (const [caseId, firstShelfId] of firstShelfByCase) {
+    let maxPos = 0;
+    for (const rawBook of lib.books) {
+      if (!isRecord(rawBook) || !isRecord(rawBook.placement)) continue;
+      if (
+        rawBook.placement.caseId === caseId &&
+        rawBook.placement.shelfId === firstShelfId &&
+        typeof rawBook.placement.position === 'number'
+      ) {
+        maxPos = Math.max(maxPos, rawBook.placement.position);
+      }
+    }
+    maxPosByCase.set(caseId, maxPos);
+  }
+
+  // Collect hybrid books (shelved case + shelfId === null) sorted by existing position
+  const hybridUpdates = new Map<number, { caseId: string; shelfId: string; position: number }>();
+  for (const [caseId, firstShelfId] of firstShelfByCase) {
+    const hybridIndices: Array<{ index: number; pos: number }> = [];
+    lib.books.forEach((rawBook, index) => {
+      if (!isRecord(rawBook) || !isRecord(rawBook.placement)) return;
+      if (rawBook.placement.caseId === caseId && rawBook.placement.shelfId === null) {
+        const pos = typeof rawBook.placement.position === 'number' ? rawBook.placement.position : 0;
+        hybridIndices.push({ index, pos });
+      }
+    });
+    if (hybridIndices.length === 0) continue;
+    hybridIndices.sort((a, b) => a.pos - b.pos);
+    let nextPos = (maxPosByCase.get(caseId) ?? 0) + 1;
+    for (const item of hybridIndices) {
+      hybridUpdates.set(item.index, { caseId, shelfId: firstShelfId, position: nextPos });
+      nextPos += 1;
+    }
+  }
+
+  const migratedBooks =
+    hybridUpdates.size === 0
+      ? lib.books
+      : lib.books.map((rawBook, index) => {
+          const update = hybridUpdates.get(index);
+          if (!update || !isRecord(rawBook)) return rawBook;
+          return { ...rawBook, placement: update };
+        });
+
+  return {
+    ...rawEnvelope,
+    schemaVersion: 4,
+    library: {
+      ...lib,
+      books: migratedBooks,
+    },
+  };
+}
+
 /**
  * Step-by-step migration registry from version N to N+1.
- * Future schema versions add a pure function here (e.g. `3: migrateV3ToV4`)
+ * Future schema versions add a pure function here (e.g. `4: migrateV4ToV5`)
  * without ever changing the primary LocalStorage key or wiping user data.
  */
 const MIGRATORS: Readonly<Record<number, SchemaMigrator>> = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
+  3: migrateV3ToV4,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

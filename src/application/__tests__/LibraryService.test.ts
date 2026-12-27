@@ -5,7 +5,11 @@ import {
   InMemoryLibraryRepository,
   SequentialIdGenerator,
 } from '../../adapters/inMemory/InMemoryAdapters';
-import { InvalidIsbnError, InvalidLibrarySnapshotError } from '../../domain/errors';
+import {
+  InvalidIsbnError,
+  InvalidLibrarySnapshotError,
+  ShelfRequiredError,
+} from '../../domain/errors';
 import { DEFAULT_OWNER_ID, LibraryService } from '../LibraryService';
 
 function createTestService() {
@@ -270,7 +274,7 @@ describe('LibraryService', () => {
     expect(imported.books[0].pageCount).toBeNull();
   });
 
-  it('supports shelfless bookcases, direct book placement, adding shelves later, and backup round-trip', () => {
+  it('enforces the two-state shelfless <-> shelved lifecycle, auto-migrates on first shelf, and round-trips backups', () => {
     const { service } = createTestService();
     const afterCase = service.createCase('Nightstand');
     const caseId = afterCase.cases[0].id;
@@ -303,19 +307,36 @@ describe('LibraryService', () => {
       [unorg.book.id, 2],
     ]);
 
-    // Add a shelf later and move one book onto it
+    // Add first shelf -> both books automatically move onto Top Tier preserving positions
     const withShelf = service.addShelf(caseId, 'Top Tier');
-    const shelfId = withShelf.cases[0].shelves[0].id;
-    service.placeBook(manual.book.id, caseId, shelfId);
-    expect(service.getBooksOnShelf(caseId, shelfId)).toHaveLength(1);
-    expect(service.getDirectBooksInCase(caseId)).toHaveLength(1);
+    const topShelfId = withShelf.cases[0].shelves[0].id;
+    expect(service.getDirectBooksInCase(caseId)).toHaveLength(0);
+    expect(service.getBooksOnShelf(caseId, topShelfId).map((b) => [b.id, b.placement?.position])).toEqual([
+      [manual.book.id, 1],
+      [unorg.book.id, 2],
+    ]);
 
-    // JSON backup round-trip preserves both direct and shelved placements
+    // Placing directly (shelfId: null) into a shelved case throws ShelfRequiredError
+    expect(() => service.placeBook(manual.book.id, caseId, null)).toThrow(ShelfRequiredError);
+
+    // Add second shelf, move one book to it, then delete first shelf -> its book goes to Unorganized
+    const withSecond = service.addShelf(caseId, 'Bottom Tier');
+    const bottomShelfId = withSecond.cases[0].shelves[1].id;
+    service.placeBook(unorg.book.id, caseId, bottomShelfId);
+    service.deleteShelf(caseId, topShelfId, 'unassign');
+    expect(service.getUnorganizedBooks().map((b) => b.id)).toEqual([manual.book.id]);
+
+    // Delete last remaining shelf -> remaining book stays directly in Nightstand
+    service.deleteShelf(caseId, bottomShelfId, 'unassign');
+    expect(service.getLibrary().cases[0].shelves).toEqual([]);
+    expect(service.getDirectBooksInCase(caseId).map((b) => b.id)).toEqual([unorg.book.id]);
+
+    // JSON backup round-trip preserves shelfless & unorganized state
     const backup = service.exportBackupJson();
     service.resetLibrary();
     const restored = service.importBackupJson(backup);
-    expect(restored.cases[0].shelves).toHaveLength(1);
-    expect(service.getBooksOnShelf(caseId, shelfId)).toHaveLength(1);
+    expect(restored.cases[0].shelves).toEqual([]);
     expect(service.getDirectBooksInCase(caseId)).toHaveLength(1);
+    expect(service.getUnorganizedBooks()).toHaveLength(1);
   });
 });

@@ -61,6 +61,7 @@ export const App: React.FC = () => {
     targetType: 'case' | 'shelf';
     targetName: string;
     bookCount: number;
+    keepInCaseName?: string;
     onConfirm: (bookHandling: DeleteBookHandling) => void;
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -409,6 +410,7 @@ export const App: React.FC = () => {
         targetName={deleteConfirmState?.targetName ?? ''}
         bookCount={deleteConfirmState?.bookCount ?? 0}
         defaultCaseName={defaultCaseName}
+        keepInCaseName={deleteConfirmState?.keepInCaseName}
         onConfirm={(bookHandling) => {
           deleteConfirmState?.onConfirm(bookHandling);
         }}

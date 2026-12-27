@@ -1,7 +1,7 @@
 export const DEFAULT_UNORGANIZED_CASE_NAME = 'Unorganized';
 export const DEFAULT_UNORGANIZED_CASE_ID = 'system:unorganized';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export const READING_STATUSES = ['unread', 'reading', 'read', 'dnf'] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
@@ -64,6 +64,18 @@ export interface BookCase {
   readonly name: string;
   readonly order: number;
   readonly shelves: readonly Shelf[];
+}
+
+export interface ShelflessBookCase extends BookCase {
+  readonly shelves: readonly [];
+}
+
+export interface ShelvedBookCase extends BookCase {
+  readonly shelves: readonly [Shelf, ...Shelf[]];
+}
+
+export function isShelvedBookCase(bookCase: BookCase): bookCase is ShelvedBookCase {
+  return bookCase.shelves.length > 0;
 }
 
 export interface Shelf {

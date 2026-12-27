@@ -57,10 +57,10 @@ const GOLDEN_V0_SNAPSHOT = {
 };
 
 describe('migrateLibrarySnapshot', () => {
-  it('migrates the golden V0 schemaVersion 1 fixture losslessly to schemaVersion 3', () => {
+  it('migrates the golden V0 schemaVersion 1 fixture losslessly to schemaVersion 4', () => {
     const result = migrateLibrarySnapshot(GOLDEN_V0_SNAPSHOT);
 
-    expect(CURRENT_SCHEMA_VERSION).toBe(3);
+    expect(CURRENT_SCHEMA_VERSION).toBe(4);
     expect(result.migratedFromVersion).toBe(1);
     expect(result.library.name).toBe('My Library');
     expect(result.library.cases).toEqual(GOLDEN_V0_SNAPSHOT.library.cases);
@@ -90,7 +90,7 @@ describe('migrateLibrarySnapshot', () => {
     ]);
   });
 
-  it('migrates schemaVersion 2 snapshots to schemaVersion 3 and preserves reading progress', () => {
+  it('migrates schemaVersion 2 snapshots to schemaVersion 4 and preserves reading progress', () => {
     const v2Snapshot = {
       schemaVersion: 2,
       library: {
@@ -123,9 +123,81 @@ describe('migrateLibrarySnapshot', () => {
     });
   });
 
-  it('passes schemaVersion 3 snapshots with migratedFromVersion null and supports shelfless placements', () => {
-    const v3Snapshot = {
+  it('migrates schemaVersion 3 hybrid cases onto their lowest-order shelf without position collisions', () => {
+    const v3HybridSnapshot = {
       schemaVersion: 3,
+      library: {
+        ...GOLDEN_V0_SNAPSHOT.library,
+        cases: [
+          {
+            id: 'case-living-room',
+            name: 'Living Room Case',
+            order: 1,
+            shelves: [
+              {
+                id: 'shelf-second',
+                caseId: 'case-living-room',
+                name: 'Second Shelf',
+                order: 2,
+              },
+              {
+                id: 'shelf-top',
+                caseId: 'case-living-room',
+                name: 'Top Shelf',
+                order: 1,
+              },
+            ],
+          },
+        ],
+        books: [
+          {
+            ...GOLDEN_V0_SNAPSHOT.library.books[0],
+            pageCount: 616,
+            reading: {
+              status: 'unread',
+              progress: null,
+              startedAt: null,
+              finishedAt: null,
+              updatedAt: null,
+            },
+          },
+          {
+            ...GOLDEN_V0_SNAPSHOT.library.books[1],
+            placement: {
+              caseId: 'case-living-room',
+              shelfId: null,
+              position: 1,
+            },
+            pageCount: null,
+            reading: {
+              status: 'unread',
+              progress: null,
+              startedAt: null,
+              finishedAt: null,
+              updatedAt: null,
+            },
+          },
+        ],
+      },
+    };
+
+    const result = migrateLibrarySnapshot(v3HybridSnapshot);
+    expect(result.migratedFromVersion).toBe(3);
+    expect(result.library.books[0].placement).toEqual({
+      caseId: 'case-living-room',
+      shelfId: 'shelf-top',
+      position: 2,
+    });
+    expect(result.library.books[1].placement).toEqual({
+      caseId: 'case-living-room',
+      shelfId: 'shelf-top',
+      position: 3,
+    });
+  });
+
+  it('passes schemaVersion 4 snapshots with migratedFromVersion null and supports shelfless placements', () => {
+    const v4Snapshot = {
+      schemaVersion: 4,
       library: {
         ...GOLDEN_V0_SNAPSHOT.library,
         cases: [
@@ -169,7 +241,7 @@ describe('migrateLibrarySnapshot', () => {
       },
     };
 
-    const result = migrateLibrarySnapshot(v3Snapshot);
+    const result = migrateLibrarySnapshot(v4Snapshot);
     expect(result.migratedFromVersion).toBeNull();
     expect(result.library.cases[1].shelves).toEqual([]);
     expect(result.library.books[1].placement).toEqual({

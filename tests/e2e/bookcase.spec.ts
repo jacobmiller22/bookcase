@@ -275,7 +275,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       schemaVersion: number;
       library: { name: string; books: unknown[] };
     };
-    expect(parsedBackup.schemaVersion).toBe(3);
+    expect(parsedBackup.schemaVersion).toBe(4);
     expect(parsedBackup.library.name).toBe('My Home Library');
     expect(parsedBackup.library.books).toHaveLength(1);
 
@@ -862,29 +862,54 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
     await expect(page.getByTestId('cases-list')).toContainText('Desk Stack');
 
-    // 6. Add a shelf later to Nightstand -> both shelf & "Not on a Shelf" render, then move book onto shelf
+    // 6. Add first shelf "Top Tier" to Nightstand -> transforms to ShelvedBookCase and auto-moves books onto it
     await page.getByTestId('cases-list').getByText('Nightstand').click();
     await page.getByTestId('add-shelf-button').click();
+    await expect(page.getByTestId('first-shelf-migration-note')).toContainText(
+      'Your 1 book in Nightstand will move onto this shelf.',
+    );
     await page.getByTestId('new-shelf-input').fill('Top Tier');
     await page.getByTestId('new-shelf-submit').click();
 
-    await expect(page.getByTestId('shelves-list')).toContainText('Top Tier');
-    await expect(page.getByTestId('case-direct-books')).toContainText('Not on a Shelf');
-    await expect(page.getByTestId('case-direct-books')).toContainText(
-      'Designing Data-Intensive Applications',
-    );
-
-    await page.getByTestId('move-direct-books-button').click();
-    await page.getByTestId('shelf-picker-cases').getByText('Top Tier').click();
-
+    await expect(page.getByTestId('toast-banner')).toContainText('Moved 1 book onto "Top Tier"');
     await expect(page.getByTestId('case-direct-books')).toHaveCount(0);
-    await page.getByTestId('shelves-list').getByText('Top Tier').click();
+    await expect(page.getByTestId('shelves-list')).toContainText('Top Tier');
     await expect(page.getByTestId('shelves-list')).toContainText(
       'Designing Data-Intensive Applications',
     );
     await expect(page.getByTestId('shelves-list')).toContainText('#1');
 
-    // 7. Delete shelfless "Desk Stack" safely -> Effective Java moves to Unorganized
+    // Verify location in BookDetailSheet and that ShelfPickerSheet has no "Directly in case" option for shelved cases
+    await page
+      .getByTestId('shelves-list')
+      .getByText('Designing Data-Intensive Applications')
+      .click();
+    await expect(page.getByTestId('book-detail-location')).toHaveText('Nightstand › Top Tier · #1');
+    await page.getByTestId('book-detail-place-move').click();
+    await expect(page.getByTestId('shelf-picker-cases')).toContainText('Top Tier');
+    await expect(page.getByTestId('shelf-picker-cases')).not.toContainText(
+      'Directly in case (no shelf)',
+    );
+    await page
+      .getByTestId('shelf-picker-sheet')
+      .getByRole('button', { name: /Close/i })
+      .click();
+
+    // 7. Delete last remaining shelf "Top Tier" safely -> reverts Nightstand to shelfless keeping book inside
+    await page.getByRole('button', { name: 'Delete Top Tier' }).click();
+    await expect(page.getByTestId('delete-confirm-sheet')).toContainText(
+      'Keep books in Nightstand',
+    );
+    await page.getByTestId('delete-confirm-button').click();
+
+    await expect(page.getByTestId('shelves-list')).toHaveCount(0);
+    await expect(page.getByTestId('case-direct-books')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('case-direct-books')).toContainText('#1');
+    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
+
+    // 8. Delete shelfless "Desk Stack" safely -> Effective Java moves to Unorganized
     await page.getByTestId('back-to-cases').click();
     await page.getByTestId('cases-list').getByText('Desk Stack').click();
     await page.getByTestId('delete-active-case-button').click();
