@@ -131,10 +131,12 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
   const sessionRef = useRef<ScannerSession | null>(null);
+  const startRequestIdRef = useRef(0);
   const isProcessingRef = useRef(false);
   const isPausedRef = useRef(isScannerPaused);
 
   const [isScanning, setIsScanning] = useState(false);
+  const [isStartingCamera, setIsStartingCamera] = useState(true);
   const [scannerError, setScannerError] = useState<ScannerError | null>(null);
   const [isManualIsbnOpen, setIsManualIsbnOpen] = useState(false);
   const [manualIsbn, setManualIsbn] = useState('');
@@ -174,9 +176,11 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   }, [isManualIsbnOpen]);
 
   const stopCamera = useCallback(() => {
+    startRequestIdRef.current += 1;
     sessionRef.current?.stop();
     sessionRef.current = null;
     setIsScanning(false);
+    setIsStartingCamera(false);
     setLowConfidenceCandidate(null);
   }, []);
 
@@ -303,7 +307,15 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const startCamera = useCallback(async () => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
+
+    const requestId = startRequestIdRef.current + 1;
+    startRequestIdRef.current = requestId;
+    sessionRef.current?.stop();
+    sessionRef.current = null;
+
     haptics.unlock();
+    setIsScanning(false);
+    setIsStartingCamera(true);
     setScannerError(null);
     setCapturedFrameUrl(null);
     setDetectedIsbn(null);
@@ -311,40 +323,54 @@ export const ScanTab: React.FC<ScanTabProps> = ({
     setLowConfidenceCandidate(null);
     setScannedBookId(null);
     setScannedIsbn(null);
-    stopCamera();
 
+    let didError = false;
     try {
       const session = await barcodeScanner.start(videoEl, {
         onBarcode: (rawValue) => {
+          if (startRequestIdRef.current !== requestId) return;
           handleCameraBarcodeRef.current(rawValue);
         },
         onCandidate: (candidate) => {
+          if (startRequestIdRef.current !== requestId) return;
           handleCameraCandidateRef.current(candidate);
         },
         onError: (err) => {
+          didError = true;
+          if (startRequestIdRef.current !== requestId) return;
           setScannerError(err);
           setIsScanning(false);
+          setIsStartingCamera(false);
           setLowConfidenceCandidate(null);
         },
       });
+      if (startRequestIdRef.current !== requestId || didError) {
+        session.stop();
+        return;
+      }
       sessionRef.current = session;
       setIsScanning(true);
+      setIsStartingCamera(false);
     } catch (err) {
+      if (startRequestIdRef.current !== requestId) return;
       setScannerError({
         code: 'CAMERA_ERROR',
         message:
           err instanceof Error ? err.message : 'Unable to start camera viewfinder.',
       });
       setIsScanning(false);
+      setIsStartingCamera(false);
     }
-  }, [barcodeScanner, haptics, stopCamera]);
+  }, [barcodeScanner, haptics]);
 
   useEffect(() => {
+    void startCamera();
     return () => {
+      startRequestIdRef.current += 1;
       sessionRef.current?.stop();
       sessionRef.current = null;
     };
-  }, []);
+  }, [startCamera]);
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -394,10 +420,11 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   return (
     <div className="space-y-4 p-4" data-testid="scan-tab">
       <div
+        data-testid="scan-stage"
         className={
           scannedBook
             ? 'relative w-full'
-            : 'relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-slate-300 bg-slate-950'
+            : 'relative h-[196px] w-full overflow-hidden rounded-2xl border border-slate-300 bg-slate-950'
         }
       >
         <video
@@ -415,10 +442,10 @@ export const ScanTab: React.FC<ScanTabProps> = ({
 
         {scannedBook ? (
           <div
-            className="min-h-[196px] w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-scan-summary"
+            className="flex min-h-[196px] w-full items-center rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-scan-summary"
             data-testid="scan-result-summary"
           >
-            <div className="flex min-h-[164px] items-center justify-between gap-4">
+            <div className="flex w-full items-center justify-between gap-4">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div
                   className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-700"
@@ -554,6 +581,18 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               <div className="absolute inset-0 flex items-center justify-center">
                 {scannerError ? (
                   renderScannerFallback(scannerError)
+                ) : isStartingCamera ? (
+                  <div
+                    className="flex flex-col items-center gap-3 px-6 text-center"
+                    data-testid="scanner-starting"
+                  >
+                    <div className="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-2.5">
+                      <BarcodeGuideSvg className="h-10 w-32 text-slate-300/60" />
+                    </div>
+                    <p className="text-xs font-medium text-slate-300">
+                      Starting camera…
+                    </p>
+                  </div>
                 ) : (
                   <div className="flex flex-col items-center gap-3.5 px-6 text-center">
                     <div className="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-2.5">

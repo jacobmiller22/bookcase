@@ -136,8 +136,8 @@ describe('ScanTab', () => {
     cleanup();
   });
 
-  it('removes filler copy, shows barcode guide and compact + ISBN button by default', () => {
-    const { container } = createTestHarness();
+  it('removes filler copy, auto-starts scanning, and shows barcode guide and compact + ISBN button by default', async () => {
+    const { container, startMock } = createTestHarness();
     render(
       <AppProvider container={container}>
         <ScanTab
@@ -151,6 +151,10 @@ describe('ScanTab', () => {
       </AppProvider>,
     );
 
+    await waitFor(() => {
+      expect(startMock).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId('camera-toggle-button').textContent).toContain('Stop Scanning');
     expect(screen.queryByText(/Scan ISBN/i)).toBeNull();
     expect(screen.queryByText(/100% on-device/i)).toBeNull();
     expect(screen.queryByTestId('manual-isbn-form')).toBeNull();
@@ -174,7 +178,6 @@ describe('ScanTab', () => {
       </AppProvider>,
     );
 
-    fireEvent.click(screen.getByTestId('camera-toggle-button'));
     await waitFor(() => {
       expect(getCallbacks()).not.toBeNull();
     });
@@ -216,7 +219,6 @@ describe('ScanTab', () => {
       </AppProvider>,
     );
 
-    fireEvent.click(screen.getByTestId('camera-toggle-button'));
     await waitFor(() => {
       expect(getCallbacks()).not.toBeNull();
     });
@@ -268,7 +270,6 @@ describe('ScanTab', () => {
       </AppProvider>,
     );
 
-    fireEvent.click(screen.getByTestId('camera-toggle-button'));
     await waitFor(() => {
       expect(getCallbacks()).not.toBeNull();
     });
@@ -286,7 +287,7 @@ describe('ScanTab', () => {
   });
 
   it('opens + ISBN sheet, shows validation error on invalid ISBN, and ingests valid ISBN', async () => {
-    const { container } = createTestHarness();
+    const { container, getCallbacks, stopMock } = createTestHarness();
     render(
       <AppProvider container={container}>
         <ScanTab
@@ -300,7 +301,12 @@ describe('ScanTab', () => {
       </AppProvider>,
     );
 
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
     fireEvent.click(screen.getByTestId('open-manual-isbn-button'));
+    expect(stopMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('manual-isbn-sheet')).toBeTruthy();
 
     fireEvent.change(screen.getByTestId('manual-isbn-input'), {
@@ -321,5 +327,103 @@ describe('ScanTab', () => {
       expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
     });
     expect(screen.queryByTestId('manual-isbn-sheet')).toBeNull();
+  });
+
+  it('allows stopping auto-started scanning and restarting it manually', async () => {
+    const { container, startMock, stopMock } = createTestHarness();
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(startMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('camera-toggle-button').textContent).toContain('Stop Scanning');
+    });
+
+    fireEvent.click(screen.getByTestId('camera-toggle-button'));
+    expect(stopMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('camera-toggle-button').textContent).toContain('Start Scanning');
+
+    fireEvent.click(screen.getByTestId('camera-toggle-button'));
+    await waitFor(() => {
+      expect(startMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('camera-toggle-button').textContent).toContain('Stop Scanning');
+    });
+  });
+
+  it('shows starting indicator while camera initializes and stops late-resolving session on unmount', async () => {
+    const { container, stopMock } = createTestHarness();
+    let resolveStart!: (session: ScannerSession) => void;
+    container.barcodeScanner.start = vi.fn(
+      () =>
+        new Promise<ScannerSession>((resolve) => {
+          resolveStart = resolve;
+        }),
+    );
+
+    const { unmount } = render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(screen.getByTestId('scanner-starting')).toBeTruthy();
+    expect(screen.queryByTestId('camera-toggle-button')).toBeNull();
+
+    unmount();
+    resolveStart({ stop: stopMock });
+
+    await waitFor(() => {
+      expect(stopMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('renders error fallback instead of Stop Scanning when start invokes onError before resolving', async () => {
+    const { container, stopMock } = createTestHarness();
+    container.barcodeScanner.start = vi.fn(
+      async (_videoEl: HTMLVideoElement, callbacks: BarcodeScannerCallbacks) => {
+        callbacks.onError({
+          code: 'PERMISSION_DENIED',
+          message: 'Denied',
+        });
+        return { stop: stopMock };
+      },
+    );
+
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scanner-error')).toBeTruthy();
+    });
+    expect(screen.getByTestId('camera-toggle-button').textContent).toContain('Retry Scanning');
+    expect(screen.queryByText('Stop Scanning')).toBeNull();
+    expect(stopMock).toHaveBeenCalledTimes(1);
   });
 });

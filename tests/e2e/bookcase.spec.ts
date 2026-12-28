@@ -1051,6 +1051,31 @@ test.describe('Bookcase V0 iPhone E2E', () => {
   test('overhauls Scan view with compact viewfinder, barcode guide, + ISBN sheet, and post-scan summary actions', async ({
     page,
   }) => {
+    await page.addInitScript(() => {
+      const getUserMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        return canvas.captureStream(10);
+      };
+      if (navigator.mediaDevices) {
+        Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+          configurable: true,
+          value: getUserMedia,
+        });
+      } else {
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: { getUserMedia },
+        });
+      }
+    });
+
     await stubOpenLibraryRoutes(page);
     await page.goto('/');
 
@@ -1068,19 +1093,32 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('manual-isbn-form')).toHaveCount(0);
     await expect(page.getByTestId('open-manual-isbn-button')).toBeVisible();
 
-    // Shorter viewfinder with barcode guide SVG inside
+    // Shorter viewfinder with barcode guide SVG inside and auto-started scanning
     const viewfinder = page.getByTestId('scanner-viewfinder');
     await expect(viewfinder).toBeVisible();
     await expect(viewfinder.getByTestId('scanner-barcode-guide')).toBeVisible();
+    const toggleButton = viewfinder.getByTestId('camera-toggle-button');
+    await expect(toggleButton).toHaveText('Stop Scanning');
+    await toggleButton.click();
+    await expect(toggleButton).toHaveText('Start Scanning');
+    await toggleButton.click();
+    await expect(toggleButton).toHaveText('Stop Scanning');
     const vfBox = await viewfinder.boundingBox();
     expect(vfBox).not.toBeNull();
     expect(vfBox!.width / vfBox!.height).toBeGreaterThan(1.55);
+    const liveStageBox = await page.getByTestId('scan-stage').boundingBox();
 
     // Lookup via + ISBN sheet -> transitions to scan-result-summary
     await lookupManualIsbn(page, ISBN_1);
 
     const summary = page.getByTestId('scan-result-summary');
     await expect(summary).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await summary.boundingBox();
+        return box ? Math.abs(liveStageBox!.height - box.height) : Infinity;
+      })
+      .toBeLessThanOrEqual(1);
     await expect(page.getByTestId('scanner-viewfinder')).toHaveCount(0);
     await expect(page.getByTestId('scan-result-isbn')).toContainText(ISBN_1);
     await expect(page.getByTestId('scan-result-title')).toHaveText(
@@ -1128,10 +1166,13 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
     await expect(page.getByTestId('toast-banner')).toContainText('Living Room › Top Shelf');
 
-    // Scan another resets summary back to viewfinder
+    // Scan another resets summary back to viewfinder and restarts scanning
     await page.getByTestId('scan-result-scan-another-button').click();
     await expect(page.getByTestId('scan-result-summary')).toHaveCount(0);
     await expect(page.getByTestId('scanner-viewfinder')).toBeVisible();
+    await expect(
+      page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
+    ).toHaveText('Stop Scanning');
   });
 });
 
