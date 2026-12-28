@@ -1,54 +1,52 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookCoverPoster } from './BookCoverPoster';
 import {
   computeBookSpineDepth,
   formatSpineAuthor,
   useBook3DPalette,
 } from './book3dAppearance';
+import {
+  BOOK_3D_POSE_ANGLES,
+  type Book3DPose,
+  type Book3DPhysicsState,
+  DEFAULT_BOOK_3D_SNAP_POSES,
+  DRAG_DEG_PER_PX,
+  type PointerAngleSample,
+  classifyPoseFromAngle,
+  computeReleaseVelocity,
+  createSpringPhysicsAnimation,
+  createSwipePhysicsAnimation,
+  nearestEquivalentAngle,
+  normalizeAngle360,
+  recordPointerSample,
+  stepBook3DPhysics,
+} from './book3dPhysics';
 import { useResolvedCoverUrl } from './useResolvedCoverUrl';
 
-export type Book3DPose = 'cover' | 'angled' | 'spine' | 'back' | 'pages';
-
-export const BOOK_3D_POSE_ANGLES: Record<Book3DPose, number> = {
-  cover: 0,
-  angled: 26,
-  spine: 88,
-  back: 180,
-  pages: 272,
+export {
+  BOOK_3D_POSE_ANGLES,
+  type Book3DPose,
+  DEFAULT_BOOK_3D_SNAP_POSES,
+  classifyPoseFromAngle,
+  nearestEquivalentAngle,
+  normalizeAngle360,
 };
 
 const POSE_CYCLE: readonly Book3DPose[] = ['angled', 'spine', 'back', 'pages'];
-
-export function normalizeAngle360(angle: number): number {
-  const mod = ((angle % 360) + 360) % 360;
-  return mod === 360 ? 0 : mod;
-}
-
-export function nearestEquivalentAngle(
-  current: number,
-  targetDeg: number,
-): number {
-  const currNorm = normalizeAngle360(current);
-  const targetNorm = normalizeAngle360(targetDeg);
-  let delta = targetNorm - currNorm;
-  if (delta > 180) delta -= 360;
-  if (delta < -180) delta += 360;
-  return current + delta;
-}
-
-export function classifyPoseFromAngle(angle: number): Book3DPose {
-  const a = normalizeAngle360(angle);
-  if (a >= 55 && a < 130) return 'spine';
-  if (a >= 130 && a < 230) return 'back';
-  if (a >= 230 && a < 310) return 'pages';
-  return 'angled';
-}
 
 function stepPose(currentPose: Book3DPose, direction: 1 | -1): Book3DPose {
   const normalized = currentPose === 'cover' ? 'angled' : currentPose;
   const idx = POSE_CYCLE.indexOf(normalized);
   const nextIdx = (idx + direction + POSE_CYCLE.length) % POSE_CYCLE.length;
   return POSE_CYCLE[nextIdx] ?? 'angled';
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 export interface Book3DProps {
@@ -62,6 +60,7 @@ export interface Book3DProps {
   readonly defaultPose?: Book3DPose;
   readonly rotationY?: number;
   readonly interactive?: boolean;
+  readonly snapPoses?: readonly Book3DPose[];
   readonly onPoseChange?: (pose: Book3DPose) => void;
   readonly onRotationChange?: (angle: number) => void;
   readonly tone?: 'dark' | 'light';
@@ -74,6 +73,7 @@ interface PointerDragState {
   readonly startX: number;
   readonly startAngle: number;
   didDrag: boolean;
+  samples: PointerAngleSample[];
 }
 
 export const Book3D: React.FC<Book3DProps> = ({
@@ -87,6 +87,7 @@ export const Book3D: React.FC<Book3DProps> = ({
   defaultPose = 'angled',
   rotationY,
   interactive = false,
+  snapPoses = DEFAULT_BOOK_3D_SNAP_POSES,
   onPoseChange,
   onRotationChange,
   tone = 'dark',
@@ -101,12 +102,33 @@ export const Book3D: React.FC<Book3DProps> = ({
     () => rotationY ?? BOOK_3D_POSE_ANGLES[effectivePose],
   );
   const [isDragging, setIsDragging] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(false);
+
   const dragRef = useRef<PointerDragState | null>(null);
+  const angleRef = useRef<number>(angle);
+  const physicsRef = useRef<Book3DPhysicsState | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const lastFrameMsRef = useRef<number>(0);
 
   if (pose !== undefined && pose !== lastSyncedPose) {
     setLastSyncedPose(pose);
     setAngle(nearestEquivalentAngle(angle, BOOK_3D_POSE_ANGLES[pose]));
   }
+
+  useEffect(() => {
+    angleRef.current = angle;
+  }, [angle]);
+
+  const stopAnimation = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    physicsRef.current = null;
+    setIsAnimating(false);
+  }, []);
+
+  useEffect(() => stopAnimation, [stopAnimation]);
 
   const currentAngle =
     rotationY !== undefined ? (isDragging ? angle : rotationY) : angle;
@@ -129,31 +151,77 @@ export const Book3D: React.FC<Book3DProps> = ({
   const isCompact = W <= 104;
   const isLightTone = tone === 'light';
 
-  const commitPoseAndAngle = (nextPose: Book3DPose, nextAngle: number) => {
-    setLastSyncedPose(nextPose);
+  const startPhysicsAnimation = (nextState: Book3DPhysicsState) => {
+    setLastSyncedPose(nextState.targetPose);
     if (pose === undefined) {
-      setInternalPose(nextPose);
+      setInternalPose(nextState.targetPose);
     }
-    setAngle(nextAngle);
-    onPoseChange?.(nextPose);
-    onRotationChange?.(normalizeAngle360(nextAngle));
+    onPoseChange?.(nextState.targetPose);
+
+    if (rotationY !== undefined || prefersReducedMotion() || nextState.done) {
+      stopAnimation();
+      angleRef.current = nextState.targetAngle;
+      setAngle(nextState.targetAngle);
+      onRotationChange?.(normalizeAngle360(nextState.targetAngle));
+      return;
+    }
+
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+
+    physicsRef.current = nextState;
+    setIsAnimating(true);
+    lastFrameMsRef.current = performance.now();
+
+    const tick = (nowMs: number) => {
+      const current = physicsRef.current;
+      if (!current) return;
+
+      const dtSec = (nowMs - lastFrameMsRef.current) / 1000;
+      lastFrameMsRef.current = nowMs;
+
+      const stepped = stepBook3DPhysics(current, dtSec);
+      physicsRef.current = stepped;
+      angleRef.current = stepped.angle;
+      setAngle(stepped.angle);
+      onRotationChange?.(normalizeAngle360(stepped.angle));
+
+      if (stepped.done) {
+        physicsRef.current = null;
+        rafIdRef.current = null;
+        setIsAnimating(false);
+        return;
+      }
+
+      rafIdRef.current = requestAnimationFrame(tick);
+    };
+
+    rafIdRef.current = requestAnimationFrame(tick);
   };
 
   const rotateToPose = (nextPose: Book3DPose) => {
+    const liveAngle = rotationY !== undefined ? rotationY : angleRef.current;
     const nextAngle = nearestEquivalentAngle(
-      currentAngle,
+      liveAngle,
       BOOK_3D_POSE_ANGLES[nextPose],
     );
-    commitPoseAndAngle(nextPose, nextAngle);
+    startPhysicsAnimation(
+      createSpringPhysicsAnimation(liveAngle, 0, nextPose, nextAngle),
+    );
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive) return;
+    const liveAngle = rotationY !== undefined ? rotationY : angleRef.current;
+    stopAnimation();
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
-      startAngle: currentAngle,
+      startAngle: liveAngle,
       didDrag: false,
+      samples: [{ angle: liveAngle, timeMs: performance.now() }],
     };
     if (typeof e.currentTarget.setPointerCapture === 'function') {
       try {
@@ -174,7 +242,13 @@ export const Book3D: React.FC<Book3DProps> = ({
       setIsDragging(true);
     }
     if (state.didDrag) {
-      const nextAngle = state.startAngle + dx * 0.9;
+      const nextAngle = state.startAngle + dx * DRAG_DEG_PER_PX;
+      state.samples = recordPointerSample(
+        state.samples,
+        nextAngle,
+        performance.now(),
+      );
+      angleRef.current = nextAngle;
       setAngle(nextAngle);
       onRotationChange?.(normalizeAngle360(nextAngle));
     }
@@ -199,15 +273,24 @@ export const Book3D: React.FC<Book3DProps> = ({
     setIsDragging(false);
 
     if (cancelled) {
+      angleRef.current = state.startAngle;
       setAngle(state.startAngle);
       return;
     }
 
     if (state.didDrag) {
+      const now = performance.now();
       const dx = e.clientX - state.startX;
-      const finalAngle = state.startAngle + dx * 0.9;
-      const nextPose = classifyPoseFromAngle(finalAngle);
-      commitPoseAndAngle(nextPose, finalAngle);
+      const finalDragAngle = state.startAngle + dx * DRAG_DEG_PER_PX;
+      const lastSample = state.samples[state.samples.length - 1];
+      const samples =
+        lastSample && finalDragAngle === lastSample.angle
+          ? state.samples
+          : recordPointerSample(state.samples, finalDragAngle, now);
+      const releaseVelocity = computeReleaseVelocity(samples, now);
+      startPhysicsAnimation(
+        createSwipePhysicsAnimation(finalDragAngle, releaseVelocity, snapPoses),
+      );
     } else {
       rotateToPose(stepPose(effectivePose, 1));
     }
@@ -278,14 +361,17 @@ export const Book3D: React.FC<Book3DProps> = ({
           transform: 'translateX(-50%)',
           opacity: 0.52 - edgeFactor * 0.12,
         }}
-        className={`pointer-events-none absolute -bottom-3 rounded-full blur-md transition-all duration-500 ${
-          isLightTone ? 'bg-slate-900/30' : 'bg-black/70'
-        }`}
+        className={`pointer-events-none absolute -bottom-3 rounded-full blur-md ${
+          isDragging || isAnimating
+            ? 'transition-none'
+            : 'transition-all duration-500'
+        } ${isLightTone ? 'bg-slate-900/30' : 'bg-black/70'}`}
       />
 
       {/* 3D Pivot Body */}
       <div
         data-dragging={isDragging ? 'true' : 'false'}
+        data-animating={isAnimating ? 'true' : 'false'}
         style={{
           width: W,
           height: H,

@@ -123,7 +123,8 @@ body {
   transition: transform 620ms var(--ios-spring);
 }
 
-.book-3d-body[data-dragging="true"] {
+.book-3d-body[data-dragging="true"],
+.book-3d-body[data-animating="true"] {
   transition: none;
 }
 

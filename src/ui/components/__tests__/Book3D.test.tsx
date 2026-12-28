@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { CoverCachePort } from '../../../ports/CoverCachePort';
@@ -173,7 +173,7 @@ describe('Book3D', () => {
     expect(screen.getByTestId('book-3d').getAttribute('data-rotation-y')).toBe('0');
   });
 
-  it('supports full 360-degree free pointer drag, tap cycling, and bidirectional keyboard stepping', () => {
+  it('supports faster drag sensitivity, inertia flicks, snap-wobble to 3 presets, mid-flight grab, tap cycling, and keyboard stepping', () => {
     if (typeof globalThis.PointerEvent === 'undefined') {
       class TestPointerEvent extends MouseEvent {
         readonly pointerId: number;
@@ -184,6 +184,27 @@ describe('Book3D', () => {
       }
       vi.stubGlobal('PointerEvent', TestPointerEvent);
     }
+
+    let nowMs = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const flushAnimationFrames = (maxFrames = 240) => {
+      for (let i = 0; i < maxFrames && rafQueue.length > 0; i++) {
+        const cb = rafQueue.shift();
+        if (!cb) break;
+        nowMs += 16;
+        act(() => {
+          cb(nowMs);
+        });
+      }
+    };
 
     const coverCache = createFakeCoverCache();
     const onPoseChange = vi.fn();
@@ -201,6 +222,7 @@ describe('Book3D', () => {
     );
 
     const root = screen.getByTestId('book-3d');
+    const body = root.querySelector('.book-3d-body') as HTMLElement;
     expect(root.getAttribute('data-horizontal-scroll')).toBe('true');
     expect(root.getAttribute('draggable')).toBe('false');
     expect(root.getAttribute('data-pose')).toBe('angled');
@@ -214,32 +236,104 @@ describe('Book3D', () => {
     fireEvent.pointerDown(root, { pointerId: 1, clientX: 100 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 100 });
     expect(root.getAttribute('data-pose')).toBe('spine');
+    flushAnimationFrames();
+    expect(root.getAttribute('data-rotation-y')).toBe('88');
 
     fireEvent.pointerDown(root, { pointerId: 1, clientX: 100 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 100 });
     expect(root.getAttribute('data-pose')).toBe('back');
+    flushAnimationFrames();
+    expect(root.getAttribute('data-rotation-y')).toBe('180');
 
     fireEvent.pointerDown(root, { pointerId: 1, clientX: 100 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 100 });
     expect(root.getAttribute('data-pose')).toBe('pages');
+    flushAnimationFrames();
+    expect(root.getAttribute('data-rotation-y')).toBe('272');
 
     fireEvent.pointerDown(root, { pointerId: 1, clientX: 100 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 100 });
     expect(root.getAttribute('data-pose')).toBe('angled');
+    flushAnimationFrames();
+    expect(root.getAttribute('data-rotation-y')).toBe('26');
 
     // Keyboard ArrowLeft steps backward angled -> pages; ArrowRight steps forward pages -> angled
     fireEvent.keyDown(root, { key: 'ArrowLeft' });
     expect(root.getAttribute('data-pose')).toBe('pages');
+    flushAnimationFrames();
     fireEvent.keyDown(root, { key: 'ArrowRight' });
     expect(root.getAttribute('data-pose')).toBe('angled');
+    flushAnimationFrames();
 
-    // Unclamped 360-degree pointer drag: dragging +260px from 26deg -> 26 + 234 = 260deg (pages), stays at 260deg
+    // Faster drag sensitivity (1.45 deg/px): +100px from 26deg -> 171deg
     fireEvent.pointerDown(root, { pointerId: 2, clientX: 100 });
-    fireEvent.pointerMove(root, { pointerId: 2, clientX: 360 });
-    expect(root.getAttribute('data-rotation-y')).toBe('260');
-    fireEvent.pointerUp(root, { pointerId: 2, clientX: 360 });
-    expect(root.getAttribute('data-rotation-y')).toBe('260');
-    expect(root.getAttribute('data-pose')).toBe('pages');
-    expect(onPoseChange).toHaveBeenLastCalledWith('pages');
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 2, clientX: 200 });
+    expect(root.getAttribute('data-rotation-y')).toBe('171');
+    // Pause > 90ms so release velocity is zero -> snaps to nearest preset (180 / back)
+    nowMs += 150;
+    fireEvent.pointerUp(root, { pointerId: 2, clientX: 200 });
+    expect(body.getAttribute('data-animating')).toBe('true');
+    flushAnimationFrames();
+    expect(body.getAttribute('data-animating')).toBe('false');
+    expect(root.getAttribute('data-pose')).toBe('back');
+    expect(root.getAttribute('data-rotation-y')).toBe('180');
+
+    // Timed high-force flick adjusts force to coast and always land on front (angled / 26deg)
+    fireEvent.pointerDown(root, { pointerId: 3, clientX: 100 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 3, clientX: 160 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 3, clientX: 230 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 3, clientX: 300 });
+    nowMs += 8;
+    fireEvent.pointerUp(root, { pointerId: 3, clientX: 300 });
+    expect(body.getAttribute('data-animating')).toBe('true');
+    expect(root.getAttribute('data-pose')).toBe('angled');
+
+    // Mid-flight grab cancels animation and captures live angle
+    for (let i = 0; i < 4; i++) {
+      const cb = rafQueue.shift();
+      if (cb) {
+        nowMs += 16;
+        act(() => cb(nowMs));
+      }
+    }
+    const midAngle = root.getAttribute('data-rotation-y');
+    fireEvent.pointerDown(root, { pointerId: 4, clientX: 200 });
+    expect(body.getAttribute('data-animating')).toBe('false');
+    expect(root.getAttribute('data-rotation-y')).toBe(midAngle);
+
+    // Gentle below-threshold release from mid-flight grab settles onto nearest preset (front, spine, or back)
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 4, clientX: 215 });
+    nowMs += 16;
+    fireEvent.pointerUp(root, { pointerId: 4, clientX: 215 });
+    flushAnimationFrames();
+
+    expect(['angled', 'spine', 'back']).toContain(
+      root.getAttribute('data-pose'),
+    );
+    expect(['26', '88', '180']).toContain(
+      root.getAttribute('data-rotation-y'),
+    );
+    expect(onPoseChange).toHaveBeenLastCalledWith(
+      root.getAttribute('data-pose'),
+    );
+
+    // High-force flick from spine (88deg) also lands on front (angled / 26deg)
+    fireEvent.pointerDown(root, { pointerId: 5, clientX: 100 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 5, clientX: 160 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 5, clientX: 230 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 5, clientX: 300 });
+    nowMs += 8;
+    fireEvent.pointerUp(root, { pointerId: 5, clientX: 300 });
+    flushAnimationFrames();
+    expect(root.getAttribute('data-pose')).toBe('angled');
+    expect(root.getAttribute('data-rotation-y')).toBe('26');
   });
 });

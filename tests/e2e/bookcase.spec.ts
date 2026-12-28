@@ -1538,6 +1538,27 @@ test.describe('Library View Switcher E2E', () => {
     await heroBook3d.click();
     await expect(heroBook3d).toHaveAttribute('data-pose', 'angled');
 
+    // Swipe flick across hero Book3D spins with inertia and snap-wobbles into one of the 3 presets
+    const heroBox = await heroBook3d.boundingBox();
+    expect(heroBox).not.toBeNull();
+    const startX = heroBox!.x + heroBox!.width * 0.2;
+    const endX = heroBox!.x + heroBox!.width * 0.95;
+    const midY = heroBox!.y + heroBox!.height * 0.5;
+    await page.mouse.move(startX, midY);
+    await page.mouse.down();
+    await page.mouse.move(endX, midY, { steps: 6 });
+    await page.mouse.up();
+
+    await expect(heroBook3d.locator('.book-3d-body')).toHaveAttribute(
+      'data-animating',
+      'false',
+      { timeout: 5000 },
+    );
+    const settledPose = await heroBook3d.getAttribute('data-pose');
+    const settledRot = await heroBook3d.getAttribute('data-rotation-y');
+    expect(['angled', 'spine', 'back']).toContain(settledPose);
+    expect(['26', '88', '180']).toContain(settledRot);
+
     await expect(page.getByTestId('showcase-row-continue-reading')).toBeVisible();
     await expect(page.getByTestId('showcase-row-recently-added')).toBeVisible();
 
