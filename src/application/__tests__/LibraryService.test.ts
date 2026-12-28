@@ -10,6 +10,7 @@ import {
   InvalidLibrarySnapshotError,
   ShelfRequiredError,
 } from '../../domain/errors';
+import { createPreviewSeedLibrary } from '../../domain/previewSeed';
 import { DEFAULT_OWNER_ID, LibraryService } from '../LibraryService';
 
 function createTestService() {
@@ -345,5 +346,54 @@ describe('LibraryService', () => {
     expect(restored.cases[0].shelves).toEqual([]);
     expect(service.getDirectBooksInCase(caseId)).toHaveLength(1);
     expect(service.getUnorganizedBooks()).toHaveLength(1);
+  });
+
+  it('uses createInitialLibrary when repository is empty without overwriting existing libraries', () => {
+    const repository = new InMemoryLibraryRepository();
+    const catalog = new FakeBookCatalog();
+    const clock = new FixedClock('2026-12-28T12:00:00.000Z');
+    const idGenerator = new SequentialIdGenerator('seed');
+
+    const seededService = new LibraryService({
+      repository,
+      catalog,
+      clock,
+      idGenerator,
+      createInitialLibrary: createPreviewSeedLibrary,
+    });
+
+    expect(seededService.getLibrary().cases.length).toBeGreaterThan(0);
+    expect(seededService.getLibrary().books.length).toBeGreaterThan(0);
+    expect(repository.load(DEFAULT_OWNER_ID)?.books.length).toBe(
+      seededService.getLibrary().books.length,
+    );
+
+    // Resetting library persists an empty library; reloading must preserve that empty state
+    seededService.resetLibrary();
+    expect(seededService.getLibrary().books).toHaveLength(0);
+
+    const reloadedService = new LibraryService({
+      repository,
+      catalog,
+      clock,
+      idGenerator,
+      createInitialLibrary: createPreviewSeedLibrary,
+    });
+    expect(reloadedService.getLibrary().books).toHaveLength(0);
+    expect(reloadedService.getLibrary().cases).toHaveLength(0);
+  });
+
+  it('seedPreviewLibrary replaces the current library, persists it, and notifies subscribers', () => {
+    const { service, repository } = createTestService();
+    expect(service.getLibrary().books).toHaveLength(0);
+
+    const listener = vi.fn();
+    service.subscribe(listener);
+
+    const seeded = service.seedPreviewLibrary();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(seeded.cases.length).toBeGreaterThan(0);
+    expect(seeded.books.length).toBeGreaterThan(0);
+    expect(repository.load(DEFAULT_OWNER_ID)).toEqual(seeded);
   });
 });

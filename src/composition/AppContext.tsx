@@ -56,6 +56,10 @@ export function useCoverCache(): CoverCachePort {
   return useAppContainer().coverCache;
 }
 
+export function useIsPreview(): boolean {
+  return useAppContainer().isPreview;
+}
+
 export function useLibrary(): Library {
   const libraryService = useLibraryService();
   return useSyncExternalStore(

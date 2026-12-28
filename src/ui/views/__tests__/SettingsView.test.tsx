@@ -17,8 +17,46 @@ const TEST_LIBRARY: Library = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-function createTestContainer(appUpdater: AppUpdatePort) {
+function createTestContainer(
+  appUpdater: AppUpdatePort,
+  options?: { readonly isPreview?: boolean; readonly seededLibrary?: Library },
+) {
   const renameLibrary = vi.fn();
+  const seedPreviewLibrary = vi.fn(
+    () =>
+      options?.seededLibrary ?? {
+        ...TEST_LIBRARY,
+        cases: [
+          {
+            id: 'case-1',
+            name: 'Living Room',
+            order: 1,
+            shelves: [],
+          },
+        ],
+        books: [
+          {
+            id: 'book-1',
+            isbn13: null,
+            isbn10: null,
+            title: 'Sample Book',
+            authors: ['Sample Author'],
+            coverUrl: null,
+            publishedYear: 2024,
+            pageCount: 200,
+            placement: null,
+            reading: {
+              status: 'unread',
+              progress: null,
+              startedAt: null,
+              finishedAt: null,
+              updatedAt: null,
+            },
+            addedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+      },
+  );
   const libraryService = {
     getLibrary: () => TEST_LIBRARY,
     subscribe: () => () => {},
@@ -26,6 +64,7 @@ function createTestContainer(appUpdater: AppUpdatePort) {
     exportBackupJson: vi.fn(() => '{}'),
     importBackupJson: vi.fn(() => TEST_LIBRARY),
     resetLibrary: vi.fn(),
+    seedPreviewLibrary,
   } as unknown as AppContainer['libraryService'];
 
   const container: AppContainer = {
@@ -56,9 +95,10 @@ function createTestContainer(appUpdater: AppUpdatePort) {
       prefetchCovers: vi.fn(async () => undefined),
       clear: vi.fn(async () => undefined),
     },
+    isPreview: options?.isPreview ?? false,
   };
 
-  return { container, renameLibrary };
+  return { container, renameLibrary, seedPreviewLibrary };
 }
 
 describe('SettingsView', () => {
@@ -210,5 +250,43 @@ describe('SettingsView', () => {
     expect(
       (screen.getByTestId('check-for-updates-button') as HTMLButtonElement).disabled,
     ).toBe(false);
+  });
+
+  it('hides preview controls when isPreview is false', () => {
+    const { container } = createTestContainer(
+      { checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })) },
+      { isPreview: false },
+    );
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    expect(screen.queryByTestId('settings-preview-data')).toBeNull();
+    expect(screen.queryByTestId('app-preview-badge')).toBeNull();
+  });
+
+  it('shows preview controls and reseeds sample library when isPreview is true', () => {
+    const { container, seedPreviewLibrary } = createTestContainer(
+      { checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })) },
+      { isPreview: true },
+    );
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    expect(screen.getByTestId('settings-preview-data')).toBeTruthy();
+    expect(screen.getByTestId('app-preview-badge').textContent).toBe('Preview');
+
+    fireEvent.click(screen.getByTestId('preview-reseed-button'));
+    expect(seedPreviewLibrary).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('preview-reseed-status').textContent).toContain(
+      'Loaded sample library (1 cases, 1 books).',
+    );
   });
 });

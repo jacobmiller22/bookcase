@@ -102,6 +102,7 @@ function createTestContainer(library: Library): AppContainer {
       prefetchCovers: vi.fn(async () => undefined),
       clear: vi.fn(async () => undefined),
     },
+    isPreview: false,
   };
 }
 

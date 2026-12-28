@@ -1786,4 +1786,58 @@ test.describe('Library View Switcher E2E', () => {
     expect(restoredState.overflow).toBe('');
     expect(restoredState.scrollY).toBe(initialScrollY);
   });
+
+  test('auto-seeds preview environment on first visit, preserves deletes across reload, and reseeds from Settings', async ({
+    page,
+  }) => {
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      await route.fulfill({ status: 404, body: '' });
+    });
+
+    // 1. Fresh visit to ?preview=1 seeds cases, unorganized books, showcase, and grid
+    await page.goto('/?preview=1');
+    await expect(page.getByTestId('cases-list')).toContainText('Living Room');
+    await expect(page.getByTestId('cases-list')).toContainText('Home Office');
+    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toBeVisible();
+
+    // Switch to Showcase view and verify hero + rows
+    await page.getByTestId('library-view-showcase').click();
+    await expect(page.getByTestId('showcase-hero')).toBeVisible();
+    await expect(page.getByTestId('showcase-hero')).toContainText('Project Hail Mary');
+    await expect(page.getByTestId('showcase-row-continue-reading')).toBeVisible();
+
+    // Switch to Grid view and verify reading status filters
+    await page.getByTestId('library-view-grid').click();
+    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 19 of 19 books');
+    await page.getByTestId('grid-filter-reading').click();
+    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 4 of 19 books');
+    await page.getByTestId('library-view-cases').click();
+
+    // 2. Delete entire library via Settings and reload -> stays empty (no re-seed on reload)
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await expect(page.getByTestId('app-preview-badge')).toHaveText('Preview');
+    await expect(page.getByTestId('settings-preview-data')).toBeVisible();
+
+    await page.getByTestId('danger-delete-library-trigger').click();
+    await page.getByTestId('danger-delete-phrase-input').fill('delete entire library');
+    await page.getByTestId('danger-delete-confirm-button').click();
+
+    await expect(page.getByText('No bookcases yet')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('No bookcases yet')).toBeVisible();
+
+    // 3. Reset to Sample Library from Settings restores all seeded data
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await page.getByTestId('preview-reseed-button').click();
+    await expect(page.getByTestId('preview-reseed-status')).toContainText(
+      'Loaded sample library (3 cases, 19 books).',
+    );
+
+    await navigateViaSidebar(page, 'sidebar-nav-library');
+    await expect(page.getByTestId('cases-list')).toContainText('Living Room');
+    await expect(page.getByTestId('cases-list')).toContainText('Home Office');
+    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
+    await expect(page.getByTestId('unorganized-bookshelf-card')).toBeVisible();
+  });
 });

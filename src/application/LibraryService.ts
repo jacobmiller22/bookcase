@@ -42,6 +42,7 @@ import type {
   ReadingStats,
   ReadingStatus,
 } from '../domain/models';
+import { createPreviewSeedLibrary } from '../domain/previewSeed';
 import { validatePageCount } from '../domain/reading';
 import type { BookCatalogPort } from '../ports/BookCatalogPort';
 import type { LibraryRepositoryPort } from '../ports/LibraryRepositoryPort';
@@ -85,6 +86,11 @@ export interface LibraryServiceDeps {
   readonly clock: ClockPort;
   readonly idGenerator: IdGeneratorPort;
   readonly ownerId?: string;
+  readonly createInitialLibrary?: (params: {
+    readonly id: string;
+    readonly ownerId: string;
+    readonly now: string;
+  }) => Library;
 }
 
 export class LibraryService {
@@ -106,12 +112,17 @@ export class LibraryService {
     if (loaded) {
       this.library = loaded;
     } else {
-      this.library = createEmptyLibrary({
+      const initialParams = {
         id: this.idGenerator.nextId(),
         ownerId,
-        name: 'My Library',
         now: this.clock.nowIso(),
-      });
+      };
+      this.library = deps.createInitialLibrary
+        ? deps.createInitialLibrary(initialParams)
+        : createEmptyLibrary({
+            ...initialParams,
+            name: 'My Library',
+          });
       this.repository.save(this.library);
     }
   }
@@ -193,6 +204,16 @@ export class LibraryService {
   resetLibrary(): Library {
     return this.commit(
       resetLibrary(this.library, {
+        now: this.clock.nowIso(),
+      }),
+    );
+  }
+
+  seedPreviewLibrary(): Library {
+    return this.commit(
+      createPreviewSeedLibrary({
+        id: this.library.id,
+        ownerId: this.library.ownerId,
         now: this.clock.nowIso(),
       }),
     );

@@ -120,6 +120,7 @@ function createTestHarness() {
       checkForUpdate: async () => ({ status: 'up_to_date' }),
     },
     coverCache,
+    isPreview: false,
   };
 
   return {

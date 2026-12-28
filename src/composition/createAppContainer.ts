@@ -8,11 +8,13 @@ import { LocalStorageAppMetadataAdapter } from '../adapters/system/LocalStorageA
 import { PwaAppUpdateAdapter } from '../adapters/system/PwaAppUpdateAdapter';
 import { SystemClockAdapter } from '../adapters/system/SystemClockAdapter';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
+import { createPreviewSeedLibrary } from '../domain/previewSeed';
 import type { AppBuildInfo, AppMetadataPort } from '../ports/AppMetadataPort';
 import type { AppUpdatePort } from '../ports/AppUpdatePort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
 import type { CoverCachePort } from '../ports/CoverCachePort';
 import type { HapticsPort } from '../ports/HapticsPort';
+import { isPreviewEnvironment } from './previewEnvironment';
 
 export interface AppContainer {
   readonly libraryService: LibraryService;
@@ -21,10 +23,12 @@ export interface AppContainer {
   readonly appMetadata: AppMetadataPort;
   readonly appUpdater: AppUpdatePort;
   readonly coverCache: CoverCachePort;
+  readonly isPreview: boolean;
 }
 
 export interface CreateAppContainerOptions {
   readonly appUpdater?: AppUpdatePort;
+  readonly isPreview?: boolean;
 }
 
 function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
@@ -37,6 +41,7 @@ function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
 }
 
 export function createAppContainer(options?: CreateAppContainerOptions): AppContainer {
+  const isPreview = options?.isPreview ?? isPreviewEnvironment();
   const repository = new LocalStorageLibraryRepository();
   const catalog = new OpenLibraryCatalogAdapter();
   const barcodeScanner = new WasmBarcodeScannerAdapter();
@@ -53,6 +58,7 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     clock,
     idGenerator,
     ownerId: DEFAULT_OWNER_ID,
+    createInitialLibrary: isPreview ? createPreviewSeedLibrary : undefined,
   });
 
   return {
@@ -62,5 +68,6 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     appMetadata,
     appUpdater,
     coverCache,
+    isPreview,
   };
 }

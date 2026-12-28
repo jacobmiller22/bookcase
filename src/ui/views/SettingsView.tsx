@@ -6,11 +6,13 @@ import {
   AlertCircle,
   Trash2,
   RefreshCw,
+  RotateCcw,
 } from 'lucide-react';
 import {
   useAppMetadata,
   useAppUpdater,
   useCoverCache,
+  useIsPreview,
   useLibrary,
   useLibraryService,
 } from '../../composition/AppContext';
@@ -41,9 +43,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const appMetadata = useAppMetadata();
   const appUpdater = useAppUpdater();
   const coverCache = useCoverCache();
+  const isPreview = useIsPreview();
 
   const [libraryName, setLibraryName] = useState(library.name);
   const [nameFeedback, setNameFeedback] = useState<string | null>(null);
+  const [seedFeedback, setSeedFeedback] = useState<string | null>(null);
   const [importStatus, setImportStatus] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -125,6 +129,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setDangerExpanded(false);
     setDangerPhrase('');
     onLibraryDeleted();
+  };
+
+  const handleResetPreviewData = () => {
+    const seeded = libraryService.seedPreviewLibrary();
+    setLibraryName(seeded.name);
+    setSeedFeedback(
+      `Loaded sample library (${seeded.cases.length} cases, ${seeded.books.length} books).`,
+    );
   };
 
   const handleCheckForUpdates = async () => {
@@ -254,6 +266,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </section>
 
+      {isPreview && (
+        <section className="space-y-1.5" data-testid="settings-preview-data">
+          <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+            Preview Environment
+          </h2>
+          <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <p className="px-4 py-3 text-xs leading-relaxed text-slate-600">
+              Preview environments automatically start with sample data. Reset anytime to
+              restore the default cases, shelves, and books.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetPreviewData}
+              data-testid="preview-reseed-button"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#007AFF] hover:bg-slate-50 active:bg-slate-100"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reset to Sample Library
+            </button>
+          </div>
+
+          {seedFeedback && (
+            <div
+              role="status"
+              data-testid="preview-reseed-status"
+              className="flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <span>{seedFeedback}</span>
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="space-y-1.5" data-testid="settings-app-info">
         <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
           About Bookcase
@@ -262,11 +308,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <dl className="divide-y divide-slate-200/70 text-xs">
             <div className="flex items-center justify-between gap-2 px-4 py-3">
               <dt className="text-slate-500">Version</dt>
-              <dd className="font-medium text-slate-900" data-testid="app-version">
-                v{appMetadata.version}{' '}
-                <span className="font-mono text-[11px] text-slate-500">
-                  ({appMetadata.buildId})
+              <dd
+                className="flex items-center gap-1.5 font-medium text-slate-900"
+                data-testid="app-version"
+              >
+                <span>
+                  v{appMetadata.version}{' '}
+                  <span className="font-mono text-[11px] text-slate-500">
+                    ({appMetadata.buildId})
+                  </span>
                 </span>
+                {isPreview && (
+                  <span
+                    data-testid="app-preview-badge"
+                    className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                  >
+                    Preview
+                  </span>
+                )}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 px-4 py-3">

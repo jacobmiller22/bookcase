@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import { CURRENT_SCHEMA_VERSION, type Library } from '../../domain/models';
+import { createPreviewSeedLibrary } from '../../domain/previewSeed';
 import {
   LAST_GOOD_KEY_PREFIX,
   LocalStorageLibraryRepository,
@@ -250,5 +251,21 @@ describe('LocalStorageLibraryRepository', () => {
     const repo = new LocalStorageLibraryRepository(storage);
 
     expect(() => repo.save(makeSampleLibrary())).toThrow(/quota exceeded/i);
+  });
+
+  it('round-trips createPreviewSeedLibrary losslessly through save, load, and JSON backup', () => {
+    const storage = new MemoryStorage();
+    const repo = new LocalStorageLibraryRepository(storage);
+    const seeded = createPreviewSeedLibrary({
+      id: 'lib-roundtrip',
+      ownerId: 'local-user',
+      now: '2026-12-28T12:00:00.000Z',
+    });
+
+    repo.save(seeded);
+    expect(repo.load('local-user')).toEqual(seeded);
+
+    const exported = repo.exportJson(seeded);
+    expect(repo.parseImportJson(exported)).toEqual(seeded);
   });
 });
