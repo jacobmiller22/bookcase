@@ -1,5 +1,5 @@
 import React, { useEffect, useId } from 'react';
-import { X } from 'lucide-react';
+import { Minus, X } from 'lucide-react';
 
 interface BottomSheetProps {
   isOpen: boolean;
@@ -7,6 +7,7 @@ interface BottomSheetProps {
   title: string;
   children: React.ReactNode;
   testId?: string;
+  closeIcon?: 'x' | 'minus';
 }
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
@@ -15,6 +16,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   title,
   children,
   testId,
+  closeIcon = 'x',
 }) => {
   const titleId = useId();
 
@@ -54,9 +56,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             onClick={onClose}
             aria-label="Close"
             data-testid={testId ? `${testId}-close` : 'sheet-close'}
+            data-close-icon={closeIcon}
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 active:bg-slate-200"
           >
-            <X className="h-5 w-5" />
+            {closeIcon === 'minus' ? (
+              <Minus className="h-5 w-5" />
+            ) : (
+              <X className="h-5 w-5" />
+            )}
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>

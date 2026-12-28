@@ -1112,6 +1112,11 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await detailBook3d.click();
     await expect(detailBook3d).toHaveAttribute('data-pose', 'spine');
     await expect(page.getByTestId('book-detail-place-move')).toHaveText('Organize');
+    const detailCloseButton = page.getByTestId('book-detail-sheet-close');
+    await expect(detailCloseButton).toBeVisible();
+    await expect(detailCloseButton).toHaveAttribute('data-close-icon', 'minus');
+    await expect(detailCloseButton.locator('svg.lucide-minus')).toHaveCount(1);
+    await expect(detailCloseButton.locator('svg.lucide-x')).toHaveCount(0);
     await page
       .getByTestId('book-detail-sheet')
       .getByRole('button', { name: /Close/i })

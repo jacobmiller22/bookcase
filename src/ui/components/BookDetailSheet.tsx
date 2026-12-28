@@ -43,6 +43,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
       onClose={onClose}
       title="Book Details"
       testId="book-detail-sheet"
+      closeIcon="minus"
     >
       {book && (
         <div className="space-y-5">
