@@ -1,4 +1,5 @@
 import React from 'react';
+import { pickFallbackBookPalette } from './book3dAppearance';
 import { useResolvedCoverUrl } from './useResolvedCoverUrl';
 
 interface BookCoverPosterProps {
@@ -7,26 +8,6 @@ interface BookCoverPosterProps {
   readonly authors: readonly string[];
   readonly className?: string;
   readonly tone?: 'dark' | 'light';
-}
-
-const COVER_PALETTES = [
-  'from-indigo-900 via-slate-900 to-indigo-950',
-  'from-emerald-900 via-teal-950 to-slate-950',
-  'from-rose-900 via-red-950 to-slate-950',
-  'from-amber-800 via-orange-950 to-stone-950',
-  'from-cyan-900 via-sky-950 to-slate-950',
-  'from-purple-900 via-fuchsia-950 to-slate-950',
-  'from-teal-900 via-emerald-950 to-slate-950',
-  'from-blue-900 via-indigo-950 to-slate-950',
-] as const;
-
-function pickPaletteClass(title: string): string {
-  let hash = 0;
-  for (let i = 0; i < title.length; i += 1) {
-    hash = (hash * 31 + title.charCodeAt(i)) | 0;
-  }
-  const index = Math.abs(hash) % COVER_PALETTES.length;
-  return COVER_PALETTES[index] ?? COVER_PALETTES[0];
 }
 
 export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
@@ -45,6 +26,7 @@ export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
         alt={title}
         loading="lazy"
         decoding="async"
+        draggable={false}
         data-testid="book-cover-img"
         className={`h-full w-full object-cover ${className}`.trim()}
       />
@@ -62,7 +44,7 @@ export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
     );
   }
 
-  const palette = pickPaletteClass(title);
+  const palette = pickFallbackBookPalette(title).gradientClass;
   const authorLabel = authors.length > 0 ? authors[0] : 'Bookcase';
 
   return (

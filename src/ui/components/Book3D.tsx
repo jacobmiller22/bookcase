@@ -1,0 +1,543 @@
+import React, { useRef, useState } from 'react';
+import { BookCoverPoster } from './BookCoverPoster';
+import {
+  computeBookSpineDepth,
+  formatSpineAuthor,
+  useBook3DPalette,
+} from './book3dAppearance';
+import { useResolvedCoverUrl } from './useResolvedCoverUrl';
+
+export type Book3DPose = 'cover' | 'angled' | 'spine' | 'back' | 'pages';
+
+export const BOOK_3D_POSE_ANGLES: Record<Book3DPose, number> = {
+  cover: 0,
+  angled: 26,
+  spine: 88,
+  back: 180,
+  pages: 272,
+};
+
+const POSE_CYCLE: readonly Book3DPose[] = ['angled', 'spine', 'back', 'pages'];
+
+export function normalizeAngle360(angle: number): number {
+  const mod = ((angle % 360) + 360) % 360;
+  return mod === 360 ? 0 : mod;
+}
+
+export function nearestEquivalentAngle(
+  current: number,
+  targetDeg: number,
+): number {
+  const currNorm = normalizeAngle360(current);
+  const targetNorm = normalizeAngle360(targetDeg);
+  let delta = targetNorm - currNorm;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return current + delta;
+}
+
+export function classifyPoseFromAngle(angle: number): Book3DPose {
+  const a = normalizeAngle360(angle);
+  if (a >= 55 && a < 130) return 'spine';
+  if (a >= 130 && a < 230) return 'back';
+  if (a >= 230 && a < 310) return 'pages';
+  return 'angled';
+}
+
+function stepPose(currentPose: Book3DPose, direction: 1 | -1): Book3DPose {
+  const normalized = currentPose === 'cover' ? 'angled' : currentPose;
+  const idx = POSE_CYCLE.indexOf(normalized);
+  const nextIdx = (idx + direction + POSE_CYCLE.length) % POSE_CYCLE.length;
+  return POSE_CYCLE[nextIdx] ?? 'angled';
+}
+
+export interface Book3DProps {
+  readonly coverUrl: string | null;
+  readonly title: string;
+  readonly authors: readonly string[];
+  readonly pageCount?: number | null;
+  readonly publishedYear?: number | null;
+  readonly width?: number;
+  readonly pose?: Book3DPose;
+  readonly defaultPose?: Book3DPose;
+  readonly rotationY?: number;
+  readonly interactive?: boolean;
+  readonly onPoseChange?: (pose: Book3DPose) => void;
+  readonly onRotationChange?: (angle: number) => void;
+  readonly tone?: 'dark' | 'light';
+  readonly className?: string;
+  readonly testId?: string;
+}
+
+interface PointerDragState {
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startAngle: number;
+  didDrag: boolean;
+}
+
+export const Book3D: React.FC<Book3DProps> = ({
+  coverUrl,
+  title,
+  authors,
+  pageCount,
+  publishedYear,
+  width = 144,
+  pose,
+  defaultPose = 'angled',
+  rotationY,
+  interactive = false,
+  onPoseChange,
+  onRotationChange,
+  tone = 'dark',
+  className = '',
+  testId = 'book-3d',
+}) => {
+  const [internalPose, setInternalPose] = useState<Book3DPose>(defaultPose);
+  const effectivePose = pose ?? internalPose;
+  const [lastSyncedPose, setLastSyncedPose] =
+    useState<Book3DPose>(effectivePose);
+  const [angle, setAngle] = useState<number>(
+    () => rotationY ?? BOOK_3D_POSE_ANGLES[effectivePose],
+  );
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<PointerDragState | null>(null);
+
+  if (pose !== undefined && pose !== lastSyncedPose) {
+    setLastSyncedPose(pose);
+    setAngle(nearestEquivalentAngle(angle, BOOK_3D_POSE_ANGLES[pose]));
+  }
+
+  const currentAngle =
+    rotationY !== undefined ? (isDragging ? angle : rotationY) : angle;
+
+  const rad = (currentAngle * Math.PI) / 180;
+  const edgeFactor = Math.abs(Math.sin(rad));
+  const tiltX = Math.max(0, 2.5 * (1 - edgeFactor));
+
+  const W = width;
+  const H = Math.round(W * 1.5);
+  const D = computeBookSpineDepth(pageCount, W, title);
+  const pageD = Math.max(8, D - 4);
+
+  const { resolvedUrl } = useResolvedCoverUrl(coverUrl);
+  const palette = useBook3DPalette(resolvedUrl, title);
+  const spineAuthor = formatSpineAuthor(authors);
+
+  const spineTitleSize = D <= 22 ? 9 : D <= 30 ? 10.5 : 12;
+  const spineAuthorSize = D <= 22 ? 7.5 : 8.5;
+  const isCompact = W <= 104;
+  const isLightTone = tone === 'light';
+
+  const commitPoseAndAngle = (nextPose: Book3DPose, nextAngle: number) => {
+    setLastSyncedPose(nextPose);
+    if (pose === undefined) {
+      setInternalPose(nextPose);
+    }
+    setAngle(nextAngle);
+    onPoseChange?.(nextPose);
+    onRotationChange?.(normalizeAngle360(nextAngle));
+  };
+
+  const rotateToPose = (nextPose: Book3DPose) => {
+    const nextAngle = nearestEquivalentAngle(
+      currentAngle,
+      BOOK_3D_POSE_ANGLES[nextPose],
+    );
+    commitPoseAndAngle(nextPose, nextAngle);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!interactive) return;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startAngle: currentAngle,
+      didDrag: false,
+    };
+    if (typeof e.currentTarget.setPointerCapture === 'function') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore pointer capture errors in synthetic/test environments.
+      }
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragRef.current;
+    if (!interactive || !state || state.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - state.startX;
+    if (!state.didDrag && Math.abs(dx) >= 6) {
+      state.didDrag = true;
+      setIsDragging(true);
+    }
+    if (state.didDrag) {
+      const nextAngle = state.startAngle + dx * 0.9;
+      setAngle(nextAngle);
+      onRotationChange?.(normalizeAngle360(nextAngle));
+    }
+  };
+
+  const finishPointer = (
+    e: React.PointerEvent<HTMLDivElement>,
+    cancelled: boolean,
+  ) => {
+    const state = dragRef.current;
+    if (!interactive || !state || state.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+
+    if (typeof e.currentTarget.releasePointerCapture === 'function') {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore release errors when capture was not active.
+      }
+    }
+
+    setIsDragging(false);
+
+    if (cancelled) {
+      setAngle(state.startAngle);
+      return;
+    }
+
+    if (state.didDrag) {
+      const dx = e.clientX - state.startX;
+      const finalAngle = state.startAngle + dx * 0.9;
+      const nextPose = classifyPoseFromAngle(finalAngle);
+      commitPoseAndAngle(nextPose, finalAngle);
+    } else {
+      rotateToPose(stepPose(effectivePose, 1));
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!interactive) return;
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      rotateToPose(stepPose(effectivePose, 1));
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      rotateToPose(stepPose(effectivePose, -1));
+    }
+  };
+
+  const shadowWidth = Math.round(
+    W * (1 - edgeFactor) + Math.max(D * 1.4, 34) * edgeFactor,
+  );
+  const sheenOpacity = 0.06 + 0.16 * Math.abs(Math.cos(rad));
+  const normalizedRotY = Math.round(normalizeAngle360(currentAngle)) % 360;
+
+  return (
+    <div
+      data-testid={testId}
+      data-pose={effectivePose}
+      data-rotation-y={normalizedRotY}
+      data-palette-source={palette.source}
+      data-spine-depth={D}
+      data-interactive={interactive ? 'true' : undefined}
+      data-horizontal-scroll={interactive ? 'true' : undefined}
+      draggable={false}
+      role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={
+        interactive
+          ? `Rotate "${title}" 360 degrees (currently ${effectivePose} view)`
+          : undefined
+      }
+      onDragStart={interactive ? (e) => e.preventDefault() : undefined}
+      onPointerDown={interactive ? handlePointerDown : undefined}
+      onPointerMove={interactive ? handlePointerMove : undefined}
+      onPointerUp={interactive ? (e) => finishPointer(e, false) : undefined}
+      onPointerCancel={interactive ? (e) => finishPointer(e, true) : undefined}
+      onKeyDown={interactive ? handleKeyDown : undefined}
+      style={{
+        width: W,
+        height: H,
+        touchAction: interactive ? 'pan-y' : undefined,
+      }}
+      className={`book-3d-stage relative select-none ${
+        interactive
+          ? `cursor-grab rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-4 active:cursor-grabbing ${
+              isLightTone
+                ? 'focus-visible:ring-slate-900/40 focus-visible:ring-offset-white'
+                : 'focus-visible:ring-white/60 focus-visible:ring-offset-slate-950'
+            }`
+          : ''
+      } ${className}`.trim()}
+    >
+      {/* Ambient Ground Shadow */}
+      <div
+        aria-hidden="true"
+        style={{
+          width: shadowWidth,
+          height: 18,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          opacity: 0.52 - edgeFactor * 0.12,
+        }}
+        className={`pointer-events-none absolute -bottom-3 rounded-full blur-md transition-all duration-500 ${
+          isLightTone ? 'bg-slate-900/30' : 'bg-black/70'
+        }`}
+      />
+
+      {/* 3D Pivot Body */}
+      <div
+        data-dragging={isDragging ? 'true' : 'false'}
+        style={{
+          width: W,
+          height: H,
+          transform: `translateZ(${-D / 2}px) rotateY(${currentAngle}deg) rotateX(${tiltX}deg)`,
+        }}
+        className={`book-3d-body relative ${interactive ? 'pointer-events-none' : ''}`.trim()}
+      >
+        {/* 1. Front Cover */}
+        <div
+          style={{
+            width: W,
+            height: H,
+            transform: `translateZ(${D / 2}px)`,
+          }}
+          className={`book-3d-face absolute left-0 top-0 overflow-hidden rounded-l-[1.5px] rounded-r-[5px] shadow-xl ring-1 ring-inset ${
+            isLightTone ? 'ring-black/10' : 'ring-white/15'
+          }`}
+        >
+          <BookCoverPoster
+            coverUrl={coverUrl}
+            title={title}
+            authors={authors}
+            tone={tone}
+          />
+
+          {/* French groove / binding crease */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-[10px]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.22) 28%, rgba(0,0,0,0.22) 55%, rgba(255,255,255,0.08) 78%, rgba(0,0,0,0) 100%)',
+            }}
+          />
+
+          {/* Specular sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `linear-gradient(115deg, rgba(255,255,255,${sheenOpacity.toFixed(3)}) 0%, rgba(255,255,255,0.04) 36%, rgba(0,0,0,0.14) 100%)`,
+            }}
+          />
+        </div>
+
+        {/* 2. Spine Face */}
+        <div
+          data-testid="book-3d-spine"
+          style={{
+            width: D,
+            height: H,
+            left: 0,
+            top: 0,
+            transform: `translateX(${-D / 2}px) rotateY(-90deg)`,
+            backgroundColor: palette.spineBg,
+          }}
+          className="book-3d-face absolute overflow-hidden rounded-[1.5px] transition-colors duration-300"
+        >
+          {/* Cylindrical lighting */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(0,0,0,0.34) 0%, rgba(255,255,255,0.16) 18%, rgba(255,255,255,0.02) 52%, rgba(0,0,0,0.08) 82%, rgba(0,0,0,0.32) 100%)',
+            }}
+          />
+
+          {/* Top & Bottom decorative bands */}
+          <div
+            aria-hidden="true"
+            style={{ backgroundColor: palette.spineAccent }}
+            className="pointer-events-none absolute inset-x-0 top-1.5 h-[2px] opacity-80"
+          />
+          <div
+            aria-hidden="true"
+            style={{ backgroundColor: palette.spineAccent }}
+            className="pointer-events-none absolute inset-x-0 bottom-1.5 h-[2px] opacity-80"
+          />
+
+          {/* Vertical spine typography */}
+          <div className="book-3d-spine-text relative flex h-full w-full items-center justify-between px-0.5 py-3">
+            <span
+              style={{
+                color: palette.spineText,
+                fontSize: `${spineTitleSize}px`,
+              }}
+              className="max-h-[64%] truncate font-bold leading-none tracking-tight"
+            >
+              {title}
+            </span>
+
+            <div className="flex max-h-[32%] items-center gap-1.5">
+              {spineAuthor && (
+                <span
+                  style={{
+                    color: palette.spineMuted,
+                    fontSize: `${spineAuthorSize}px`,
+                  }}
+                  className="truncate font-semibold uppercase leading-none tracking-wider"
+                >
+                  {spineAuthor}
+                </span>
+              )}
+              {publishedYear && H >= 160 && D >= 24 && (
+                <span
+                  style={{
+                    color: palette.spineAccent,
+                    fontSize: '7.5px',
+                  }}
+                  className="shrink-0 font-bold leading-none opacity-90"
+                >
+                  {publishedYear}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Fore-Edge / Pages (Right side) */}
+        <div
+          data-testid="book-3d-pages"
+          aria-hidden="true"
+          style={{
+            width: pageD,
+            height: H - 4,
+            left: 0,
+            top: 2,
+            transform: `translateX(${W - 2 - pageD / 2}px) rotateY(90deg)`,
+            backgroundImage:
+              'repeating-linear-gradient(90deg, #f5efe2 0px, #f5efe2 1.5px, #ded5c2 1.5px, #ded5c2 2.5px)',
+          }}
+          className="book-3d-face absolute shadow-inner"
+        />
+
+        {/* 4. Back Cover */}
+        <div
+          data-testid="book-3d-back"
+          style={{
+            width: W,
+            height: H,
+            left: 0,
+            top: 0,
+            transform: `rotateY(180deg) translateZ(${D / 2}px)`,
+            backgroundColor: palette.backCoverBg,
+          }}
+          className={`book-3d-face absolute flex flex-col justify-between overflow-hidden rounded-l-[5px] rounded-r-[1.5px] text-left ring-1 ring-inset ${
+            isCompact ? 'p-2' : 'p-3'
+          } ${isLightTone ? 'ring-black/10' : 'ring-white/10'}`}
+        >
+          {/* Subtle matte lighting */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, rgba(0,0,0,0.22) 100%)',
+            }}
+          />
+
+          {/* Right-side binding hinge crease */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-[9px]"
+            style={{
+              background:
+                'linear-gradient(270deg, rgba(0,0,0,0.38) 0%, rgba(255,255,255,0.12) 45%, rgba(0,0,0,0) 100%)',
+            }}
+          />
+
+          <div className="relative pr-1.5">
+            <div
+              style={{ backgroundColor: palette.spineAccent }}
+              className="h-[2px] w-7 rounded-full opacity-90"
+            />
+            <p
+              style={{ color: palette.spineText }}
+              className={`mt-2 line-clamp-2 font-bold leading-snug tracking-tight ${
+                isCompact ? 'text-[9.5px]' : 'text-[11px]'
+              }`}
+            >
+              {title}
+            </p>
+            <p
+              style={{ color: palette.spineMuted }}
+              className={`mt-0.5 truncate font-medium ${
+                isCompact ? 'text-[8px]' : 'text-[9px]'
+              }`}
+            >
+              {authors.length > 0 ? authors.join(', ') : 'Unknown author'}
+            </p>
+            {(publishedYear || pageCount) && (
+              <p
+                style={{ color: palette.spineMuted }}
+                className="mt-1.5 text-[8px] font-medium opacity-85"
+              >
+                {[
+                  publishedYear ? `${publishedYear}` : null,
+                  pageCount ? `${pageCount} pages` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+          </div>
+
+          <div className="relative pr-1.5">
+            <div className="flex items-center gap-1.5">
+              <span
+                style={{ backgroundColor: palette.spineAccent }}
+                className="h-1.5 w-1.5 rounded-full opacity-80"
+              />
+              <span
+                style={{ color: palette.spineMuted }}
+                className="text-[7.5px] font-semibold uppercase tracking-widest opacity-80"
+              >
+                Bookcase
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 5. Top Page Edge */}
+        <div
+          aria-hidden="true"
+          style={{
+            width: W - 3,
+            height: pageD,
+            left: 1,
+            top: 0,
+            transform: `translateY(${2 - pageD / 2}px) rotateX(90deg)`,
+            backgroundImage:
+              'repeating-linear-gradient(0deg, #f5efe2 0px, #f5efe2 1.5px, #ded5c2 1.5px, #ded5c2 2.5px)',
+          }}
+          className="book-3d-face absolute"
+        />
+
+        {/* 6. Bottom Page Edge */}
+        <div
+          aria-hidden="true"
+          style={{
+            width: W - 3,
+            height: pageD,
+            left: 1,
+            top: 0,
+            transform: `translateY(${H - 2 - pageD / 2}px) rotateX(-90deg)`,
+            backgroundImage:
+              'repeating-linear-gradient(0deg, #e5dcc8 0px, #e5dcc8 1.5px, #cfc4ac 1.5px, #cfc4ac 2.5px)',
+          }}
+          className="book-3d-face absolute"
+        />
+      </div>
+    </div>
+  );
+};

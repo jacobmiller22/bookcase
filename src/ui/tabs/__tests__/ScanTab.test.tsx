@@ -233,6 +233,9 @@ describe('ScanTab', () => {
     );
     expect(screen.getByTestId('scan-result-author').textContent).toBe('Martin Kleppmann');
     expect(
+      screen.getByTestId('scan-result-book-3d').getAttribute('data-pose'),
+    ).toBe('angled');
+    expect(
       screen.getByTestId('scan-result-cover').querySelector('[data-testid="book-cover-img"]'),
     ).toBeTruthy();
 

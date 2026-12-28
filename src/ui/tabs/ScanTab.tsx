@@ -23,7 +23,7 @@ import type {
   ScannerError,
   ScannerSession,
 } from '../../ports/BarcodeScannerPort';
-import { BookCover } from '../components/BookCover';
+import { Book3D } from '../components/Book3D';
 import { BottomSheet } from '../components/BottomSheet';
 
 interface ScanTabProps {
@@ -442,12 +442,19 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     : 'Unknown author'}
                 </p>
               </div>
-              <div className="shrink-0" data-testid="scan-result-cover">
-                <BookCover
+              <div className="shrink-0 py-2 pr-1.5" data-testid="scan-result-cover">
+                <Book3D
+                  key={scannedBook.id}
                   coverUrl={scannedBook.coverUrl}
                   title={scannedBook.title}
-                  size="lg"
-                  className="shadow-sm"
+                  authors={scannedBook.authors}
+                  pageCount={scannedBook.pageCount}
+                  publishedYear={scannedBook.publishedYear}
+                  width={88}
+                  defaultPose="angled"
+                  interactive
+                  tone="light"
+                  testId="scan-result-book-3d"
                 />
               </div>
             </div>

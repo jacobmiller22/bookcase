@@ -1094,12 +1094,23 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(coverBox).not.toBeNull();
     expect(coverBox!.x).toBeGreaterThan(titleBox!.x);
 
-    // View button opens BookDetailSheet
+    const scanBook3d = page.getByTestId('scan-result-book-3d');
+    await expect(scanBook3d).toBeVisible();
+    await expect(scanBook3d).toHaveAttribute('data-pose', 'angled');
+    await scanBook3d.click();
+    await expect(scanBook3d).toHaveAttribute('data-pose', 'spine');
+
+    // View button opens BookDetailSheet with interactive Book3D
     await page.getByTestId('scan-result-view-button').click();
     await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
     await expect(page.getByTestId('book-detail-sheet')).toContainText(
       'Designing Data-Intensive Applications',
     );
+    const detailBook3d = page.getByTestId('book-detail-book-3d');
+    await expect(detailBook3d).toBeVisible();
+    await expect(detailBook3d).toHaveAttribute('data-pose', 'angled');
+    await detailBook3d.click();
+    await expect(detailBook3d).toHaveAttribute('data-pose', 'spine');
     await expect(page.getByTestId('book-detail-place-move')).toHaveText('Organize');
     await page
       .getByTestId('book-detail-sheet')
@@ -1493,6 +1504,34 @@ test.describe('Library View Switcher E2E', () => {
     await expect(hero).toContainText('Designing Data-Intensive Applications');
     await expect(hero).toContainText('Continue Reading · 45%');
     await expect(hero.getByTestId('book-cover-img')).toBeVisible();
+
+    const heroBook3d = page.getByTestId('showcase-hero-book-3d');
+    await expect(heroBook3d).toBeVisible();
+    await expect(heroBook3d).toHaveAttribute('data-pose', 'angled');
+    await expect(heroBook3d).toHaveAttribute('data-palette-source', 'cover-sampled');
+    await expect(heroBook3d.getByTestId('book-3d-spine')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(heroBook3d.getByTestId('book-3d-spine')).toContainText(
+      'Martin Kleppmann',
+    );
+
+    await expect(page.getByTestId('showcase-hero-pose-spine')).toHaveCount(0);
+
+    await heroBook3d.click();
+    await expect(heroBook3d).toHaveAttribute('data-pose', 'spine');
+
+    await heroBook3d.click();
+    await expect(heroBook3d).toHaveAttribute('data-pose', 'back');
+    await expect(heroBook3d.getByTestId('book-3d-back')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    await heroBook3d.click();
+    await expect(heroBook3d).toHaveAttribute('data-pose', 'pages');
+
+    await heroBook3d.click();
+    await expect(heroBook3d).toHaveAttribute('data-pose', 'angled');
 
     await expect(page.getByTestId('showcase-row-continue-reading')).toBeVisible();
     await expect(page.getByTestId('showcase-row-recently-added')).toBeVisible();

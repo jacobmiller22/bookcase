@@ -3,7 +3,7 @@ import { MapPin, ArrowRightLeft, Inbox, Trash2 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import { formatBookLocation } from '../../domain/libraryOperations';
 import type { LibraryBook } from '../../domain/models';
-import { BookCover } from './BookCover';
+import { Book3D } from './Book3D';
 import { BottomSheet } from './BottomSheet';
 import { ReadingProgressControls } from './ReadingProgressControls';
 
@@ -46,12 +46,22 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
     >
       {book && (
         <div className="space-y-5">
-          <div className="flex gap-4">
-            <BookCover
-              coverUrl={book.coverUrl}
-              title={book.title}
-              size="lg"
-            />
+          <div className="flex items-center gap-5">
+            <div className="shrink-0 py-2 pl-2">
+              <Book3D
+                key={book.id}
+                coverUrl={book.coverUrl}
+                title={book.title}
+                authors={book.authors}
+                pageCount={book.pageCount}
+                publishedYear={book.publishedYear}
+                width={96}
+                defaultPose="angled"
+                interactive
+                tone="light"
+                testId="book-detail-book-3d"
+              />
+            </div>
             <div className="min-w-0 flex-1 space-y-1">
               <h3 className="text-lg font-semibold leading-snug text-slate-900">
                 {book.title}

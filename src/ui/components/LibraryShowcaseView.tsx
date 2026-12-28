@@ -6,6 +6,7 @@ import {
 } from '../../domain/libraryOperations';
 import type { Library, LibraryBook } from '../../domain/models';
 import { computeProgressPercentage } from '../../domain/reading';
+import { Book3D } from './Book3D';
 import { BookCoverPoster } from './BookCoverPoster';
 import {
   buildShowcaseRows,
@@ -82,15 +83,19 @@ const ShowcaseHero: React.FC<ShowcaseHeroProps> = ({
             {badgeText}
           </span>
 
-          <div className="mt-4 w-36 overflow-hidden rounded-xl shadow-2xl ring-1 ring-white/15">
-            <div className="aspect-[2/3] w-full">
-              <BookCoverPoster
-                coverUrl={book.coverUrl}
-                title={book.title}
-                authors={book.authors}
-                tone="dark"
-              />
-            </div>
+          <div className="mt-5 mb-2 flex flex-col items-center">
+            <Book3D
+              coverUrl={book.coverUrl}
+              title={book.title}
+              authors={book.authors}
+              pageCount={book.pageCount}
+              publishedYear={book.publishedYear}
+              width={144}
+              defaultPose="angled"
+              interactive
+              tone="dark"
+              testId="showcase-hero-book-3d"
+            />
           </div>
 
           <h2 className="mt-4 line-clamp-2 text-xl font-bold tracking-tight text-white">
@@ -176,6 +181,7 @@ export const LibraryShowcaseView: React.FC<LibraryShowcaseViewProps> = ({
     >
       {featuredBook && (
         <ShowcaseHero
+          key={featuredBook.id}
           book={featuredBook}
           library={library}
           defaultCaseName={defaultCaseName}
