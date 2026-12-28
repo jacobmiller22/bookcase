@@ -32,19 +32,19 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
 
   return (
     <div
-      className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center bg-slate-50 p-6 text-slate-900"
+      className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center bg-[var(--theme-bg-canvas)] p-6 text-[var(--theme-text-primary)]"
       data-testid="storage-recovery-screen"
     >
-      <div className="space-y-4 rounded-2xl border border-amber-300 bg-white p-5 shadow-sm">
+      <div className="theme-panel space-y-4 border-[var(--theme-border-strong)] p-5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] bg-[var(--theme-accent-primary)]/15 text-[var(--theme-accent-primary)]">
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-slate-900">
+            <h1 className="text-base font-bold text-[var(--theme-text-primary)]">
               Library Data Preserved Safely
             </h1>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            <p className="mt-1 text-xs leading-relaxed text-[var(--theme-text-secondary)]">
               Bookcase could not automatically open your saved library, so{' '}
               <strong>your existing localStorage data was left untouched</strong> and
               was not wiped.
@@ -52,7 +52,7 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+        <div className="rounded-[var(--theme-radius-card)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)] p-3 text-xs text-[var(--theme-text-secondary)]">
           {errorMessage}
         </div>
 
@@ -62,7 +62,7 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
               type="button"
               onClick={handleDownloadRaw}
               data-testid="recovery-download-raw"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+              className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
             >
               <Download className="h-4 w-4" />
               Download Raw Stored Data (.json)
@@ -73,20 +73,23 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
             type="button"
             onClick={() => window.location.reload()}
             data-testid="recovery-reload"
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+            className="theme-button-secondary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
           >
             <RotateCw className="h-4 w-4" />
             Reload App
           </button>
         </div>
 
-        <div className="border-t border-slate-200 pt-4">
-          <p className="text-xs font-semibold text-red-800">
+        <div className="border-t border-[var(--theme-border-subtle)] pt-4">
+          <p className="text-xs font-semibold text-[var(--theme-danger)]">
             Only if you have already backed up your data:
           </p>
-          <p className="mt-1 text-xs text-slate-600">
-            Type <code className="font-mono font-semibold">{RESET_PHRASE}</code> to
-            clear local storage and start a fresh empty library.
+          <p className="mt-1 text-xs text-[var(--theme-text-secondary)]">
+            Type{' '}
+            <code className="font-mono font-semibold text-[var(--theme-text-primary)]">
+              {RESET_PHRASE}
+            </code>{' '}
+            to clear local storage and start a fresh empty library.
           </p>
           <input
             type="text"
@@ -94,14 +97,14 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
             onChange={(e) => setConfirmText(e.target.value)}
             placeholder={RESET_PHRASE}
             data-testid="recovery-reset-input"
-            className="mt-2 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-red-600 focus:outline-none"
+            className="theme-input mt-2 min-h-[44px] w-full px-3 text-sm focus:border-[var(--theme-danger)]"
           />
           <button
             type="button"
             disabled={!canReset}
             onClick={onResetLibrary}
             data-testid="recovery-reset-button"
-            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)] bg-[var(--theme-danger)] px-4 text-sm font-semibold text-[var(--theme-text-inverse)] disabled:opacity-40"
           >
             <Trash2 className="h-4 w-4" />
             Start Fresh

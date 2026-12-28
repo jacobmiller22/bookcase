@@ -3,7 +3,14 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { useCoverCache, useLibrary, useLibraryService } from '../composition/AppContext';
+import {
+  useCoverCache,
+  useLibrary,
+  useLibraryService,
+  useThemeId,
+} from '../composition/AppContext';
+import { getThemeVisuals } from './themes/themeVisuals';
+import { ThemeAmbientLayer } from './themes/ThemeAmbientLayer';
 import type {
   BookLocationSummary,
   CatalogBook,
@@ -43,11 +50,12 @@ export const App: React.FC = () => {
   const library = useLibrary();
   const libraryService = useLibraryService();
   const coverCache = useCoverCache();
+  const themeId = useThemeId();
+  const themeVisuals = getThemeVisuals(themeId);
   const defaultCaseName = libraryService.getDefaultCaseName();
 
   const [activeView, setActiveView] = useState<AppViewId>('library');
   const [libraryResetSignal, setLibraryResetSignal] = useState(0);
-  const [isShelfTheme, setIsShelfTheme] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarDragOffsetX, setSidebarDragOffsetX] = useState<number | null>(
     null,
@@ -270,32 +278,21 @@ export const App: React.FC = () => {
       ? (shelfPickerState.books[0]?.placement ?? null)
       : null;
 
-  const darkAcademiaChrome = activeView === 'library' && isShelfTheme;
-
   return (
     <div
-      className={`mx-auto flex min-h-dvh w-full max-w-lg flex-col sm:shadow-xl ${
-        darkAcademiaChrome
-          ? 'bg-[#120C08] text-[#F4E8D1]'
-          : 'bg-slate-50 text-slate-900'
-      }`}
+      className="relative mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)] sm:shadow-xl"
     >
+      <ThemeAmbientLayer />
+
       <header
-        className={`fixed inset-x-0 top-0 z-30 mx-auto w-full max-w-lg border-b ${
-          darkAcademiaChrome
-            ? 'border-[#3A271A] bg-[#16100C]'
-            : 'border-slate-200 bg-white'
-        }`}
+        className="fixed inset-x-0 top-0 z-30 mx-auto w-full max-w-lg border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)]"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="flex h-14 items-center justify-between px-2.5">
           <div className="h-11 w-11 shrink-0" aria-hidden="true" />
           <h1
-            className={`min-w-0 flex-1 truncate px-2 text-center text-[17px] font-semibold tracking-tight ${
-              darkAcademiaChrome
-                ? 'font-serif text-[#F4E8D1]'
-                : 'text-slate-900'
-            }`}
+            className="min-w-0 flex-1 truncate px-2 text-center text-[17px] font-semibold tracking-tight text-[var(--theme-text-primary)]"
+            style={{ fontFamily: 'var(--theme-font-display)' }}
             data-testid="library-title"
           >
           {activeView === 'scan'
@@ -311,11 +308,7 @@ export const App: React.FC = () => {
             onClick={() => setQuickAddOpen(true)}
             aria-label="Add"
             data-testid="header-add-button"
-            className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-all active:scale-95 ${
-              darkAcademiaChrome
-                ? 'text-[#EAD9B7] hover:bg-white/[0.08] active:bg-white/[0.12]'
-                : 'text-slate-800 hover:bg-black/[0.05] active:bg-black/[0.09]'
-            }`}
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-accent-primary)] transition-all hover:bg-white/[0.08] active:scale-95 active:bg-white/[0.12]"
           >
             <Plus className="h-5 w-5" strokeWidth={2.1} />
           </button>
@@ -346,7 +339,7 @@ export const App: React.FC = () => {
           >
             <BookshelfToggleButton
               isOpen={sidebarOpen}
-              tone={darkAcademiaChrome ? 'dark' : 'light'}
+              themeId={themeId}
               onToggle={() => setSidebarOpen((prev) => !prev)}
             />
           </div>
@@ -364,7 +357,6 @@ export const App: React.FC = () => {
         {activeView === 'library' && (
           <LibraryTab
             resetSignal={libraryResetSignal}
-            onShelfThemeChange={setIsShelfTheme}
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
             onPlaceBooksOnShelf={(books) =>
               setShelfPickerState({ mode: 'move-existing', books })
@@ -418,7 +410,7 @@ export const App: React.FC = () => {
           <div
             role="status"
             data-testid="toast-banner"
-            className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl bg-slate-900 px-3.5 py-2.5 text-white shadow-lg"
+            className={`pointer-events-auto flex items-center justify-between gap-2 px-3.5 py-2.5 ${themeVisuals.toastClassName}`}
           >
             <span className="min-w-0 flex-1 truncate text-xs font-medium">
               {toast.message}
@@ -429,7 +421,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={handleToastPlaceOnShelf}
                   data-testid="toast-place-on-shelf"
-                  className="min-h-[36px] rounded-lg bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                  className="theme-button-primary min-h-[36px] px-2.5 text-xs font-bold"
                 >
                   Organize
                 </button>
@@ -438,7 +430,7 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setToast(null)}
                 aria-label="Dismiss notification"
-                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-slate-300 hover:text-white"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>

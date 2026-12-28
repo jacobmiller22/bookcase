@@ -15,8 +15,11 @@ import {
   useIsPreview,
   useLibrary,
   useLibraryService,
+  useThemeId,
+  useThemeService,
 } from '../../composition/AppContext';
 import type { AppUpdateCheckResult } from '../../ports/AppUpdatePort';
+import { ThemePreviewCard } from '../themes/ThemePreviewCard';
 
 interface SettingsViewProps {
   onLibraryDeleted: () => void;
@@ -44,6 +47,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const appUpdater = useAppUpdater();
   const coverCache = useCoverCache();
   const isPreview = useIsPreview();
+  const themeService = useThemeService();
+  const activeThemeId = useThemeId();
+  const availableThemes = themeService.getAvailableThemes();
 
   const [libraryName, setLibraryName] = useState(library.name);
   const [nameFeedback, setNameFeedback] = useState<string | null>(null);
@@ -171,19 +177,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div
-      className="min-h-full space-y-6 bg-[#F2F2F7] px-4 py-5"
+      className="min-h-full space-y-6 bg-[var(--theme-bg-canvas)] px-4 py-5 text-[var(--theme-text-primary)]"
       data-testid="settings-view"
     >
+      <section className="space-y-2" data-testid="settings-theme-section">
+        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+          Theme
+        </h2>
+        <div className="theme-panel grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2">
+          {availableThemes.map((entry) => (
+            <ThemePreviewCard
+              key={entry.id}
+              entry={entry}
+              isActive={entry.id === activeThemeId}
+              onSelect={(selected) => {
+                if (selected.unlocked) {
+                  themeService.selectTheme(selected.id);
+                }
+              }}
+            />
+          ))}
+        </div>
+      </section>
+
       <section className="space-y-1.5">
         <label
           htmlFor="settings-library-name"
-          className="block px-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500"
+          className="block px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]"
         >
           Library Name
         </label>
         <form
           onSubmit={handleRenameSubmit}
-          className="space-y-2.5 rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+          className="theme-panel space-y-2.5 p-3.5"
         >
           <div className="flex gap-2">
             <input
@@ -195,19 +221,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setNameFeedback(null);
               }}
               data-testid="settings-library-name-input"
-              className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="theme-input min-h-[44px] flex-1 px-3 text-sm"
             />
             <button
               type="submit"
               data-testid="settings-save-name-button"
-              className="min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+              className="theme-button-primary min-h-[44px] px-4 text-sm font-semibold"
             >
               Save
             </button>
           </div>
           {nameFeedback && (
             <p
-              className="text-xs font-medium text-slate-700"
+              className="text-xs font-medium text-[var(--theme-text-secondary)]"
               data-testid="settings-name-feedback"
             >
               {nameFeedback}
@@ -217,22 +243,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       <section className="space-y-1.5">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
           Backup &amp; Restore (JSON)
         </h2>
-        <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
           <button
             type="button"
             onClick={handleExport}
             data-testid="export-backup-button"
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]"
           >
-            <Download className="h-4 w-4 text-slate-600" />
+            <Download className="h-4 w-4 text-[var(--theme-accent-primary)]" />
             Export JSON Backup
           </button>
 
-          <label className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100">
-            <Upload className="h-4 w-4 text-slate-600" />
+          <label className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]">
+            <Upload className="h-4 w-4 text-[var(--theme-accent-primary)]" />
             <span>Import JSON Backup</span>
             <input
               type="file"
@@ -250,16 +276,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             data-testid={
               importStatus.type === 'success' ? 'import-success' : 'import-error'
             }
-            className={`flex items-start gap-2 rounded-2xl border p-3.5 text-xs font-medium ${
+            className={`theme-card flex items-start gap-2 p-3.5 text-xs font-medium ${
               importStatus.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-red-200 bg-red-50 text-red-900'
+                ? 'border-[var(--theme-status-completed)]/50 text-[var(--theme-status-completed)]'
+                : 'border-[var(--theme-danger)]/50 text-[var(--theme-danger)]'
             }`}
           >
             {importStatus.type === 'success' ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             ) : (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             )}
             <span>{importStatus.message}</span>
           </div>
@@ -268,11 +294,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {isPreview && (
         <section className="space-y-1.5" data-testid="settings-preview-data">
-          <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+          <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
             Preview Environment
           </h2>
-          <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <p className="px-4 py-3 text-xs leading-relaxed text-slate-600">
+          <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
+            <p className="px-4 py-3 text-xs leading-relaxed text-[var(--theme-text-secondary)]">
               Preview environments automatically start with sample data. Reset anytime to
               restore the default cases, shelves, and books.
             </p>
@@ -280,7 +306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="button"
               onClick={handleResetPreviewData}
               data-testid="preview-reseed-button"
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#007AFF] hover:bg-slate-50 active:bg-slate-100"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-accent-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]"
             >
               <RotateCcw className="h-4 w-4" />
               Reset to Sample Library
@@ -291,9 +317,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div
               role="status"
               data-testid="preview-reseed-status"
-              className="flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900"
+              className="theme-card flex items-start gap-2 border-[var(--theme-status-completed)]/50 p-3.5 text-xs font-medium text-[var(--theme-status-completed)]"
             >
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{seedFeedback}</span>
             </div>
           )}
@@ -301,27 +327,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       <section className="space-y-1.5" data-testid="settings-app-info">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
           About Bookcase
         </h2>
-        <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <dl className="divide-y divide-slate-200/70 text-xs">
+        <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
+          <dl className="divide-y divide-[var(--theme-border-subtle)] text-xs">
             <div className="flex items-center justify-between gap-2 px-4 py-3">
-              <dt className="text-slate-500">Version</dt>
+              <dt className="text-[var(--theme-text-muted)]">Version</dt>
               <dd
-                className="flex items-center gap-1.5 font-medium text-slate-900"
+                className="flex items-center gap-1.5 font-medium text-[var(--theme-text-primary)]"
                 data-testid="app-version"
               >
                 <span>
                   v{appMetadata.version}{' '}
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-[var(--theme-text-muted)]">
                     ({appMetadata.buildId})
                   </span>
                 </span>
                 {isPreview && (
                   <span
                     data-testid="app-preview-badge"
-                    className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                    className="rounded-[var(--theme-radius-pill)] border border-[var(--theme-accent-primary)]/40 bg-[var(--theme-accent-primary)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-accent-primary)]"
                   >
                     Preview
                   </span>
@@ -329,21 +355,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 px-4 py-3">
-              <dt className="text-slate-500">Released</dt>
-              <dd className="font-medium text-slate-900" data-testid="app-released-at">
+              <dt className="text-[var(--theme-text-muted)]">Released</dt>
+              <dd
+                className="font-medium text-[var(--theme-text-primary)]"
+                data-testid="app-released-at"
+              >
                 {formatTimestamp(appMetadata.releasedAt)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 px-4 py-3">
-              <dt className="text-slate-500">Downloaded</dt>
-              <dd className="font-medium text-slate-900" data-testid="app-installed-at">
+              <dt className="text-[var(--theme-text-muted)]">Downloaded</dt>
+              <dd
+                className="font-medium text-[var(--theme-text-primary)]"
+                data-testid="app-installed-at"
+              >
                 {formatTimestamp(appMetadata.installedAt)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 px-4 py-3">
-              <dt className="text-slate-500">Upgraded</dt>
+              <dt className="text-[var(--theme-text-muted)]">Upgraded</dt>
               <dd
-                className="text-right font-medium text-slate-900"
+                className="text-right font-medium text-[var(--theme-text-primary)]"
                 data-testid="app-updated-at"
               >
                 {appMetadata.updatedAt ? (
@@ -351,13 +383,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {formatTimestamp(appMetadata.updatedAt)}
                     {appMetadata.previousVersion &&
                       appMetadata.previousVersion !== appMetadata.version && (
-                        <span className="ml-1 text-slate-500">
+                        <span className="ml-1 text-[var(--theme-text-muted)]">
                           (from v{appMetadata.previousVersion})
                         </span>
                       )}
                   </>
                 ) : (
-                  <span className="text-slate-500">Initial install</span>
+                  <span className="text-[var(--theme-text-muted)]">Initial install</span>
                 )}
               </dd>
             </div>
@@ -368,7 +400,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={handleCheckForUpdates}
             disabled={isCheckingUpdate}
             data-testid="check-for-updates-button"
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#007AFF] hover:bg-slate-50 active:bg-slate-100 disabled:opacity-60"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-accent-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)] disabled:opacity-60"
           >
             <RefreshCw
               className={`h-4 w-4 ${isCheckingUpdate ? 'animate-spin' : ''}`}
@@ -381,44 +413,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div
             role="status"
             data-testid="app-update-status"
-            className={`flex items-start gap-2 rounded-2xl border p-3.5 text-xs font-medium ${
+            className={`theme-card flex items-start gap-2 p-3.5 text-xs font-medium ${
               updateCheckResult.status === 'update_found' ||
               updateCheckResult.status === 'up_to_date'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                ? 'border-[var(--theme-status-completed)]/50 text-[var(--theme-status-completed)]'
                 : updateCheckResult.status === 'offline'
-                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  ? 'border-[var(--theme-accent-primary)]/50 text-[var(--theme-accent-primary)]'
                   : updateCheckResult.status === 'unavailable'
-                    ? 'border-slate-200 bg-white text-slate-700'
-                    : 'border-red-200 bg-red-50 text-red-900'
+                    ? 'text-[var(--theme-text-secondary)]'
+                    : 'border-[var(--theme-danger)]/50 text-[var(--theme-danger)]'
             }`}
           >
             {updateCheckResult.status === 'update_found' ? (
               <>
-                <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-emerald-700" />
+                <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
                 <span>Update found — installing and reloading…</span>
               </>
             ) : updateCheckResult.status === 'up_to_date' ? (
               <>
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   You&apos;re on the latest version (v{appMetadata.version}).
                 </span>
               </>
             ) : updateCheckResult.status === 'offline' ? (
               <>
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   You&apos;re offline. Connect to the internet to check for updates.
                 </span>
               </>
             ) : updateCheckResult.status === 'unavailable' ? (
               <>
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" />
                 <span>{updateCheckResult.reason}</span>
               </>
             ) : (
               <>
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{updateCheckResult.message}</span>
               </>
             )}
@@ -427,11 +459,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       <section className="space-y-1.5" data-testid="settings-danger-zone">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-red-700">
+        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-danger)]">
           Danger Zone
         </h2>
-        <div className="space-y-3 rounded-2xl border border-red-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <p className="text-xs text-slate-600">
+        <div className="theme-panel space-y-3 border-[var(--theme-danger)]/40 p-4">
+          <p className="text-xs text-[var(--theme-text-secondary)]">
             Permanently delete all cases, shelves, and books in this library.
           </p>
 
@@ -443,14 +475,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setDangerPhrase('');
               }}
               data-testid="danger-delete-library-trigger"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50/70 px-4 text-sm font-semibold text-red-600 hover:bg-red-100/80"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 px-4 text-sm font-semibold text-[var(--theme-danger)] transition-colors hover:bg-[var(--theme-danger)]/20"
             >
               <Trash2 className="h-4 w-4" />
               Delete Entire Library
             </button>
           ) : (
             <div className="space-y-2.5">
-              <p className="text-xs text-red-900">
+              <p className="text-xs text-[var(--theme-text-primary)]">
                 This will permanently remove{' '}
                 <strong>
                   {library.cases.length}{' '}
@@ -463,9 +495,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </strong>
                 . Export a JSON backup first if you want a copy.
               </p>
-              <p className="text-xs text-red-900">
+              <p className="text-xs text-[var(--theme-text-primary)]">
                 Type{' '}
-                <code className="rounded bg-red-100 px-1.5 py-0.5 font-mono font-semibold">
+                <code className="rounded bg-[var(--theme-danger)]/20 px-1.5 py-0.5 font-mono font-semibold text-[var(--theme-danger)]">
                   {DELETE_LIBRARY_PHRASE}
                 </code>{' '}
                 to confirm:
@@ -476,7 +508,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) => setDangerPhrase(e.target.value)}
                 placeholder={DELETE_LIBRARY_PHRASE}
                 data-testid="danger-delete-phrase-input"
-                className="min-h-[44px] w-full rounded-xl border border-red-300 bg-white px-3 text-sm text-slate-900 focus:border-red-600 focus:outline-none"
+                className="theme-input min-h-[44px] w-full border-[var(--theme-danger)]/50 px-3 text-sm focus:border-[var(--theme-danger)]"
               />
               <div className="flex gap-2">
                 <button
@@ -486,7 +518,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setDangerPhrase('');
                   }}
                   data-testid="danger-delete-cancel-button"
-                  className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                  className="theme-button-secondary min-h-[44px] flex-1 px-3 text-sm font-semibold"
                 >
                   Cancel
                 </button>
@@ -495,7 +527,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   disabled={!canDeleteLibrary}
                   onClick={handleDeleteEntireLibrary}
                   data-testid="danger-delete-confirm-button"
-                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] bg-[var(--theme-danger)] px-3 text-sm font-semibold text-[var(--theme-text-inverse)] hover:opacity-90 disabled:opacity-40"
                 >
                   <Trash2 className="h-4 w-4" />
                   Delete All

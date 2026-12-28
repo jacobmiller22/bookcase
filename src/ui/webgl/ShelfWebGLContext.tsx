@@ -7,10 +7,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useCoverCache } from '../../composition/AppContext';
+import { useCoverCache, useThemeId } from '../../composition/AppContext';
 import type { LibraryBook } from '../../domain/models';
+import type { ThemeId } from '../../domain/themes';
 import type { ShelfBookMetric } from '../components/shelfCarouselPhysics';
 import { isWebGL2Supported } from './webglSupport';
+import { getWebGLThemePreset } from './webglThemePresets';
 
 export interface ShelfRowRegistration {
   readonly rowId: string;
@@ -42,6 +44,7 @@ const ShelfWebGLContext =
 
 interface ShelfBookcaseRendererLike {
   syncRows: (rows: ReadonlyMap<string, ShelfRowRegistration>) => void;
+  setTheme: (themeId: ThemeId) => void;
   markDirty: () => void;
   dispose: () => void;
 }
@@ -62,14 +65,18 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
   children,
 }) => {
   const coverCache = useCoverCache();
+  const themeId = useThemeId();
   const [webglSupported] = useState<boolean>(() => isWebGL2Supported());
   const [webglFailed, setWebglFailed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rowsRef = useRef<Map<string, ShelfRowRegistration>>(new Map());
   const rendererRef = useRef<ShelfBookcaseRendererLike | null>(null);
+  const themeIdRef = useRef<ThemeId>(themeId);
+  themeIdRef.current = themeId;
 
   const isWebGLActive = webglSupported && !webglFailed;
+  const themePreset = getWebGLThemePreset(themeId);
 
   const markDirty = useCallback(() => {
     rendererRef.current?.markDirty();
@@ -122,6 +129,7 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
             corniceRef,
             switcherRef,
             bottomPlinthRef,
+            themeId: themeIdRef.current,
           });
           rendererRef.current = instance;
           instance.syncRows(rowsRef.current);
@@ -153,6 +161,11 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
     bottomPlinthRef,
   ]);
 
+  useEffect(() => {
+    if (!isWebGLActive) return;
+    rendererRef.current?.setTheme(themeId);
+  }, [isWebGLActive, themeId]);
+
   const contextValue = useMemo<ShelfWebGLContextValue>(
     () => ({
       isWebGLActive,
@@ -171,8 +184,11 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
           ref={canvasRef}
           data-testid="shelf-webgl-canvas"
           data-renderer="webgl2"
+          data-theme={themeId}
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-10 h-full w-full"
+          className={`pointer-events-none fixed inset-0 z-10 h-full w-full ${
+            themePreset.pixelatedCanvas ? 'theme-pixel-canvas' : ''
+          }`.trim()}
         />
       )}
     </ShelfWebGLContext.Provider>

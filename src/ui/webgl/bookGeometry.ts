@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import { DEFAULT_THEME_ID } from '../../domain/themes';
 import type { BookTextureBundle } from './bookTextures';
 import { getSharedProceduralTextures } from './proceduralTextures';
+import {
+  type WebGLThemePreset,
+  getWebGLThemePreset,
+} from './webglThemePresets';
 
 export interface BookMeshDimensions {
   readonly width: number; // cover width in CSS px (1 world unit = 1 CSS px)
@@ -140,6 +145,8 @@ export class BookMesh {
   private readonly shadowMaterial: THREE.MeshBasicMaterial;
 
   private currentDims: BookMeshDimensions = { width: 120, height: 180, depth: 26 };
+  private currentTone: 'dark' | 'light' = 'dark';
+  private currentPreset: WebGLThemePreset = getWebGLThemePreset(DEFAULT_THEME_ID);
 
   constructor(options?: {
     readonly originMode?: 'bottom-center' | 'center';
@@ -342,7 +349,52 @@ export class BookMesh {
     this.shadowMesh.geometry = shadowGeo;
   }
 
+  applyThemeStyle(preset: WebGLThemePreset): void {
+    this.currentPreset = preset;
+    const shared = getSharedProceduralTextures();
+
+    this.frontCoverMaterial.roughnessMap = preset.useJacketRoughnessMap
+      ? shared.jacketRoughnessMap
+      : null;
+    this.frontCoverMaterial.roughness = preset.coverRoughness;
+    this.frontCoverMaterial.metalness = preset.coverMetalness;
+    this.frontCoverMaterial.needsUpdate = true;
+
+    this.backCoverMaterial.roughnessMap = preset.useJacketRoughnessMap
+      ? shared.jacketRoughnessMap
+      : null;
+    this.backCoverMaterial.roughness = preset.backCoverRoughness;
+    this.backCoverMaterial.metalness = preset.coverMetalness;
+    this.backCoverMaterial.needsUpdate = true;
+
+    this.spineMaterial.normalMap = preset.useClothNormalMap
+      ? shared.clothNormalMap
+      : null;
+    this.spineMaterial.roughnessMap = preset.useClothRoughnessMap
+      ? shared.clothRoughnessMap
+      : null;
+    this.spineMaterial.roughness = preset.spineRoughness;
+    this.spineMaterial.metalness = preset.spineMetalness;
+    this.spineMaterial.needsUpdate = true;
+
+    this.pageBlockMaterial.bumpMap = preset.usePaperBumpMap
+      ? shared.paperEdgeBumpMap
+      : null;
+    this.pageBlockMaterial.needsUpdate = true;
+
+    this.boardEdgeMaterial.color.setHex(
+      this.currentTone === 'dark'
+        ? preset.boardEdgeDarkHex
+        : preset.boardEdgeLightHex,
+    );
+
+    this.ribbonMaterial.color.setHex(preset.ribbonColorHex);
+    this.ribbonMaterial.roughness = preset.ribbonRoughness;
+    this.ribbonMaterial.metalness = preset.ribbonMetalness;
+  }
+
   applyTextures(bundle: BookTextureBundle, tone: 'dark' | 'light'): void {
+    this.currentTone = tone;
     this.frontCoverMaterial.map = bundle.coverMap;
     this.frontCoverMaterial.needsUpdate = true;
 
@@ -353,7 +405,11 @@ export class BookMesh {
     this.backCoverMaterial.map = bundle.backCoverMap;
     this.backCoverMaterial.needsUpdate = true;
 
-    this.boardEdgeMaterial.color.setHex(tone === 'dark' ? 0x261d17 : 0x3b3129);
+    this.boardEdgeMaterial.color.setHex(
+      tone === 'dark'
+        ? this.currentPreset.boardEdgeDarkHex
+        : this.currentPreset.boardEdgeLightHex,
+    );
   }
 
   setBookmarkRibbon(visible: boolean): void {

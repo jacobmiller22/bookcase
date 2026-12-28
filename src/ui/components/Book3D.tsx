@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useThemeId } from '../../composition/AppContext';
+import type { ThemeId } from '../../domain/themes';
 import type { HeroBookRenderer } from '../webgl/HeroBookRenderer';
 import {
   isWebGL2Supported,
@@ -67,6 +69,7 @@ export interface Book3DProps {
   readonly onPoseChange?: (pose: Book3DPose) => void;
   readonly onRotationChange?: (angle: number) => void;
   readonly tone?: 'dark' | 'light';
+  readonly themeId?: ThemeId;
   readonly className?: string;
   readonly testId?: string;
 }
@@ -98,9 +101,13 @@ export const Book3D: React.FC<Book3DProps> = ({
   onPoseChange,
   onRotationChange,
   tone = 'dark',
+  themeId,
   className = '',
   testId = 'book-3d',
 }) => {
+  const contextThemeId = useThemeId();
+  const activeThemeId = themeId ?? contextThemeId;
+  const isPixelTheme = activeThemeId === 'pixel-rpg';
   const [internalPose, setInternalPose] = useState<Book3DPose>(defaultPose);
   const effectivePose = pose ?? internalPose;
   const [lastSyncedPose, setLastSyncedPose] =
@@ -187,6 +194,7 @@ export const Book3D: React.FC<Book3DProps> = ({
     hideShadow,
     showBookmarkRibbon,
     rotationY,
+    activeThemeId,
   });
   latestPropsRef.current = {
     W,
@@ -202,6 +210,7 @@ export const Book3D: React.FC<Book3DProps> = ({
     hideShadow,
     showBookmarkRibbon,
     rotationY,
+    activeThemeId,
   };
 
   const applyLiveAngle = useCallback(
@@ -245,6 +254,7 @@ export const Book3D: React.FC<Book3DProps> = ({
           palette: props.palette,
           hideShadow: props.hideShadow,
           showBookmarkRibbon: props.showBookmarkRibbon,
+          themeId: props.activeThemeId,
           onContextLost: () => {
             if (!cancelled) {
               setWebglActive(false);
@@ -292,12 +302,14 @@ export const Book3D: React.FC<Book3DProps> = ({
       palette,
       hideShadow,
       showBookmarkRibbon,
+      themeId: activeThemeId,
     });
   }, [
     webglActive,
     W,
     H,
     D,
+    activeThemeId,
     tone,
     title,
     authors,
@@ -501,6 +513,7 @@ export const Book3D: React.FC<Book3DProps> = ({
       data-animating={isAnimating || disableTransition ? 'true' : 'false'}
       data-cover-src={resolvedUrl ?? ''}
       data-renderer={webglActive ? 'webgl2' : 'css'}
+      data-theme={activeThemeId}
       data-palette-source={palette.source}
       data-spine-depth={D}
       data-interactive={interactive ? 'true' : undefined}
@@ -581,11 +594,19 @@ export const Book3D: React.FC<Book3DProps> = ({
                 transform: 'translateX(-50%)',
                 opacity: 0.52 - edgeFactor * 0.12,
               }}
-              className={`pointer-events-none absolute -bottom-3 rounded-full blur-md ${
+              className={`pointer-events-none absolute -bottom-3 ${
+                isPixelTheme ? 'rounded-none' : 'rounded-full blur-md'
+              } ${
                 isDragging || isAnimating || disableTransition
                   ? 'transition-none'
                   : 'transition-all duration-500'
-              } ${isLightTone ? 'bg-slate-900/30' : 'bg-black/70'}`}
+              } ${
+                isPixelTheme
+                  ? 'bg-[#110b1b]/75'
+                  : isLightTone
+                    ? 'bg-slate-900/30'
+                    : 'bg-black/70'
+              }`}
             />
           )}
 
@@ -613,7 +634,11 @@ export const Book3D: React.FC<Book3DProps> = ({
               transform: 'translateZ(0px)',
               clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)',
             }}
-            className="pointer-events-none absolute rounded-t-[2px] border-b border-amber-200/35 bg-gradient-to-b from-rose-700 to-rose-900 shadow-xs"
+            className={`pointer-events-none absolute shadow-xs ${
+              isPixelTheme
+                ? 'rounded-none border-b border-amber-100/70 bg-gradient-to-b from-amber-300 to-amber-500'
+                : 'rounded-t-[2px] border-b border-amber-200/35 bg-gradient-to-b from-rose-700 to-rose-900'
+            }`}
           />
         )}
         {/* 1. Front Cover */}
@@ -623,8 +648,12 @@ export const Book3D: React.FC<Book3DProps> = ({
             height: H,
             transform: `translateZ(${D / 2}px)`,
           }}
-          className={`book-3d-face absolute left-0 top-0 overflow-hidden rounded-l-[1.5px] rounded-r-[5px] shadow-xl ring-1 ring-inset ${
-            isLightTone ? 'ring-black/10' : 'ring-white/15'
+          className={`book-3d-face absolute left-0 top-0 overflow-hidden shadow-xl ring-inset ${
+            isPixelTheme
+              ? 'rounded-none ring-2 ring-[#f5c443]/60'
+              : `rounded-l-[1.5px] rounded-r-[5px] ring-1 ${
+                  isLightTone ? 'ring-black/10' : 'ring-white/15'
+                }`
           }`}
         >
           <BookCoverPoster
@@ -632,6 +661,7 @@ export const Book3D: React.FC<Book3DProps> = ({
             title={title}
             authors={authors}
             tone={tone}
+            themeId={activeThemeId}
           />
 
           {/* French groove / binding crease */}
@@ -665,7 +695,9 @@ export const Book3D: React.FC<Book3DProps> = ({
             transform: `translateX(${-D / 2}px) rotateY(-90deg)`,
             backgroundColor: palette.spineBg,
           }}
-          className="book-3d-face absolute overflow-hidden rounded-[1.5px] transition-colors duration-300"
+          className={`book-3d-face absolute overflow-hidden transition-colors duration-300 ${
+            isPixelTheme ? 'rounded-none border-x border-[#f5c443]/35' : 'rounded-[1.5px]'
+          }`}
         >
           {/* Cylindrical lighting */}
           <div
@@ -755,9 +787,15 @@ export const Book3D: React.FC<Book3DProps> = ({
             transform: `rotateY(180deg) translateZ(${D / 2}px)`,
             backgroundColor: palette.backCoverBg,
           }}
-          className={`book-3d-face absolute flex flex-col justify-between overflow-hidden rounded-l-[5px] rounded-r-[1.5px] text-left ring-1 ring-inset ${
+          className={`book-3d-face absolute flex flex-col justify-between overflow-hidden text-left ring-inset ${
             isCompact ? 'p-2' : 'p-3'
-          } ${isLightTone ? 'ring-black/10' : 'ring-white/10'}`}
+          } ${
+            isPixelTheme
+              ? 'rounded-none ring-2 ring-[#f5c443]/45'
+              : `rounded-l-[5px] rounded-r-[1.5px] ring-1 ${
+                  isLightTone ? 'ring-black/10' : 'ring-white/10'
+                }`
+          }`}
         >
           {/* Subtle matte lighting */}
           <div

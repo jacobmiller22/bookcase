@@ -6,6 +6,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
+import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { Library, LibraryBook } from '../../../domain/models';
@@ -25,6 +26,13 @@ function createFakeCoverCache(): CoverCachePort {
 function createTestContainer(): AppContainer {
   return {
     libraryService: {} as AppContainer['libraryService'],
+    themeService: new ThemeService({
+      preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
+      entitlementPort: {
+        getUnlockedThemeIds: () => new Set(['dark-academia', 'pixel-rpg']),
+        isThemeUnlocked: () => true,
+      },
+    }),
     barcodeScanner: {
       isSupported: () => false,
       start: vi.fn(),

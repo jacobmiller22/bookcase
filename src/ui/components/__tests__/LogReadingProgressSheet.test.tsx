@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { LibraryService } from '../../../application/LibraryService';
+import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { Library } from '../../../domain/models';
@@ -35,6 +36,13 @@ function createRealLibraryService(initialLibrary?: Library): LibraryService {
 function createTestContainer(libraryService: LibraryService): AppContainer {
   return {
     libraryService,
+    themeService: new ThemeService({
+      preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
+      entitlementPort: {
+        getUnlockedThemeIds: () => new Set(['dark-academia', 'pixel-rpg']),
+        isThemeUnlocked: () => true,
+      },
+    }),
     barcodeScanner: {
       isSupported: () => false,
       start: vi.fn(),

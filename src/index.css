@@ -1,10 +1,159 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="dark-academia"] {
   --app-header-height: 3.5rem;
   --sidebar-width: min(82vw, 310px);
   --ios-spring: cubic-bezier(0.32, 1.15, 0.36, 1);
   --ios-drawer-ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  color-scheme: dark;
+
+  /* Typography */
+  --theme-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --theme-font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --theme-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Surfaces */
+  --theme-bg-canvas: #16100c;
+  --theme-bg-elevated: #211711;
+  --theme-bg-panel: #241811;
+  --theme-bg-panel-muted: #1b120c;
+  --theme-bg-sheet: #221710;
+  --theme-bg-input: #140d09;
+  --theme-bg-backdrop: rgba(10, 6, 4, 0.74);
+
+  /* Text */
+  --theme-text-primary: #f2e8d5;
+  --theme-text-secondary: #c9b99f;
+  --theme-text-muted: #96846c;
+  --theme-text-inverse: #16100c;
+
+  /* Accents & Status */
+  --theme-accent-primary: #d4af6a;
+  --theme-accent-primary-hover: #e2c180;
+  --theme-accent-secondary: #8c5a32;
+  --theme-accent-glow: rgba(218, 172, 96, 0.24);
+  --theme-status-reading: #d4af6a;
+  --theme-status-completed: #7ba06c;
+  --theme-status-unread: #96846c;
+  --theme-danger: #d96b5a;
+
+  /* Borders & Geometry */
+  --theme-border-subtle: rgba(212, 175, 106, 0.18);
+  --theme-border-strong: rgba(212, 175, 106, 0.44);
+  --theme-border-width: 1px;
+  --theme-radius-panel: 0.75rem;
+  --theme-radius-card: 0.625rem;
+  --theme-radius-button: 0.5rem;
+  --theme-radius-input: 0.5rem;
+  --theme-radius-pill: 9999px;
+
+  /* Shadows */
+  --theme-shadow-panel: 0 12px 30px -10px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(244, 219, 166, 0.08);
+  --theme-shadow-card: 0 6px 18px -6px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(244, 219, 166, 0.07);
+  --theme-shadow-button: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 240, 200, 0.16);
+
+  /* Shelf Stage */
+  --theme-shelf-back-bg:
+    radial-gradient(ellipse 58% 72% at 50% 34%, rgba(218, 172, 96, 0.24) 0%, rgba(218, 172, 96, 0) 72%),
+    linear-gradient(180deg, #160e09 0%, #24170f 45%, #1b110b 100%);
+  --theme-shelf-wood-top-bg:
+    repeating-linear-gradient(
+      90deg,
+      rgba(20, 10, 4, 0.14) 0px,
+      rgba(20, 10, 4, 0.14) 22px,
+      rgba(218, 175, 118, 0.05) 22px,
+      rgba(218, 175, 118, 0.05) 46px
+    ),
+    linear-gradient(180deg, #3a2416 0%, #4e3220 62%, #5c3c27 100%);
+  --theme-shelf-wood-front-bg:
+    repeating-linear-gradient(
+      0deg,
+      rgba(15, 8, 3, 0.16) 0px,
+      rgba(15, 8, 3, 0.16) 3px,
+      rgba(218, 175, 118, 0.04) 3px,
+      rgba(218, 175, 118, 0.04) 7px
+    ),
+    linear-gradient(180deg, #4a2f1e 0%, #331f13 55%, #1e120a 100%);
+  --theme-shelf-pillar-bg: linear-gradient(90deg, #1e120b 0%, #3b2416 45%, #27170e 100%);
+  --theme-shelf-plaque-bg: linear-gradient(180deg, #3a2a17 0%, #24190d 100%);
+  --theme-shelf-plaque-border: rgba(212, 175, 106, 0.42);
+}
+
+:root[data-theme="pixel-rpg"] {
+  color-scheme: dark;
+
+  /* Typography */
+  --theme-font-display: 'Silkscreen', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --theme-font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --theme-font-mono: 'Silkscreen', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surfaces */
+  --theme-bg-canvas: #1e162b;
+  --theme-bg-elevated: #2a203b;
+  --theme-bg-panel: #2a203b;
+  --theme-bg-panel-muted: #231a33;
+  --theme-bg-sheet: #271d38;
+  --theme-bg-input: #171022;
+  --theme-bg-backdrop: rgba(12, 8, 22, 0.8);
+
+  /* Text */
+  --theme-text-primary: #f6f1ff;
+  --theme-text-secondary: #c6b9df;
+  --theme-text-muted: #9587b2;
+  --theme-text-inverse: #1e162b;
+
+  /* Accents & Status */
+  --theme-accent-primary: #f5c443;
+  --theme-accent-primary-hover: #ffd460;
+  --theme-accent-secondary: #68d8d6;
+  --theme-accent-glow: rgba(245, 196, 67, 0.25);
+  --theme-status-reading: #68d8d6;
+  --theme-status-completed: #6ee787;
+  --theme-status-unread: #9587b2;
+  --theme-danger: #ff6b7b;
+
+  /* Borders & Geometry (crisp stepped pixel look) */
+  --theme-border-subtle: rgba(167, 146, 212, 0.36);
+  --theme-border-strong: #f5c443;
+  --theme-border-width: 2px;
+  --theme-radius-panel: 2px;
+  --theme-radius-card: 2px;
+  --theme-radius-button: 2px;
+  --theme-radius-input: 2px;
+  --theme-radius-pill: 2px;
+
+  /* Shadows (hard stepped pixel shadows) */
+  --theme-shadow-panel: 4px 4px 0 #110b1b, inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --theme-shadow-card: 3px 3px 0 #110b1b, inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --theme-shadow-button: 2px 2px 0 #110b1b;
+
+  /* Shelf Stage (16-bit dungeon tavern oak) */
+  --theme-shelf-back-bg:
+    radial-gradient(ellipse 64% 70% at 50% 35%, rgba(245, 196, 67, 0.16) 0%, rgba(245, 196, 67, 0) 70%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(16, 10, 26, 0.22) 0px,
+      rgba(16, 10, 26, 0.22) 16px,
+      transparent 16px,
+      transparent 32px
+    ),
+    linear-gradient(180deg, #1b1328 0%, #261b37 55%, #1d142a 100%);
+  --theme-shelf-wood-top-bg:
+    repeating-linear-gradient(
+      90deg,
+      rgba(20, 12, 8, 0.18) 0px,
+      rgba(20, 12, 8, 0.18) 12px,
+      rgba(255, 214, 150, 0.08) 12px,
+      rgba(255, 214, 150, 0.08) 24px
+    ),
+    linear-gradient(180deg, #4b3020 0%, #63402b 65%, #714a32 100%);
+  --theme-shelf-wood-front-bg:
+    linear-gradient(180deg, #714a32 0%, #523523 55%, #372216 100%);
+  --theme-shelf-pillar-bg: linear-gradient(90deg, #2b1a12 0%, #523523 50%, #372216 100%);
+  --theme-shelf-plaque-bg: linear-gradient(180deg, #3c2e56 0%, #271d3a 100%);
+  --theme-shelf-plaque-border: #f5c443;
 }
 
 button,
@@ -14,13 +163,92 @@ a {
 
 html,
 body {
-  background-color: #ffffff;
+  background-color: var(--theme-bg-canvas);
+  color: var(--theme-text-primary);
+  font-family: var(--theme-font-body);
 }
 
-@media (min-width: 640px) {
-  body {
-    background-color: #f8fafc;
-  }
+/* Theme Utility Primitives */
+.theme-panel {
+  background-color: var(--theme-bg-panel);
+  color: var(--theme-text-primary);
+  border: var(--theme-border-width) solid var(--theme-border-subtle);
+  border-radius: var(--theme-radius-panel);
+  box-shadow: var(--theme-shadow-panel);
+}
+
+.theme-card {
+  background-color: var(--theme-bg-elevated);
+  color: var(--theme-text-primary);
+  border: var(--theme-border-width) solid var(--theme-border-subtle);
+  border-radius: var(--theme-radius-card);
+  box-shadow: var(--theme-shadow-card);
+}
+
+.theme-sheet {
+  background-color: var(--theme-bg-sheet);
+  color: var(--theme-text-primary);
+  border-top: var(--theme-border-width) solid var(--theme-border-strong);
+  box-shadow: var(--theme-shadow-panel);
+}
+
+.theme-button-primary {
+  background-color: var(--theme-accent-primary);
+  color: var(--theme-text-inverse);
+  border: var(--theme-border-width) solid var(--theme-border-strong);
+  border-radius: var(--theme-radius-button);
+  box-shadow: var(--theme-shadow-button);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+.theme-button-primary:hover:not(:disabled) {
+  background-color: var(--theme-accent-primary-hover);
+}
+
+.theme-button-secondary {
+  background-color: var(--theme-bg-panel-muted);
+  color: var(--theme-text-primary);
+  border: var(--theme-border-width) solid var(--theme-border-subtle);
+  border-radius: var(--theme-radius-button);
+  box-shadow: var(--theme-shadow-button);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.theme-button-secondary:hover:not(:disabled) {
+  border-color: var(--theme-border-strong);
+}
+
+.theme-input {
+  background-color: var(--theme-bg-input);
+  color: var(--theme-text-primary);
+  border: var(--theme-border-width) solid var(--theme-border-subtle);
+  border-radius: var(--theme-radius-input);
+}
+
+.theme-input::placeholder {
+  color: var(--theme-text-muted);
+}
+
+.theme-input:focus {
+  outline: none;
+  border-color: var(--theme-accent-primary);
+}
+
+.theme-xp-bar {
+  background-color: var(--theme-bg-input);
+  border: 1px solid var(--theme-border-subtle);
+  border-radius: var(--theme-radius-pill);
+  overflow: hidden;
+}
+
+.theme-pixel-canvas {
+  image-rendering: pixelated;
+}
+
+.theme-rpg-cursor {
+  display: inline-block;
+  color: var(--theme-accent-primary);
+  animation: pixel-cursor-blink 900ms steps(2, end) infinite;
 }
 
 @utility pt-safe {
@@ -107,6 +335,72 @@ body {
   animation: scan-summary-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Theme Ambient Keyframes */
+@keyframes academia-candle-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes academia-mote-float {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-10px) translateX(4px);
+    opacity: 0.55;
+  }
+}
+
+@keyframes pixel-cursor-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes pixel-torch-flicker {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  33% {
+    opacity: 0.95;
+  }
+  66% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes pixel-sparkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes pixel-scan-beam {
+  0%, 100% {
+    transform: translateY(0%);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(100%);
+    opacity: 1;
+  }
+}
+
 .book-3d-stage {
   perspective: 1200px;
 }
@@ -138,16 +432,14 @@ body {
   text-orientation: mixed;
 }
 
-/* Dark Academia Wooden Bookcase Stage */
+/* Themed Bookcase Stage */
 .shelf-stage-perspective {
   perspective: 1000px;
   perspective-origin: 50% 56%;
 }
 
 .shelf-cabinet-back {
-  background:
-    radial-gradient(ellipse 58% 72% at 50% 34%, rgba(218, 172, 96, 0.24) 0%, rgba(218, 172, 96, 0) 72%),
-    linear-gradient(180deg, #160e09 0%, #24170f 45%, #1b110b 100%);
+  background: var(--theme-shelf-back-bg);
   box-shadow:
     inset 0 22px 28px -10px rgba(0, 0, 0, 0.88),
     inset 18px 0 24px -12px rgba(0, 0, 0, 0.78),
@@ -155,43 +447,41 @@ body {
 }
 
 .shelf-wood-top {
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(20, 10, 4, 0.14) 0px,
-      rgba(20, 10, 4, 0.14) 22px,
-      rgba(218, 175, 118, 0.05) 22px,
-      rgba(218, 175, 118, 0.05) 46px
-    ),
-    linear-gradient(180deg, #3a2416 0%, #4e3220 62%, #5c3c27 100%);
+  background: var(--theme-shelf-wood-top-bg);
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
 .shelf-wood-front {
-  background:
-    repeating-linear-gradient(
-      0deg,
-      rgba(15, 8, 3, 0.16) 0px,
-      rgba(15, 8, 3, 0.16) 3px,
-      rgba(218, 175, 118, 0.04) 3px,
-      rgba(218, 175, 118, 0.04) 7px
-    ),
-    linear-gradient(180deg, #4a2f1e 0%, #331f13 55%, #1e120a 100%);
+  background: var(--theme-shelf-wood-front-bg);
   box-shadow:
     inset 0 1px 0 rgba(232, 198, 140, 0.22),
     0 12px 22px -6px rgba(0, 0, 0, 0.85);
 }
 
 .shelf-wood-pillar {
-  background: linear-gradient(90deg, #1e120b 0%, #3b2416 45%, #27170e 100%);
+  background: var(--theme-shelf-pillar-bg);
 }
 
 .shelf-brass-plaque {
-  background: linear-gradient(180deg, #3a2a17 0%, #24190d 100%);
-  border: 1px solid rgba(212, 175, 106, 0.42);
+  background: var(--theme-shelf-plaque-bg);
+  border: 1px solid var(--theme-shelf-plaque-border);
   box-shadow:
     inset 0 1px 0 rgba(244, 219, 166, 0.2),
     0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.shelf-cornice {
+  background: var(--theme-shelf-wood-front-bg);
+  border-bottom: 1px solid var(--theme-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(244, 219, 166, 0.2),
+    0 6px 14px rgba(0, 0, 0, 0.65);
+}
+
+.shelf-baseboard {
+  background: var(--theme-shelf-wood-front-bg);
+  border-top: 1px solid var(--theme-border-subtle);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -199,9 +489,12 @@ body {
   [data-ios-sidebar],
   [data-sidebar-toggle-track],
   .book-3d-body,
-  [data-shelf-slot] {
+  [data-shelf-slot],
+  .theme-rpg-cursor,
+  .theme-ambient-anim {
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
+    animation: none !important;
   }
 
   .animate-scan-summary {

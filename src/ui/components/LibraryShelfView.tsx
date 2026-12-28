@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import type { Library, LibraryBook, ReadingStatus } from '../../domain/models';
 import { computeProgressPercentage } from '../../domain/reading';
+import { useThemeId } from '../../composition/AppContext';
+import { getThemeVisuals, type ThemeVisualConfig } from '../themes/themeVisuals';
 import { ShelfWebGLProvider } from '../webgl/ShelfWebGLContext';
 import {
   buildBookcaseCabinets,
@@ -27,35 +29,44 @@ interface LibraryShelfViewProps {
 function getStatusPillMeta(
   status: ReadingStatus,
   progressPct: number | null,
+  visuals: ThemeVisualConfig,
 ): { readonly label: string; readonly className: string } {
   switch (status) {
     case 'reading':
       return {
         label:
           progressPct !== null ? `Reading · ${progressPct}%` : 'Reading',
-        className:
-          'border-[#9E3B42]/60 bg-[#4A1C21] text-[#F8D3D6]',
+        className: visuals.statusPillClasses.reading,
       };
     case 'read':
       return {
         label: 'Finished',
-        className:
-          'border-[#3D7A5A]/60 bg-[#183325] text-[#C6EAD6]',
+        className: visuals.statusPillClasses.completed,
       };
     case 'dnf':
       return {
         label: 'DNF',
-        className:
-          'border-[#5A4D42]/60 bg-[#29221C] text-[#C4B5A5]',
+        className: visuals.statusPillClasses.unread,
       };
     default:
       return {
         label: 'On Shelf',
-        className:
-          'border-[#D4AF6A]/45 bg-[#2E2114] text-[#EAD6B0]',
+        className: visuals.statusPillClasses.unread,
       };
   }
 }
+
+const PixelTorchAccent: React.FC = () => (
+  <span
+    aria-hidden="true"
+    data-testid="pixel-cornice-torch"
+    className="theme-ambient-anim inline-flex flex-col items-center"
+    style={{ animation: 'pixel-torch-flicker 2.8s steps(3, end) infinite' }}
+  >
+    <span className="h-1.5 w-1.5 bg-[#f5c443] shadow-[0_0_6px_rgba(245,196,67,0.8)]" />
+    <span className="h-2 w-1 bg-[#8c5a32]" />
+  </span>
+);
 
 export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
   library,
@@ -66,6 +77,10 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
   onOpenCase,
   onOpenUnorganized,
 }) => {
+  const themeId = useThemeId();
+  const themeVisuals = getThemeVisuals(themeId);
+  const isPixelRpg = themeId === 'pixel-rpg';
+
   const cabinets = useMemo(
     () => buildBookcaseCabinets(library, defaultCaseName),
     [library, defaultCaseName],
@@ -188,7 +203,11 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
         )
       : null;
   const statusPill = activeSelectedBook
-    ? getStatusPillMeta(activeSelectedBook.reading.status, progressPct)
+    ? getStatusPillMeta(
+        activeSelectedBook.reading.status,
+        progressPct,
+        themeVisuals,
+      )
     : null;
 
   return (
@@ -199,7 +218,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
       bottomPlinthRef={bottomPlinthRef}
     >
       <div
-        className="flex flex-1 flex-col bg-[#120C08] text-[#F4E8D1]"
+        className="flex flex-1 flex-col bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)]"
         data-testid="library-shelf-view"
       >
         {/* BookCase Selector Strip (with far-right Add Bookcase button) */}
@@ -207,7 +226,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           ref={switcherRef}
           data-testid="shelf-case-switcher"
           data-horizontal-scroll="true"
-          className="no-scrollbar relative z-20 flex items-center gap-2 overflow-x-auto border-b border-[#3A271A] bg-[#16100C] px-3.5 py-2.5"
+          className="no-scrollbar relative z-20 flex items-center gap-2 overflow-x-auto border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-3.5 py-2.5"
         >
         {cabinets.map((cabinet) => {
           const isActive = cabinet.id === activeCabinet?.id;
@@ -218,18 +237,23 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               onClick={() => setSelectedCabinetId(cabinet.id)}
               aria-pressed={isActive}
               data-testid={`shelf-case-pill-${cabinet.id}`}
-              className={`flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+              className={`flex min-h-[38px] shrink-0 items-center gap-2 rounded-[var(--theme-radius-button)] border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
                 isActive
-                  ? 'border-[#D4AF6A]/65 bg-[#2E2015] text-[#F4E8D1] shadow-[0_2px_10px_rgba(212,175,106,0.16)]'
-                  : 'border-[#3D2A1C] bg-[#1E140E] text-[#BFA98A] hover:border-[#6B4E35] hover:text-[#EAD6B0]'
+                  ? 'border-[var(--theme-border-strong)] bg-[var(--theme-bg-elevated)] text-[var(--theme-text-primary)] shadow-[0_2px_10px_var(--theme-accent-glow)]'
+                  : 'border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel)] text-[var(--theme-text-secondary)] hover:border-[var(--theme-border-strong)] hover:text-[var(--theme-text-primary)]'
               }`}
             >
-              <span className="font-serif tracking-wide">{cabinet.name}</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                className="tracking-wide"
+                style={{ fontFamily: 'var(--theme-font-display)' }}
+              >
+                {cabinet.name}
+              </span>
+              <span
+                className={`rounded-[var(--theme-radius-pill)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                   isActive
-                    ? 'bg-[#D4AF6A]/20 text-[#EAD6B0]'
-                    : 'bg-black/35 text-[#9C8870]'
+                    ? 'bg-[var(--theme-accent-primary)]/20 text-[var(--theme-accent-primary)]'
+                    : 'bg-[var(--theme-bg-input)] text-[var(--theme-text-muted)]'
                 }`}
               >
                 {cabinet.totalBooks}
@@ -243,24 +267,24 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           onClick={() => setShowNewCaseForm((prev) => !prev)}
           aria-expanded={showNewCaseForm}
           data-testid="new-case-button"
-          className="ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[#D4AF6A]/50 bg-[#241910] px-3 text-xs font-semibold text-[#EAD6B0] transition-colors hover:border-[#D4AF6A]/80 hover:bg-[#312115] active:scale-[0.98]"
+          className="theme-button-secondary ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 px-3 text-xs font-semibold active:scale-[0.98]"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2.3} />
           <span>Add Bookcase</span>
         </button>
       </div>
 
-      {/* Inline Dark Academia Create Bookcase Form */}
+      {/* Inline Themed Create Bookcase Form */}
       {showNewCaseForm && (
         <form
           onSubmit={handleCreateCaseSubmit}
-          className="relative z-20 space-y-3 border-b border-[#3A271A] bg-[#1B120C] px-4 py-3.5"
+          className="relative z-20 space-y-3 border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel)] px-4 py-3.5"
           data-testid="new-case-form"
         >
           <div>
             <label
               htmlFor="new-case-name"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#BFA98A]"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--theme-text-secondary)]"
             >
               Case Name
             </label>
@@ -272,13 +296,13 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               placeholder="e.g. Nightstand or Living Room Case"
               data-testid="new-case-input"
               autoFocus
-              className="min-h-[44px] w-full rounded-xl border border-[#4A3323] bg-[#221710] px-3 text-sm text-[#F4E8D1] placeholder:text-[#9C8870] focus:border-[#D4AF6A] focus:outline-none"
+              className="theme-input min-h-[44px] w-full px-3 text-sm"
             />
           </div>
           <div>
             <label
               htmlFor="new-case-first-shelf"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#BFA98A]"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--theme-text-secondary)]"
             >
               First Shelf Name (optional)
             </label>
@@ -289,21 +313,21 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               onChange={(e) => setNewCaseFirstShelf(e.target.value)}
               placeholder="Leave blank if this case doesn't need shelves"
               data-testid="new-case-shelf-input"
-              className="min-h-[44px] w-full rounded-xl border border-[#4A3323] bg-[#221710] px-3 text-sm text-[#F4E8D1] placeholder:text-[#9C8870] focus:border-[#D4AF6A] focus:outline-none"
+              className="theme-input min-h-[44px] w-full px-3 text-sm"
             />
           </div>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setShowNewCaseForm(false)}
-              className="min-h-[42px] flex-1 rounded-xl border border-[#4A3323] bg-[#221710] text-xs font-semibold text-[#D4C0A1] hover:bg-[#2C1E15]"
+              className="theme-button-secondary min-h-[42px] flex-1 text-xs font-semibold"
             >
               Cancel
             </button>
             <button
               type="submit"
               data-testid="new-case-submit"
-              className="min-h-[42px] flex-1 rounded-xl border border-[#D4AF6A]/60 bg-gradient-to-b from-[#C69C53] to-[#9E7634] text-xs font-extrabold tracking-wide text-[#1A1008]"
+              className="theme-button-primary min-h-[42px] flex-1 text-xs font-extrabold tracking-wide"
             >
               Create Case
             </button>
@@ -314,23 +338,26 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
       {cabinets.length === 0 || !activeCabinet ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
           <div
-            className="w-full max-w-sm rounded-3xl border border-[#D4AF6A]/30 bg-[#1B120C] p-7 shadow-2xl"
+            className="theme-panel w-full max-w-sm p-7 shadow-2xl"
             data-testid="shelf-empty-state"
           >
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D4AF6A]/35 bg-[#2A1C12] text-[#D4AF6A]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[var(--theme-radius-card)] border border-[var(--theme-border-strong)] bg-[var(--theme-bg-elevated)] text-[var(--theme-accent-primary)]">
               <LibraryBig className="h-7 w-7" />
             </div>
-            <h2 className="mt-4 font-serif text-xl font-bold tracking-tight text-[#F4E8D1]">
-              The shelves stand bare
+            <h2
+              className="mt-4 text-xl font-bold tracking-tight text-[var(--theme-text-primary)]"
+              style={{ fontFamily: 'var(--theme-font-display)' }}
+            >
+              {themeVisuals.emptyStateCopy.noBooksTitle}
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#BFA98A]">
-              Add a bookcase or scan your first volume to arrange your collection in dark-wood rows.
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--theme-text-secondary)]">
+              {themeVisuals.emptyStateCopy.noBooksHint}
             </p>
             <button
               type="button"
               onClick={() => setShowNewCaseForm(true)}
               data-testid="shelf-empty-add-case"
-              className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D4AF6A]/60 bg-gradient-to-b from-[#C69C53] to-[#9E7634] px-4 text-sm font-bold text-[#1A1008] shadow-md transition-all hover:brightness-105 active:scale-[0.99]"
+              className="theme-button-primary mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 px-4 text-sm font-bold active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" strokeWidth={2.4} />
               <span>Add Bookcase</span>
@@ -344,47 +371,54 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
             {/* Carved Top Cornice / Bookcase Header */}
             <div
               ref={corniceRef}
-              className="relative z-20 flex items-center justify-between gap-3 border-b-2 border-[#0E0805] bg-gradient-to-b from-[#3F2718] via-[#2F1D11] to-[#23150C] px-4 py-3 shadow-[0_6px_14px_rgba(0,0,0,0.55)]"
+              className="shelf-cornice relative z-20 flex items-center justify-between gap-3 px-4 py-3"
             >
-              <div className="min-w-0">
-                <h2
-                  data-testid="shelf-cabinet-title"
-                  className="truncate font-serif text-lg font-bold tracking-tight text-[#F4E8D1]"
-                >
-                  {activeCabinet.name}
-                </h2>
-                <p className="text-[11px] font-medium text-[#BFA98A]">
-                  {activeCabinet.subtitle}
-                </p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                {isPixelRpg && <PixelTorchAccent />}
+                <div className="min-w-0">
+                  <h2
+                    data-testid="shelf-cabinet-title"
+                    className="truncate text-lg font-bold tracking-tight text-[var(--theme-text-primary)]"
+                    style={{ fontFamily: 'var(--theme-font-display)' }}
+                  >
+                    {activeCabinet.name}
+                  </h2>
+                  <p className="text-[11px] font-medium text-[var(--theme-text-secondary)]">
+                    {activeCabinet.subtitle}
+                  </p>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeCabinet.kind === 'case' && activeCabinet.caseId) {
-                    onOpenCase(activeCabinet.caseId);
-                  } else {
-                    onOpenUnorganized();
-                  }
-                }}
-                data-testid="shelf-manage-case"
-                className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border border-[#D4AF6A]/40 bg-[#22160E]/90 px-3 text-xs font-semibold text-[#EAD6B0] shadow-xs transition-colors hover:border-[#D4AF6A]/70 hover:bg-[#2F1F14]"
-              >
-                <span>Manage</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeCabinet.kind === 'case' && activeCabinet.caseId) {
+                      onOpenCase(activeCabinet.caseId);
+                    } else {
+                      onOpenUnorganized();
+                    }
+                  }}
+                  data-testid="shelf-manage-case"
+                  className="theme-button-secondary flex min-h-[36px] shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
+                >
+                  <span>Manage</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+                {isPixelRpg && <PixelTorchAccent />}
+              </div>
             </div>
 
             {/* Cabinet Body with Continuous Left/Right Wooden Pillars */}
             <div className="relative flex flex-1">
               <div
                 aria-hidden="true"
-                className="shelf-wood-pillar w-2.5 shrink-0 border-r border-[#0E0805]"
+                className="shelf-wood-pillar w-2.5 shrink-0 border-r border-[var(--theme-border-subtle)]"
               />
 
               <div
                 ref={cabinetBodyRef}
-                className="isolate z-0 flex-1 bg-[#140D09]"
+                className="isolate z-0 flex-1 bg-[var(--theme-bg-input)]"
                 data-testid="shelf-rows-container"
               >
                 {activeCabinet.rows.map((row) => (
@@ -401,13 +435,13 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                 {/* Bottom Wooden Baseboard Plinth */}
                 <div
                   aria-hidden="true"
-                  className="h-4 border-t border-[#D4AF6A]/10 bg-gradient-to-b from-[#2E1C11] to-[#1A100A]"
+                  className="shelf-baseboard h-4"
                 />
               </div>
 
               <div
                 aria-hidden="true"
-                className="shelf-wood-pillar w-2.5 shrink-0 border-l border-[#0E0805]"
+                className="shelf-wood-pillar w-2.5 shrink-0 border-l border-[var(--theme-border-subtle)]"
               />
             </div>
           </div>
@@ -416,7 +450,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           {activeSelectedBook && statusPill && (
             <div
               ref={bottomPlinthRef}
-              className="sticky bottom-0 z-20 border-t border-[#D4AF6A]/25 bg-[#16100C] shadow-[0_-10px_24px_rgba(0,0,0,0.72)]"
+              className="sticky bottom-0 z-20 border-t border-[var(--theme-border-strong)] bg-[var(--theme-bg-panel-muted)] shadow-[0_-10px_24px_rgba(0,0,0,0.72)]"
               style={{
                 paddingBottom: 'env(safe-area-inset-bottom, 0px)',
               }}
@@ -425,14 +459,17 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                 type="button"
                 onClick={() => onOpenBookDetail(activeSelectedBook.id)}
                 data-testid="shelf-selected-card"
-                className="flex w-full flex-col px-4 py-3 text-left transition-colors hover:bg-[#1D1510] active:bg-[#231912]"
+                className="flex w-full flex-col px-4 py-3 text-left transition-colors hover:bg-[var(--theme-bg-elevated)]/60 active:bg-[var(--theme-bg-elevated)]"
               >
                 <div className="flex w-full items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-serif text-[15px] font-bold leading-snug tracking-tight text-[#F4E8D1]">
+                    <h3
+                      className="truncate text-[15px] font-bold leading-snug tracking-tight text-[var(--theme-text-primary)]"
+                      style={{ fontFamily: 'var(--theme-font-display)' }}
+                    >
                       {activeSelectedBook.title}
                     </h3>
-                    <p className="truncate text-[11px] font-medium text-[#BFA98A]">
+                    <p className="truncate text-[11px] font-medium text-[var(--theme-text-secondary)]">
                       {activeSelectedBook.authors.length > 0
                         ? activeSelectedBook.authors.join(', ')
                         : 'Unknown author'}
@@ -448,21 +485,43 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                   <div className="flex shrink-0 items-center gap-2">
                     <span
                       data-testid="shelf-selected-status"
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusPill.className}`}
+                      className={`inline-flex items-center rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 text-[10px] font-bold ${statusPill.className}`}
                     >
                       {statusPill.label}
                     </span>
-                    <ChevronRight className="h-4 w-4 text-[#D4AF6A]/75" />
+                    <ChevronRight className="h-4 w-4 text-[var(--theme-accent-primary)]" />
                   </div>
                 </div>
 
                 {isReading && (
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#2D1F16]">
+                  themeVisuals.progressBarVariant === 'xp-segmented' ? (
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#8E2B35] to-[#C64B57] transition-all duration-300"
-                      style={{ width: `${Math.max(8, progressPct ?? 0)}%` }}
-                    />
-                  </div>
+                      data-testid="shelf-xp-progress-bar"
+                      className="theme-xp-bar mt-2 grid h-2 w-full grid-cols-10 gap-0.5 p-0.5"
+                    >
+                      {Array.from({ length: 10 }, (_, segIdx) => {
+                        const pct = Math.max(8, progressPct ?? 0);
+                        const filled = (segIdx + 1) * 10 <= pct || (segIdx === 0 && pct > 0);
+                        return (
+                          <span
+                            key={segIdx}
+                            className={
+                              filled
+                                ? 'h-full bg-[var(--theme-accent-primary)]'
+                                : 'h-full bg-[var(--theme-bg-panel-muted)]'
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--theme-bg-input)]">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#8E2B35] to-[#C64B57] transition-all duration-300"
+                        style={{ width: `${Math.max(8, progressPct ?? 0)}%` }}
+                      />
+                    </div>
+                  )
                 )}
               </button>
             </div>

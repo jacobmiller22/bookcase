@@ -5,9 +5,14 @@ import { LocalStorageLibraryRepository } from '../adapters/storage/LocalStorageL
 import { BrowserHapticsAdapter } from '../adapters/system/BrowserHapticsAdapter';
 import { CryptoIdGeneratorAdapter } from '../adapters/system/CryptoIdGeneratorAdapter';
 import { LocalStorageAppMetadataAdapter } from '../adapters/system/LocalStorageAppMetadataAdapter';
+import {
+  LocalStorageThemePreferenceAdapter,
+  LocalThemeEntitlementAdapter,
+} from '../adapters/system/LocalStorageThemeAdapter';
 import { PwaAppUpdateAdapter } from '../adapters/system/PwaAppUpdateAdapter';
 import { SystemClockAdapter } from '../adapters/system/SystemClockAdapter';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
+import { ThemeService } from '../application/ThemeService';
 import { createPreviewSeedLibrary } from '../domain/previewSeed';
 import type { AppBuildInfo, AppMetadataPort } from '../ports/AppMetadataPort';
 import type { AppUpdatePort } from '../ports/AppUpdatePort';
@@ -18,6 +23,7 @@ import { isPreviewEnvironment } from './previewEnvironment';
 
 export interface AppContainer {
   readonly libraryService: LibraryService;
+  readonly themeService: ThemeService;
   readonly barcodeScanner: BarcodeScannerPort;
   readonly haptics: HapticsPort;
   readonly appMetadata: AppMetadataPort;
@@ -51,6 +57,12 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
   const appMetadata = new LocalStorageAppMetadataAdapter(resolveBuildInfo(clock), clock);
   const appUpdater = options?.appUpdater ?? new PwaAppUpdateAdapter(null);
   const coverCache = new BrowserCoverCacheAdapter();
+  const themePreference = new LocalStorageThemePreferenceAdapter();
+  const themeEntitlement = new LocalThemeEntitlementAdapter();
+  const themeService = new ThemeService({
+    preferencePort: themePreference,
+    entitlementPort: themeEntitlement,
+  });
 
   const libraryService = new LibraryService({
     repository,
@@ -63,6 +75,7 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
 
   return {
     libraryService,
+    themeService,
     barcodeScanner,
     haptics,
     appMetadata,

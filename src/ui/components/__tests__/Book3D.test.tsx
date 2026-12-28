@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { CoverCachePort } from '../../../ports/CoverCachePort';
@@ -33,6 +34,13 @@ function createFakeCoverCache(initial?: Record<string, string>): CoverCachePort 
 function createTestContainer(coverCache: CoverCachePort): AppContainer {
   return {
     libraryService: {} as AppContainer['libraryService'],
+    themeService: new ThemeService({
+      preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
+      entitlementPort: {
+        getUnlockedThemeIds: () => new Set(['dark-academia', 'pixel-rpg']),
+        isThemeUnlocked: () => true,
+      },
+    }),
     barcodeScanner: {
       isSupported: () => false,
       start: vi.fn(),
@@ -450,5 +458,30 @@ describe('Book3D', () => {
 
     unmount();
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies themeId="pixel-rpg" to root data-theme and CSS fallback faces', () => {
+    const coverCache = createFakeCoverCache();
+    vi.spyOn(webglSupport, 'isWebGL2Supported').mockReturnValue(false);
+
+    render(
+      <AppProvider container={createTestContainer(coverCache)}>
+        <Book3D
+          coverUrl={null}
+          title="Pixel Tome"
+          authors={['8-Bit Author']}
+          themeId="pixel-rpg"
+          showBookmarkRibbon
+        />
+      </AppProvider>,
+    );
+
+    const root = screen.getByTestId('book-3d');
+    expect(root.getAttribute('data-theme')).toBe('pixel-rpg');
+    expect(screen.getByTestId('book-3d-spine').className).toContain('rounded-none');
+    expect(screen.getByTestId('book-3d-back').className).toContain('rounded-none');
+    expect(screen.getByTestId('book-3d-bookmark-ribbon').className).toContain(
+      'from-amber-300',
+    );
   });
 });

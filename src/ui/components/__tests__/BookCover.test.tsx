@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { CoverCachePort } from '../../../ports/CoverCachePort';
@@ -20,6 +21,13 @@ function createFakeCoverCache(initial?: Record<string, string>): CoverCachePort 
 function createTestContainer(coverCache: CoverCachePort): AppContainer {
   return {
     libraryService: {} as AppContainer['libraryService'],
+    themeService: new ThemeService({
+      preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
+      entitlementPort: {
+        getUnlockedThemeIds: () => new Set(['dark-academia', 'pixel-rpg']),
+        isThemeUnlocked: () => true,
+      },
+    }),
     barcodeScanner: {
       isSupported: () => false,
       start: vi.fn(),

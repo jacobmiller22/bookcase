@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark-academia">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -7,14 +7,34 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Bookcase" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#16100C" />
+    <script>
+      (function () {
+        var metaColors = {
+          'dark-academia': '#16100C',
+          'pixel-rpg': '#1E162B',
+        };
+        var theme = 'dark-academia';
+        try {
+          var stored = window.localStorage.getItem('bookcase:theme:v1');
+          if (stored === 'dark-academia' || stored === 'pixel-rpg') {
+            theme = stored;
+          }
+        } catch (e) {}
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', metaColors[theme]);
+        }
+      })();
+    </script>
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <title>Bookcase</title>
   </head>
-  <body class="bg-white text-slate-900 antialiased sm:bg-slate-50">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

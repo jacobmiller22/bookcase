@@ -109,7 +109,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
     >
       <div className="space-y-4">
         {reasonMessage && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+          <div className="rounded-[var(--theme-radius-card)] border border-[var(--theme-accent-primary)]/40 bg-[var(--theme-accent-primary)]/10 px-3.5 py-2.5 text-xs font-medium text-[var(--theme-text-primary)]">
             {reasonMessage}
           </div>
         )}
@@ -117,7 +117,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
         <div>
           <label
             htmlFor="manual-book-title"
-            className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-secondary)]"
           >
             Title *
           </label>
@@ -131,14 +131,14 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
             }}
             placeholder="e.g. Designing Data-Intensive Applications"
             data-testid="manual-title-input"
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="theme-input min-h-[44px] w-full px-3 text-sm"
           />
         </div>
 
         <div>
           <label
             htmlFor="manual-book-authors"
-            className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-secondary)]"
           >
             Author(s) (comma-separated)
           </label>
@@ -149,7 +149,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
             onChange={(e) => setAuthorsText(e.target.value)}
             placeholder="e.g. Martin Kleppmann"
             data-testid="manual-authors-input"
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="theme-input min-h-[44px] w-full px-3 text-sm"
           />
         </div>
 
@@ -157,7 +157,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
           <div>
             <label
               htmlFor="manual-book-isbn"
-              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-secondary)]"
             >
               ISBN (optional)
             </label>
@@ -172,14 +172,14 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
               }}
               placeholder="978..."
               data-testid="manual-isbn-input"
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="theme-input min-h-[44px] w-full px-3 text-sm"
             />
           </div>
 
           <div>
             <label
               htmlFor="manual-book-year"
-              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-secondary)]"
             >
               Year (optional)
             </label>
@@ -194,13 +194,16 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
               }}
               placeholder="e.g. 2017"
               data-testid="manual-year-input"
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="theme-input min-h-[44px] w-full px-3 text-sm"
             />
           </div>
         </div>
 
         {error && (
-          <p className="text-xs font-medium text-red-700" data-testid="manual-book-error">
+          <p
+            className="text-xs font-medium text-[var(--theme-danger)]"
+            data-testid="manual-book-error"
+          >
             {error}
           </p>
         )}
@@ -210,7 +213,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
             type="button"
             onClick={handlePlaceOnShelf}
             data-testid="manual-place-on-shelf"
-            className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 active:bg-slate-950"
+            className="theme-button-primary min-h-[44px] w-full px-4 text-sm font-semibold"
           >
             Organize
           </button>
@@ -218,7 +221,7 @@ export const ManualBookSheet: React.FC<ManualBookSheetProps> = ({
             type="button"
             onClick={handleSaveUnorganized}
             data-testid="manual-save-unorganized"
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100"
+            className="theme-button-secondary min-h-[44px] w-full px-4 text-sm font-semibold"
           >
             Save to {defaultCaseName}
           </button>

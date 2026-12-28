@@ -1,6 +1,7 @@
 import type React from 'react';
 import * as THREE from 'three';
 import type { LibraryBook } from '../../domain/models';
+import { DEFAULT_THEME_ID, type ThemeId } from '../../domain/themes';
 import type { CoverCachePort } from '../../ports/CoverCachePort';
 import {
   type Book3DPalette,
@@ -15,7 +16,11 @@ import { BookMesh } from './bookGeometry';
 import { BookTextureCache } from './bookTextures';
 import { createBookEnvironmentMap } from './proceduralTextures';
 import type { ShelfRowRegistration } from './ShelfWebGLContext';
-import { getClampedDevicePixelRatio } from './webglSupport';
+import {
+  type WebGLThemePreset,
+  computeThemePixelRatio,
+  getWebGLThemePreset,
+} from './webglThemePresets';
 
 const HEADROOM_PX = 34;
 const CAMERA_FOV_DEG = 34;
@@ -28,10 +33,12 @@ interface ShelfBookcaseRendererOptions {
   readonly corniceRef: React.RefObject<HTMLDivElement | null>;
   readonly switcherRef: React.RefObject<HTMLDivElement | null>;
   readonly bottomPlinthRef: React.RefObject<HTMLDivElement | null>;
+  readonly themeId?: ThemeId;
 }
 
 interface BookMeshEntry {
   readonly mesh: BookMesh;
+  book: LibraryBook;
   coverUrl: string | null;
   resolvedCoverUrl: string | null;
   resolvingCover: boolean;
@@ -61,9 +68,18 @@ export class ShelfBookcaseRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly envMap: THREE.Texture;
   private readonly textureCache: BookTextureCache;
   private readonly maxAnisotropy: number;
+
+  private readonly hemiFill: THREE.HemisphereLight;
+  private readonly ambientFill: THREE.AmbientLight;
+  private readonly sconceKey: THREE.DirectionalLight;
+  private readonly sconcePoint: THREE.PointLight;
+  private readonly rimLight: THREE.DirectionalLight;
+
+  private envMap: THREE.Texture | null = null;
+  private currentThemeId: ThemeId;
+  private currentPreset: WebGLThemePreset;
 
   private rows: ReadonlyMap<string, ShelfRowRegistration> = new Map();
   private readonly rowMeshes = new Map<string, Map<string, BookMeshEntry>>();
@@ -80,6 +96,8 @@ export class ShelfBookcaseRenderer {
     this.corniceRef = options.corniceRef;
     this.switcherRef = options.switcherRef;
     this.bottomPlinthRef = options.bottomPlinthRef;
+    this.currentThemeId = options.themeId ?? DEFAULT_THEME_ID;
+    this.currentPreset = getWebGLThemePreset(this.currentThemeId);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -87,11 +105,10 @@ export class ShelfBookcaseRenderer {
       alpha: true,
       powerPreference: 'high-performance',
     });
-    const dpr = getClampedDevicePixelRatio(2);
+    const dpr = computeThemePixelRatio(this.currentPreset);
     this.renderer.setPixelRatio(dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
     this.renderer.setScissorTest(true);
     this.renderer.autoClear = false;
     this.lastDpr = dpr;
@@ -102,32 +119,82 @@ export class ShelfBookcaseRenderer {
     );
 
     this.scene = new THREE.Scene();
-    this.envMap = createBookEnvironmentMap(this.renderer, 'dark');
-    this.scene.environment = this.envMap;
 
-    // Warm Dark Academia Lighting Rig
-    const hemiFill = new THREE.HemisphereLight(0x3d291a, 0x140b06, 0.95);
-    this.scene.add(hemiFill);
+    this.hemiFill = new THREE.HemisphereLight(0x3d291a, 0x140b06, 0.95);
+    this.scene.add(this.hemiFill);
 
-    const ambientFill = new THREE.AmbientLight(0x3d291a, 0.35);
-    this.scene.add(ambientFill);
+    this.ambientFill = new THREE.AmbientLight(0x3d291a, 0.35);
+    this.scene.add(this.ambientFill);
 
-    // Overhead brass cabinet sconce (directional + local warm point light)
-    const sconceKey = new THREE.DirectionalLight(0xffdca8, 1.85);
-    sconceKey.position.set(35, 220, 260);
-    this.scene.add(sconceKey);
+    this.sconceKey = new THREE.DirectionalLight(0xffdca8, 1.85);
+    this.sconceKey.position.set(35, 220, 260);
+    this.scene.add(this.sconceKey);
 
-    const sconcePoint = new THREE.PointLight(0xffdca8, 1.15, 680, 1.4);
-    sconcePoint.position.set(0, 130, 180);
-    this.scene.add(sconcePoint);
+    this.sconcePoint = new THREE.PointLight(0xffdca8, 1.15, 680, 1.4);
+    this.sconcePoint.position.set(0, 130, 180);
+    this.scene.add(this.sconcePoint);
 
-    // Subtle rim light to separate dark spines from the mahogany recess
-    const rimLight = new THREE.DirectionalLight(0xffe6c2, 0.65);
-    rimLight.position.set(-130, 85, -180);
-    this.scene.add(rimLight);
+    this.rimLight = new THREE.DirectionalLight(0xffe6c2, 0.65);
+    this.rimLight.position.set(-130, 85, -180);
+    this.scene.add(this.rimLight);
+
+    this.applyThemeLighting(this.currentPreset);
 
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 10, 4000);
     this.textureCache = new BookTextureCache();
+  }
+
+  private applyThemeLighting(preset: WebGLThemePreset): void {
+    if (this.envMap) {
+      this.envMap.dispose();
+      this.envMap = null;
+    }
+    this.envMap = createBookEnvironmentMap(this.renderer, preset.id);
+    this.scene.environment = this.envMap;
+
+    const { lighting } = preset;
+    this.renderer.toneMappingExposure = lighting.toneMappingExposure;
+
+    this.hemiFill.color.setHex(lighting.hemiSkyHex);
+    this.hemiFill.groundColor.setHex(lighting.hemiGroundHex);
+    this.hemiFill.intensity = lighting.hemiIntensity;
+
+    this.ambientFill.color.setHex(lighting.ambientHex);
+    this.ambientFill.intensity = lighting.ambientIntensity;
+
+    this.sconceKey.color.setHex(lighting.keyHex);
+    this.sconceKey.intensity = lighting.keyIntensity;
+
+    this.sconcePoint.color.setHex(lighting.pointHex);
+    this.sconcePoint.intensity = lighting.pointIntensity;
+
+    this.rimLight.color.setHex(lighting.rimHex);
+    this.rimLight.intensity = lighting.rimIntensity;
+  }
+
+  setTheme(themeId: ThemeId): void {
+    if (this.disposed || themeId === this.currentThemeId) return;
+    this.currentThemeId = themeId;
+    this.currentPreset = getWebGLThemePreset(themeId);
+    this.applyThemeLighting(this.currentPreset);
+
+    const dpr = computeThemePixelRatio(this.currentPreset);
+    if (dpr !== this.lastDpr) {
+      this.lastDpr = dpr;
+      this.renderer.setPixelRatio(dpr);
+      if (this.lastViewportW > 0 && this.lastViewportH > 0) {
+        this.renderer.setSize(this.lastViewportW, this.lastViewportH, false);
+      }
+    }
+
+    for (const bookMap of this.rowMeshes.values()) {
+      for (const entry of bookMap.values()) {
+        entry.mesh.applyThemeStyle(this.currentPreset);
+        this.applyBookTextures(entry, entry.book);
+      }
+    }
+
+    this.markDirty();
   }
 
   syncRows(rows: ReadonlyMap<string, ShelfRowRegistration>): void {
@@ -165,14 +232,17 @@ export class ShelfBookcaseRenderer {
     }
     this.rowMeshes.clear();
     this.textureCache.dispose();
-    this.envMap.dispose();
+    if (this.envMap) {
+      this.envMap.dispose();
+      this.envMap = null;
+    }
     this.renderer.dispose();
   }
 
   private ensureSize(): { width: number; height: number } {
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const dpr = getClampedDevicePixelRatio(2);
+    const dpr = computeThemePixelRatio(this.currentPreset);
     if (
       width !== this.lastViewportW ||
       height !== this.lastViewportH ||
@@ -249,8 +319,10 @@ export class ShelfBookcaseRenderer {
         showShadow: true,
       });
       mesh.setDimensions({ width, height, depth });
+      mesh.applyThemeStyle(this.currentPreset);
       entry = {
         mesh,
+        book,
         coverUrl: book.coverUrl,
         resolvedCoverUrl: cachedCoverUrl,
         resolvingCover: false,
@@ -277,6 +349,7 @@ export class ShelfBookcaseRenderer {
         entry.depth = depth;
         entry.mesh.setDimensions({ width, height, depth });
       }
+      entry.book = book;
       if (
         entry.coverUrl !== book.coverUrl ||
         entry.title !== book.title ||
@@ -349,6 +422,7 @@ export class ShelfBookcaseRenderer {
         height: entry.height,
         depth: entry.depth,
         tone: 'dark',
+        themeId: this.currentThemeId,
       },
       this.maxAnisotropy,
       (updatedBundle) => {

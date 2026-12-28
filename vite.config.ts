@@ -67,8 +67,8 @@ export default defineConfig(() => {
           description: 'Personal home library & ISBN barcode scanner',
           display: 'standalone',
           orientation: 'portrait',
-          theme_color: '#ffffff',
-          background_color: '#f8fafc',
+          theme_color: '#16100C',
+          background_color: '#120C08',
           icons: [
             {
               src: 'icon-192.png',

@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { DEFAULT_THEME_ID, type ThemeId } from '../../domain/themes';
 import type { Book3DPalette } from '../components/book3dAppearance';
 import { BookMesh } from './bookGeometry';
 import { BookTextureCache } from './bookTextures';
 import { createBookEnvironmentMap } from './proceduralTextures';
-import { getClampedDevicePixelRatio } from './webglSupport';
+import {
+  type WebGLThemePreset,
+  computeThemePixelRatio,
+  getWebGLThemePreset,
+} from './webglThemePresets';
 
 const HERO_CAMERA_FOV_DEG = 32;
 const DEFAULT_OVERHANG_PX = 24;
@@ -22,6 +27,7 @@ export interface HeroBookRendererOptions {
   readonly palette: Book3DPalette;
   readonly hideShadow?: boolean;
   readonly showBookmarkRibbon?: boolean;
+  readonly themeId?: ThemeId;
   readonly onContextLost?: () => void;
 }
 
@@ -38,6 +44,7 @@ export interface HeroBookRendererUpdateOptions {
   readonly palette: Book3DPalette;
   readonly hideShadow?: boolean;
   readonly showBookmarkRibbon?: boolean;
+  readonly themeId?: ThemeId;
 }
 
 export class HeroBookRenderer {
@@ -57,6 +64,8 @@ export class HeroBookRenderer {
 
   private envMap: THREE.Texture | null = null;
   private currentTone: 'dark' | 'light';
+  private currentThemeId: ThemeId;
+  private currentPreset: WebGLThemePreset;
   private currentWidth: number;
   private currentHeight: number;
   private currentDepth: number;
@@ -72,6 +81,8 @@ export class HeroBookRenderer {
     this.overhangPx = options.overhangPx ?? DEFAULT_OVERHANG_PX;
     this.onContextLost = options.onContextLost;
     this.currentTone = options.tone;
+    this.currentThemeId = options.themeId ?? DEFAULT_THEME_ID;
+    this.currentPreset = getWebGLThemePreset(this.currentThemeId);
     this.currentWidth = options.width;
     this.currentHeight = options.height;
     this.currentDepth = options.depth;
@@ -86,7 +97,7 @@ export class HeroBookRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setPixelRatio(getClampedDevicePixelRatio(2));
+    this.renderer.setPixelRatio(computeThemePixelRatio(this.currentPreset));
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(HERO_CAMERA_FOV_DEG, 1, 10, 4000);
@@ -110,13 +121,14 @@ export class HeroBookRenderer {
       this.handleContextRestored,
     );
 
-    this.applyToneLighting(options.tone);
+    this.applyToneLighting(options.tone, this.currentThemeId);
     this.syncViewportAndCamera(options.width, options.height);
     this.bookMesh.setDimensions({
       width: options.width,
       height: options.height,
       depth: options.depth,
     });
+    this.bookMesh.applyThemeStyle(this.currentPreset);
     this.bookMesh.shadowMesh.position.y = -options.height / 2 - 3;
     this.bookMesh.setBookmarkRibbon(Boolean(options.showBookmarkRibbon));
     this.applyBookTextures({
@@ -130,6 +142,7 @@ export class HeroBookRenderer {
       height: options.height,
       depth: options.depth,
       tone: options.tone,
+      themeId: this.currentThemeId,
     });
     this.applyShadowForAngle(this.currentAngleDeg);
     this.render();
@@ -144,7 +157,7 @@ export class HeroBookRenderer {
   private readonly handleContextRestored = (): void => {
     if (this.disposed) return;
     this.contextLost = false;
-    this.applyToneLighting(this.currentTone);
+    this.applyToneLighting(this.currentTone, this.currentThemeId);
     this.render();
   };
 
@@ -165,13 +178,19 @@ export class HeroBookRenderer {
     this.camera.updateProjectionMatrix();
   }
 
-  private applyToneLighting(tone: 'dark' | 'light'): void {
+  private applyToneLighting(
+    tone: 'dark' | 'light',
+    themeId: ThemeId = this.currentThemeId,
+  ): void {
     this.currentTone = tone;
     if (this.envMap) {
       this.envMap.dispose();
       this.envMap = null;
     }
-    this.envMap = createBookEnvironmentMap(this.renderer, tone);
+    this.envMap = createBookEnvironmentMap(
+      this.renderer,
+      tone === 'light' ? 'light' : themeId,
+    );
     this.scene.environment = this.envMap;
 
     if (tone === 'light') {
@@ -192,21 +211,22 @@ export class HeroBookRenderer {
       this.rimLight.intensity = 0.55;
       this.rimLight.position.set(0, 160, -240);
     } else {
-      this.renderer.toneMappingExposure = 1.1;
-      this.hemiLight.color.setHex(0x4a3322);
-      this.hemiLight.groundColor.setHex(0x140b06);
-      this.hemiLight.intensity = 0.72;
+      const { heroLighting } = this.currentPreset;
+      this.renderer.toneMappingExposure = heroLighting.darkExposure;
+      this.hemiLight.color.setHex(heroLighting.darkHemiSkyHex);
+      this.hemiLight.groundColor.setHex(heroLighting.darkHemiGroundHex);
+      this.hemiLight.intensity = heroLighting.darkHemiIntensity;
 
-      this.keyLight.color.setHex(0xffdca8);
-      this.keyLight.intensity = 1.75;
+      this.keyLight.color.setHex(heroLighting.darkKeyHex);
+      this.keyLight.intensity = heroLighting.darkKeyIntensity;
       this.keyLight.position.set(120, 240, 220);
 
-      this.fillLight.color.setHex(0x7c583a);
-      this.fillLight.intensity = 0.5;
+      this.fillLight.color.setHex(heroLighting.darkFillHex);
+      this.fillLight.intensity = heroLighting.darkFillIntensity;
       this.fillLight.position.set(-180, -20, 140);
 
-      this.rimLight.color.setHex(0xffcf96);
-      this.rimLight.intensity = 0.7;
+      this.rimLight.color.setHex(heroLighting.darkRimHex);
+      this.rimLight.intensity = heroLighting.darkRimIntensity;
       this.rimLight.position.set(-80, 160, -220);
     }
   }
@@ -222,8 +242,10 @@ export class HeroBookRenderer {
     readonly height: number;
     readonly depth: number;
     readonly tone: 'dark' | 'light';
+    readonly themeId: ThemeId;
   }): string {
     return JSON.stringify([
+      options.themeId,
       options.coverUrl ?? '',
       options.title,
       options.authors,
@@ -251,6 +273,7 @@ export class HeroBookRenderer {
     readonly height: number;
     readonly depth: number;
     readonly tone: 'dark' | 'light';
+    readonly themeId: ThemeId;
   }): void {
     const nextKey = this.buildBookKey(options);
     if (nextKey === this.lastBookKey) {
@@ -275,6 +298,7 @@ export class HeroBookRenderer {
         height: options.height,
         depth: options.depth,
         tone: options.tone,
+        themeId: options.themeId,
       },
       maxAnisotropy,
       (updatedBundle) => {
@@ -338,8 +362,18 @@ export class HeroBookRenderer {
       this.bookMesh.shadowMesh.position.y = -options.height / 2 - 3;
     }
 
-    if (options.tone !== this.currentTone) {
-      this.applyToneLighting(options.tone);
+    const nextThemeId = options.themeId ?? this.currentThemeId;
+    const themeChanged = nextThemeId !== this.currentThemeId;
+
+    if (themeChanged) {
+      this.currentThemeId = nextThemeId;
+      this.currentPreset = getWebGLThemePreset(nextThemeId);
+      this.renderer.setPixelRatio(computeThemePixelRatio(this.currentPreset));
+      this.syncViewportAndCamera(options.width, options.height);
+      this.bookMesh.applyThemeStyle(this.currentPreset);
+      this.applyToneLighting(options.tone, nextThemeId);
+    } else if (options.tone !== this.currentTone) {
+      this.applyToneLighting(options.tone, nextThemeId);
     }
 
     this.currentHideShadow = Boolean(options.hideShadow);
@@ -355,6 +389,7 @@ export class HeroBookRenderer {
       height: options.height,
       depth: options.depth,
       tone: options.tone,
+      themeId: nextThemeId,
     });
     this.applyShadowForAngle(this.currentAngleDeg);
     this.bookMesh.pivot.rotation.y = THREE.MathUtils.degToRad(

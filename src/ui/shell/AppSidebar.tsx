@@ -9,7 +9,9 @@ import {
 import {
   useAppMetadata,
   useLibrary,
+  useThemeId,
 } from '../../composition/AppContext';
+import { getThemeVisuals } from '../themes/themeVisuals';
 import type { AppViewId } from './navigation';
 import { getSidebarWidthPx } from './useSidebarSwipeGesture';
 import { useBodyScrollLock } from '../utils/bodyScrollLock';
@@ -39,6 +41,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const library = useLibrary();
   const appMetadata = useAppMetadata();
+  const themeId = useThemeId();
+  const themeVisuals = getThemeVisuals(themeId);
+  const isRpgCursor = themeVisuals.sidebarMarker === 'rpg-cursor';
 
   const [dragOffsetX, setDragOffsetX] = useState<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -126,6 +131,21 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       ? `translate3d(calc(-100% + ${openDragOffsetX}px), 0, 0)`
       : undefined;
 
+  const renderActiveMarker = () =>
+    isRpgCursor ? (
+      <span
+        aria-hidden="true"
+        className="theme-rpg-cursor shrink-0 text-xs font-bold leading-none"
+      >
+        ▶
+      </span>
+    ) : (
+      <span
+        aria-hidden="true"
+        className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-accent-primary)] shadow-[0_0_8px_var(--theme-accent-glow)]"
+      />
+    );
+
   return (
     <div
       className={`fixed inset-0 z-40 mx-auto w-full max-w-lg overflow-hidden ${
@@ -142,7 +162,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             ? { opacity: backdropOpacity }
             : undefined
         }
-        className={`absolute inset-0 bg-slate-950/35 ${
+        className={`absolute inset-0 bg-[var(--theme-bg-backdrop)] ${
           isDragging ? '' : 'transition-opacity duration-300'
         } ${isOpen ? 'opacity-100' : 'opacity-0'}`}
       />
@@ -163,16 +183,19 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           transitionTimingFunction: 'var(--ios-drawer-ease)',
           ...(drawerTransform ? { transform: drawerTransform } : {}),
         }}
-        className={`relative flex h-full w-[var(--sidebar-width)] flex-col border-r border-black/10 bg-[#F2F2F7] shadow-[8px_0_32px_rgba(15,23,42,0.16)] ${
+        className={`relative flex h-full w-[var(--sidebar-width)] flex-col border-r border-[var(--theme-border-subtle)] bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)] shadow-[var(--theme-shadow-panel)] ${
           isDragging ? '' : 'transition-transform duration-300'
         } ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div
-          className="border-b border-black/[0.08] bg-[#F2F2F7]"
+          className="border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)]"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div className="flex h-14 items-center pl-4 pr-14">
-            <span className="truncate text-[17px] font-semibold tracking-tight text-slate-900">
+            <span
+              className="truncate text-[17px] font-semibold tracking-tight text-[var(--theme-text-primary)]"
+              style={{ fontFamily: 'var(--theme-font-display)' }}
+            >
               Bookcase
             </span>
           </div>
@@ -180,10 +203,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
         <nav
           aria-label="Sidebar navigation"
-          className="flex flex-1 flex-col overflow-y-auto py-4"
+          className="flex flex-1 flex-col overflow-y-auto px-3 py-4"
         >
           <section aria-label="Views" className="w-full">
-            <div className="w-full border-y border-black/[0.08] bg-white">
+            <div className="theme-panel w-full overflow-hidden">
               <button
                 type="button"
                 onClick={() => {
@@ -192,34 +215,31 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 }}
                 data-testid="sidebar-nav-library"
                 aria-current={isLibraryActive ? 'page' : undefined}
-                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-slate-100 ${
-                  isLibraryActive ? 'bg-slate-100/80' : 'hover:bg-slate-50'
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
+                  isLibraryActive
+                    ? 'bg-[var(--theme-bg-elevated)]'
+                    : 'hover:bg-[var(--theme-bg-elevated)]/60'
                 }`}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-slate-900 text-white">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-accent-primary)]">
                   <LibraryIcon className="h-4 w-4" />
                 </span>
                 <span
                   className={`min-w-0 flex-1 truncate text-[15px] ${
                     isLibraryActive
-                      ? 'font-semibold text-slate-900'
-                      : 'font-medium text-slate-800'
+                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
                   {library.name}
                 </span>
-                <span className="text-[13px] font-medium tabular-nums text-slate-500">
+                <span className="text-[13px] font-medium tabular-nums text-[var(--theme-text-muted)]">
                   {library.books.length}
                 </span>
-                {isLibraryActive && (
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-[#007AFF]"
-                  />
-                )}
+                {isLibraryActive && renderActiveMarker()}
               </button>
 
-              <div className="ml-14 border-t border-slate-200/80" />
+              <div className="ml-14 border-t border-[var(--theme-border-subtle)]" />
 
               <button
                 type="button"
@@ -229,31 +249,28 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 }}
                 data-testid="sidebar-nav-scan"
                 aria-current={isScanActive ? 'page' : undefined}
-                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-slate-100 ${
-                  isScanActive ? 'bg-slate-100/80' : 'hover:bg-slate-50'
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
+                  isScanActive
+                    ? 'bg-[var(--theme-bg-elevated)]'
+                    : 'hover:bg-[var(--theme-bg-elevated)]/60'
                 }`}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-emerald-600 text-white">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-status-completed)]">
                   <ScanBarcode className="h-4 w-4" />
                 </span>
                 <span
                   className={`min-w-0 flex-1 truncate text-[15px] ${
                     isScanActive
-                      ? 'font-semibold text-slate-900'
-                      : 'font-medium text-slate-800'
+                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
                   Scan
                 </span>
-                {isScanActive && (
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-[#007AFF]"
-                  />
-                )}
+                {isScanActive && renderActiveMarker()}
               </button>
 
-              <div className="ml-14 border-t border-slate-200/80" />
+              <div className="ml-14 border-t border-[var(--theme-border-subtle)]" />
 
               <button
                 type="button"
@@ -263,37 +280,34 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 }}
                 data-testid="sidebar-nav-social"
                 aria-current={isSocialActive ? 'page' : undefined}
-                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-slate-100 ${
-                  isSocialActive ? 'bg-slate-100/80' : 'hover:bg-slate-50'
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
+                  isSocialActive
+                    ? 'bg-[var(--theme-bg-elevated)]'
+                    : 'hover:bg-[var(--theme-bg-elevated)]/60'
                 }`}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-indigo-500 text-white">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-accent-secondary)]">
                   <Users className="h-4 w-4" />
                 </span>
                 <span
                   className={`min-w-0 flex-1 truncate text-[15px] ${
                     isSocialActive
-                      ? 'font-semibold text-slate-900'
-                      : 'font-medium text-slate-800'
+                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
                   Social
                 </span>
-                <span className="text-[12px] font-medium text-slate-400">
+                <span className="text-[12px] font-medium text-[var(--theme-text-muted)]">
                   Soon
                 </span>
-                {isSocialActive && (
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-[#007AFF]"
-                  />
-                )}
+                {isSocialActive && renderActiveMarker()}
               </button>
             </div>
           </section>
 
           <section aria-label="Settings" className="mt-6 w-full">
-            <div className="w-full border-y border-black/[0.08] bg-white">
+            <div className="theme-panel w-full overflow-hidden">
               <button
                 type="button"
                 onClick={() => {
@@ -302,29 +316,28 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 }}
                 data-testid="sidebar-settings-button"
                 aria-current={isSettingsActive ? 'page' : undefined}
-                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-slate-100 ${
-                  isSettingsActive ? 'bg-slate-100/80' : 'hover:bg-slate-50'
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
+                  isSettingsActive
+                    ? 'bg-[var(--theme-bg-elevated)]'
+                    : 'hover:bg-[var(--theme-bg-elevated)]/60'
                 }`}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-slate-500 text-white">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-text-secondary)]">
                   <Settings className="h-4 w-4" />
                 </span>
                 <span
                   className={`min-w-0 flex-1 truncate text-[15px] ${
                     isSettingsActive
-                      ? 'font-semibold text-slate-900'
-                      : 'font-medium text-slate-800'
+                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
                   Settings
                 </span>
                 {isSettingsActive ? (
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-[#007AFF]"
-                  />
+                  renderActiveMarker()
                 ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" />
                 )}
               </button>
             </div>
@@ -332,7 +345,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         </nav>
 
         <div
-          className="border-t border-black/[0.06] px-4 py-3 text-center text-[11px] font-medium text-slate-400"
+          className="border-t border-[var(--theme-border-subtle)] px-4 py-3 text-center text-[11px] font-medium text-[var(--theme-text-muted)]"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           Bookcase v{appMetadata.version}

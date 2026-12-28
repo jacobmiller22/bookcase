@@ -164,4 +164,43 @@ describe('BookTextureCache', () => {
 
     cache.dispose();
   });
+
+  it('renders full-resolution crisp textures for pixel-rpg with LinearMipmapLinearFilter and separates cache entries by themeId', () => {
+    const cache = new BookTextureCache(8);
+    const baseInput = {
+      title: 'Chrono Tome',
+      authors: ['Pixel Sage'],
+      publishedYear: 1995,
+      pageCount: 320,
+      resolvedCoverUrl: null,
+      palette: deriveFallbackBookPalette('Chrono Tome'),
+      width: 120,
+      height: 180,
+      depth: 30,
+      tone: 'dark' as const,
+    };
+
+    const academiaBundle = cache.acquire(
+      { ...baseInput, themeId: 'dark-academia' },
+      8,
+      () => {},
+    );
+    const pixelBundle = cache.acquire(
+      { ...baseInput, themeId: 'pixel-rpg' },
+      8,
+      () => {},
+    );
+
+    expect(pixelBundle).not.toBe(academiaBundle);
+    expect((pixelBundle.coverMap.image as HTMLCanvasElement).width).toBe(256);
+    expect((pixelBundle.coverMap.image as HTMLCanvasElement).height).toBe(384);
+    expect(pixelBundle.spineColorMap.image.width).toBe(96);
+    expect(pixelBundle.spineColorMap.image.height).toBe(540);
+    expect(pixelBundle.coverMap.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+    expect(pixelBundle.coverMap.magFilter).toBe(THREE.LinearFilter);
+    expect(pixelBundle.coverMap.generateMipmaps).toBe(true);
+    expect(pixelBundle.coverMap.anisotropy).toBe(8);
+
+    cache.dispose();
+  });
 });

@@ -15,7 +15,9 @@ import {
   useHaptics,
   useLibrary,
   useLibraryService,
+  useThemeId,
 } from '../../composition/AppContext';
+import { getThemeVisuals } from '../themes/themeVisuals';
 import { normalizeIsbn } from '../../domain/isbn';
 import type { BookLocationSummary, LibraryBook } from '../../domain/models';
 import type {
@@ -127,6 +129,9 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const barcodeScanner = useBarcodeScanner();
   const haptics = useHaptics();
   const libraryService = useLibraryService();
+  const themeId = useThemeId();
+  const themeVisuals = getThemeVisuals(themeId);
+  const isPixelHud = themeVisuals.scannerReticle === 'pixel-hud';
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
@@ -397,18 +402,18 @@ export const ScanTab: React.FC<ScanTabProps> = ({
 
     return (
       <div
-        className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-white"
+        className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-[var(--theme-text-primary)]"
         data-testid="scanner-error"
       >
-        <AlertCircle className="h-7 w-7 text-amber-400" />
-        <p className="max-w-xs text-xs font-medium leading-relaxed text-slate-200">
+        <AlertCircle className="h-7 w-7 text-[var(--theme-accent-primary)]" />
+        <p className="max-w-xs text-xs font-medium leading-relaxed text-[var(--theme-text-secondary)]">
           {detail}
         </p>
         <button
           type="button"
           onClick={() => void startCamera()}
           data-testid="camera-toggle-button"
-          className="flex min-h-[44px] items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 shadow-lg hover:bg-slate-100 active:scale-[0.99]"
+          className="theme-button-primary flex min-h-[44px] items-center gap-2 px-4 text-sm font-semibold active:scale-[0.99]"
         >
           <RotateCcw className="h-4 w-4" />
           Retry Scanning
@@ -424,7 +429,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         className={
           scannedBook
             ? 'relative w-full'
-            : 'relative h-[196px] w-full overflow-hidden rounded-2xl border border-slate-300 bg-slate-950'
+            : 'relative h-[196px] w-full overflow-hidden rounded-[var(--theme-radius-panel)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]'
         }
       >
         <video
@@ -442,26 +447,27 @@ export const ScanTab: React.FC<ScanTabProps> = ({
 
         {scannedBook ? (
           <div
-            className="flex min-h-[196px] w-full items-center rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-scan-summary"
+            className="theme-panel flex min-h-[196px] w-full items-center p-4 animate-scan-summary"
             data-testid="scan-result-summary"
           >
             <div className="flex w-full items-center justify-between gap-4">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div
-                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-700"
+                  className={`inline-flex items-center gap-1.5 rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 font-mono text-xs font-semibold ${themeVisuals.statusPillClasses.completed}`}
                   data-testid="scan-result-isbn"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   <span>{scannedBook.isbn13 ?? scannedIsbn}</span>
                 </div>
                 <h2
-                  className="line-clamp-3 text-base font-bold leading-snug text-slate-900"
+                  className="line-clamp-3 text-base font-bold leading-snug text-[var(--theme-text-primary)]"
+                  style={{ fontFamily: 'var(--theme-font-display)' }}
                   data-testid="scan-result-title"
                 >
                   {scannedBook.title}
                 </h2>
                 <p
-                  className="line-clamp-2 text-sm text-slate-600"
+                  className="line-clamp-2 text-sm text-[var(--theme-text-secondary)]"
                   data-testid="scan-result-author"
                 >
                   {scannedBook.authors.length > 0
@@ -480,7 +486,6 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                   width={88}
                   defaultPose="angled"
                   interactive
-                  tone="light"
                   testId="scan-result-book-3d"
                 />
               </div>
@@ -491,25 +496,56 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             {isScanning && (
               <>
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-12">
-                  <div
-                    className={`flex h-[84px] w-[228px] items-center justify-center rounded-xl border-2 shadow-[0_0_0_9999px_rgba(15,23,42,0.4)] transition-colors ${
-                      lowConfidenceCandidate
-                        ? 'border-amber-400/90'
-                        : 'border-emerald-400/90'
-                    }`}
-                  >
-                    <BarcodeGuideSvg
-                      className={`h-11 w-36 transition-opacity ${
-                        lowConfidenceCandidate ? 'text-amber-200/25' : 'text-white/35'
+                  {isPixelHud ? (
+                    <div
+                      data-testid="scanner-reticle-pixel-hud"
+                      className={`relative flex h-[84px] w-[228px] items-center justify-center overflow-hidden rounded-[2px] border-2 shadow-[0_0_0_9999px_rgba(12,8,22,0.55)] transition-colors ${
+                        lowConfidenceCandidate
+                          ? 'border-[var(--theme-accent-primary)]'
+                          : 'border-[var(--theme-status-completed)]'
                       }`}
-                    />
-                  </div>
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="theme-ambient-anim absolute inset-x-0 top-0 h-0.5 bg-[var(--theme-accent-secondary)] shadow-[0_0_8px_var(--theme-accent-secondary)]"
+                        style={{ animation: 'pixel-scan-beam 1.8s steps(6, end) infinite' }}
+                      />
+                      <BarcodeGuideSvg
+                        className={`h-11 w-36 transition-opacity ${
+                          lowConfidenceCandidate
+                            ? 'text-[var(--theme-accent-primary)]/40'
+                            : 'text-[var(--theme-text-primary)]/40'
+                        }`}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="scanner-reticle-optical-brass"
+                      className={`relative flex h-[84px] w-[228px] items-center justify-center rounded-xl border-2 shadow-[0_0_0_9999px_rgba(10,6,4,0.48)] transition-colors ${
+                        lowConfidenceCandidate
+                          ? 'border-[var(--theme-accent-primary)]'
+                          : 'border-[var(--theme-status-completed)]/90'
+                      }`}
+                    >
+                      <span className="absolute -left-0.5 -top-0.5 h-3 w-3 rounded-tl-lg border-l-2 border-t-2 border-[var(--theme-accent-primary)]" />
+                      <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-tr-lg border-r-2 border-t-2 border-[var(--theme-accent-primary)]" />
+                      <span className="absolute -bottom-0.5 -left-0.5 h-3 w-3 rounded-bl-lg border-b-2 border-l-2 border-[var(--theme-accent-primary)]" />
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-br-lg border-b-2 border-r-2 border-[var(--theme-accent-primary)]" />
+                      <BarcodeGuideSvg
+                        className={`h-11 w-36 transition-opacity ${
+                          lowConfidenceCandidate
+                            ? 'text-[var(--theme-accent-primary)]/35'
+                            : 'text-[var(--theme-text-primary)]/35'
+                        }`}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {lowConfidenceCandidate && (
                   <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-3">
                     <div
-                      className="flex items-center gap-2 rounded-full bg-slate-900/80 px-3 py-1 text-xs text-amber-200 ring-1 ring-amber-400/40 backdrop-blur-md"
+                      className="theme-panel flex items-center gap-2 rounded-[var(--theme-radius-pill)] px-3 py-1 text-xs backdrop-blur-md"
                       data-testid="low-confidence-isbn"
                     >
                       <span className="flex items-center gap-1" aria-hidden="true">
@@ -520,15 +556,17 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                               key={i}
                               className={`h-1.5 w-1.5 rounded-full ${
                                 i < lowConfidenceCandidate.confirmations
-                                  ? 'bg-amber-300'
-                                  : 'bg-amber-300/30'
+                                  ? 'bg-[var(--theme-accent-primary)]'
+                                  : 'bg-[var(--theme-accent-primary)]/30'
                               }`}
                             />
                           ),
                         )}
                       </span>
-                      <span className="font-medium text-amber-200/90">Reading</span>
-                      <span className="font-mono font-semibold tracking-wide text-white">
+                      <span className="font-medium text-[var(--theme-accent-primary)]">
+                        Reading
+                      </span>
+                      <span className="font-mono font-semibold tracking-wide text-[var(--theme-text-primary)]">
                         {lowConfidenceCandidate.rawValue}
                       </span>
                     </div>
@@ -540,7 +578,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     type="button"
                     onClick={stopCamera}
                     data-testid="camera-toggle-button"
-                    className="flex min-h-[40px] items-center gap-2 rounded-full bg-slate-900/75 px-4 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition-colors hover:bg-slate-900/90"
+                    className="theme-button-secondary flex min-h-[40px] items-center gap-2 rounded-[var(--theme-radius-pill)] px-4 text-xs font-semibold backdrop-blur-md"
                   >
                     <CameraOff className="h-3.5 w-3.5" />
                     Stop Scanning
@@ -558,17 +596,17 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     className="absolute inset-0 h-full w-full object-cover"
                   />
                 )}
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/50 p-4">
+                <div className="absolute inset-0 flex items-center justify-center bg-[var(--theme-bg-backdrop)] p-4">
                   <div
-                    className="flex flex-col items-center gap-1 rounded-2xl bg-slate-900/85 px-4 py-2.5 text-center text-white shadow-lg backdrop-blur-md"
+                    className="theme-panel flex flex-col items-center gap-1 px-4 py-2.5 text-center backdrop-blur-md"
                     data-testid="detected-isbn-overlay"
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-emerald-300">
+                    <div className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[var(--theme-status-completed)]">
                       <CheckCircle2 className="h-4 w-4" />
                       <span>ISBN {detectedIsbn}</span>
                     </div>
                     {scanStatusMessage && (
-                      <p className="max-w-[240px] truncate text-xs text-slate-200">
+                      <p className="max-w-[240px] truncate text-xs text-[var(--theme-text-secondary)]">
                         {scanStatusMessage}
                       </p>
                     )}
@@ -586,23 +624,23 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     className="flex flex-col items-center gap-3 px-6 text-center"
                     data-testid="scanner-starting"
                   >
-                    <div className="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-2.5">
-                      <BarcodeGuideSvg className="h-10 w-32 text-slate-300/60" />
+                    <div className="theme-card px-5 py-2.5">
+                      <BarcodeGuideSvg className="h-10 w-32 text-[var(--theme-text-muted)]" />
                     </div>
-                    <p className="text-xs font-medium text-slate-300">
+                    <p className="text-xs font-medium text-[var(--theme-text-secondary)]">
                       Starting camera…
                     </p>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-3.5 px-6 text-center">
-                    <div className="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-2.5">
-                      <BarcodeGuideSvg className="h-10 w-32 text-slate-300/60" />
+                    <div className="theme-card px-5 py-2.5">
+                      <BarcodeGuideSvg className="h-10 w-32 text-[var(--theme-text-muted)]" />
                     </div>
                     <button
                       type="button"
                       onClick={() => void startCamera()}
                       data-testid="camera-toggle-button"
-                      className="flex min-h-[44px] items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-slate-900 shadow-lg transition-transform hover:bg-slate-100 active:scale-[0.98]"
+                      className="theme-button-primary flex min-h-[44px] items-center gap-2 px-5 text-sm font-semibold active:scale-[0.98]"
                     >
                       <Camera className="h-4 w-4" />
                       Start Scanning
@@ -622,7 +660,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               type="button"
               onClick={() => onOpenBookDetail(scannedBook.id)}
               data-testid="scan-result-view-button"
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-50 active:bg-slate-100"
+              className="theme-button-secondary flex min-h-[44px] items-center justify-center gap-2 px-4 text-sm font-semibold"
             >
               <Eye className="h-4 w-4" />
               View
@@ -631,7 +669,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               type="button"
               onClick={() => onOrganizeBook(scannedBook)}
               data-testid="scan-result-organize-button"
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-50 active:bg-slate-100"
+              className="theme-button-secondary flex min-h-[44px] items-center justify-center gap-2 px-4 text-sm font-semibold"
             >
               <FolderInput className="h-4 w-4" />
               Organize
@@ -641,7 +679,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             type="button"
             onClick={() => void startCamera()}
             data-testid="scan-result-scan-another-button"
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:bg-slate-950"
+            className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
           >
             <Camera className="h-4 w-4" />
             Scan another
@@ -658,12 +696,12 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             setIsManualIsbnOpen(true);
           }}
           data-testid="open-manual-isbn-button"
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--theme-radius-button)] px-3 text-sm font-medium text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
         >
           <Plus className="h-4 w-4" strokeWidth={2.2} />
           <span>ISBN</span>
         </button>
-        <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
+        <span className="h-4 w-px bg-[var(--theme-border-subtle)]" aria-hidden="true" />
         <button
           type="button"
           onClick={() => {
@@ -671,7 +709,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             onOpenManualBook({});
           }}
           data-testid="scan-add-manual-button"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--theme-radius-button)] px-3 text-sm font-medium text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
         >
           <BookPlus className="h-4 w-4" strokeWidth={2} />
           <span>Add Manually</span>
@@ -692,7 +730,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           <div>
             <label
               htmlFor="manual-isbn-input"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]"
             >
               ISBN-10 or ISBN-13
             </label>
@@ -708,11 +746,14 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               }}
               placeholder="e.g. 9780143127741"
               data-testid="manual-isbn-input"
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+              className="theme-input min-h-[44px] w-full px-3 text-sm"
             />
           </div>
           {manualError && (
-            <p className="text-xs font-medium text-red-700" data-testid="scan-error">
+            <p
+              className="text-xs font-medium text-[var(--theme-danger)]"
+              data-testid="scan-error"
+            >
               {manualError}
             </p>
           )}
@@ -720,7 +761,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             type="submit"
             disabled={isLookingUp}
             data-testid="manual-isbn-submit"
-            className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="theme-button-primary min-h-[44px] w-full px-4 text-sm font-semibold disabled:opacity-50"
           >
             {isLookingUp ? 'Looking up…' : 'Lookup ISBN'}
           </button>

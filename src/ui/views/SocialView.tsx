@@ -15,23 +15,26 @@ export const SocialView: React.FC<SocialViewProps> = ({
       className="flex min-h-[60dvh] flex-col items-center justify-center px-6 py-12 text-center"
       data-testid="social-view"
     >
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 shadow-xs">
+      <div className="theme-card flex h-16 w-16 items-center justify-center text-[var(--theme-accent-primary)]">
         <Users className="h-8 w-8" />
       </div>
-      <h2 className="mt-4 text-lg font-semibold tracking-tight text-slate-900">
+      <h2
+        className="mt-4 text-lg font-semibold tracking-tight text-[var(--theme-text-primary)]"
+        style={{ fontFamily: 'var(--theme-font-display)' }}
+      >
         Social
       </h2>
-      <p className="mt-1 text-sm font-medium text-slate-600">
+      <p className="mt-1 text-sm font-medium text-[var(--theme-text-secondary)]">
         Coming in a future release.
       </p>
-      <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-500">
+      <p className="mt-2 max-w-xs text-xs leading-relaxed text-[var(--theme-text-muted)]">
         Follow friends, share shelves, and see what everyone is reading.
       </p>
       <button
         type="button"
         onClick={onBackToLibrary}
         data-testid="social-back-to-library"
-        className="mt-5 min-h-[44px] rounded-xl px-4 text-sm font-semibold text-[#007AFF] transition-colors hover:bg-[#007AFF]/10 active:bg-[#007AFF]/15"
+        className="theme-button-secondary mt-5 min-h-[44px] px-4 text-sm font-semibold"
       >
         Back to {libraryName}
       </button>

@@ -11,6 +11,10 @@ import { AppProvider } from './composition/AppContext';
 import { createAppContainer, type AppContainer } from './composition/createAppContainer';
 import { App } from './ui/App';
 import { StorageRecoveryScreen } from './ui/components/StorageRecoveryScreen';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/700.css';
+import '@fontsource/silkscreen/400.css';
+import '@fontsource/silkscreen/700.css';
 import './index.css';
 
 requestPersistentStorage();

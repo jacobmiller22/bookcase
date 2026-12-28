@@ -1,4 +1,6 @@
 import React from 'react';
+import { useThemeId } from '../../composition/AppContext';
+import type { ThemeId } from '../../domain/themes';
 import { pickFallbackBookPalette } from './book3dAppearance';
 import { useResolvedCoverUrl } from './useResolvedCoverUrl';
 
@@ -8,6 +10,7 @@ interface BookCoverPosterProps {
   readonly authors: readonly string[];
   readonly className?: string;
   readonly tone?: 'dark' | 'light';
+  readonly themeId?: ThemeId;
 }
 
 export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
@@ -16,7 +19,11 @@ export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
   authors,
   className = '',
   tone = 'dark',
+  themeId,
 }) => {
+  const contextThemeId = useThemeId();
+  const activeThemeId = themeId ?? contextThemeId;
+  const isPixelTheme = activeThemeId === 'pixel-rpg';
   const { resolvedUrl, isLoading } = useResolvedCoverUrl(coverUrl);
 
   if (resolvedUrl) {
@@ -34,7 +41,10 @@ export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
   }
 
   if (coverUrl && isLoading) {
-    const loadingBg = tone === 'dark' ? 'bg-slate-800' : 'bg-slate-200';
+    const loadingBg =
+      tone === 'light'
+        ? 'bg-slate-200'
+        : 'bg-[color:var(--theme-bg-panel-muted)]';
     return (
       <div
         aria-hidden="true"
@@ -50,15 +60,27 @@ export const BookCoverPoster: React.FC<BookCoverPosterProps> = ({
   return (
     <div
       data-testid="book-cover-fallback"
-      className={`relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-br p-2.5 text-white ${palette} ${className}`.trim()}
+      className={`relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-br p-2.5 text-white ${palette} ${
+        isPixelTheme
+          ? 'border-2 border-[color:var(--theme-border-strong)] rounded-none'
+          : ''
+      } ${className}`.trim()}
     >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-black/35 via-white/10 to-transparent"
       />
       <div className="relative pl-1">
-        <div className="h-0.5 w-6 rounded-full bg-white/35" />
-        <p className="mt-2 line-clamp-4 text-[12px] font-bold leading-snug tracking-tight text-white">
+        <div
+          className={`h-0.5 w-6 bg-white/35 ${
+            isPixelTheme ? 'rounded-none' : 'rounded-full'
+          }`}
+        />
+        <p
+          className={`mt-2 line-clamp-4 text-[12px] font-bold leading-snug tracking-tight text-white ${
+            isPixelTheme ? 'font-[family-name:var(--theme-font-display)]' : ''
+          }`}
+        >
           {title}
         </p>
       </div>

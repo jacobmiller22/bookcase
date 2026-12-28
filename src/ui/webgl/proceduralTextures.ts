@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ThemeId } from '../../domain/themes';
 
 export interface SharedBookProceduralTextures {
   readonly clothNormalMap: THREE.CanvasTexture;
@@ -249,19 +250,27 @@ export function getSharedProceduralTextures(): SharedBookProceduralTextures {
   return cachedProceduralTextures;
 }
 
+export type BookEnvironmentToneOrTheme = 'dark' | 'light' | ThemeId;
+
 /**
- * Generates a procedural PMREM environment map for warm Dark Academia sconces
- * or bright studio lighting without external HDRI network requests.
+ * Generates a procedural PMREM environment map for warm Dark Academia sconces,
+ * 16-bit Pixel RPG tavern torchlight, or bright studio lighting without external HDRI requests.
  */
 export function createBookEnvironmentMap(
   renderer: THREE.WebGLRenderer,
-  tone: 'dark' | 'light',
+  toneOrTheme: BookEnvironmentToneOrTheme,
 ): THREE.Texture {
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   pmremGenerator.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(tone === 'dark' ? '#160d07' : '#efeae2');
+  const backgroundHex =
+    toneOrTheme === 'light'
+      ? '#efeae2'
+      : toneOrTheme === 'pixel-rpg'
+        ? '#1a1226'
+        : '#160d07';
+  envScene.background = new THREE.Color(backgroundHex);
 
   const disposables: Array<{ dispose: () => void }> = [];
 
@@ -281,7 +290,21 @@ export function createBookEnvironmentMap(
     disposables.push(geom, mat);
   };
 
-  if (tone === 'dark') {
+  if (toneOrTheme === 'light') {
+    // Soft bright studio overhead & side softboxes
+    addPanel('#fff8ee', 2.0, [10, 0.5, 7], [0, 7, 2]);
+    addPanel('#f4eadc', 1.2, [0.5, 7, 8], [-7, 1, 2]);
+    addPanel('#dde7f3', 0.95, [0.5, 7, 8], [7, 1, 2]);
+    addPanel('#ffffff', 0.7, [10, 4, 0.5], [0, 2, -7]);
+  } else if (toneOrTheme === 'pixel-rpg') {
+    // Warm tavern torch overhead key
+    addPanel('#ffd678', 2.2, [8, 0.5, 5], [0, 7, 3]);
+    // Torch amber bounce from left wall
+    addPanel('#d4833b', 1.0, [0.5, 6, 8], [-7, 1, 1]);
+    // Twilight indigo bounce & rim from right/back
+    addPanel('#7c8cff', 1.05, [0.5, 6, 8], [7, 0.5, 1]);
+    addPanel('#7c8cff', 0.95, [10, 4, 0.5], [0, 3, -7]);
+  } else {
     // Overhead brass sconce warm key
     addPanel('#ffdca8', 2.4, [8, 0.5, 5], [0, 7, 3]);
     // Warm mahogany bounce from left/right library walls
@@ -289,12 +312,6 @@ export function createBookEnvironmentMap(
     addPanel('#8c562c', 0.85, [0.5, 6, 8], [7, 0.5, 1]);
     // Subtle cool-neutral rim behind to separate dark spines
     addPanel('#7b889c', 0.65, [10, 4, 0.5], [0, 3, -7]);
-  } else {
-    // Soft bright studio overhead & side softboxes
-    addPanel('#fff8ee', 2.0, [10, 0.5, 7], [0, 7, 2]);
-    addPanel('#f4eadc', 1.2, [0.5, 7, 8], [-7, 1, 2]);
-    addPanel('#dde7f3', 0.95, [0.5, 7, 8], [7, 1, 2]);
-    addPanel('#ffffff', 0.7, [10, 4, 0.5], [0, 2, -7]);
   }
 
   const renderTarget = pmremGenerator.fromScene(envScene, 0.04);

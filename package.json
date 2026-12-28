@@ -1,7 +1,7 @@
 {
   "name": "bookcase",
   "private": true,
-  "version": "0.23.1",
+  "version": "0.24.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -19,6 +19,8 @@
     "cf:preview": "pnpm run build && cf previews deploy ./dist"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "^6.0.1",
+    "@fontsource/silkscreen": "^6.0.0",
     "barcode-detector": "^3.0.4",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

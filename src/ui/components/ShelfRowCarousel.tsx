@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook } from '../../domain/models';
+import { useThemeId } from '../../composition/AppContext';
 import { useShelfWebGL } from '../webgl/ShelfWebGLContext';
 import { Book3D } from './Book3D';
 import type { BookcaseShelfRow } from './libraryShelfModel';
@@ -64,6 +65,8 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   onSelectedBookChange,
   onOpenBookDetail,
 }) => {
+  const themeId = useThemeId();
+  const isPixelRpg = themeId === 'pixel-rpg';
   const shelfWebGL = useShelfWebGL();
   const isWebGLActive = shelfWebGL.isWebGLActive;
   const books = row.books;
@@ -291,7 +294,10 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
             aria-hidden="true"
             className="shelf-cabinet-back pointer-events-none absolute inset-x-0 bottom-[38px] top-0 flex items-center justify-center px-6 text-center"
           >
-            <p className="font-serif text-xs italic tracking-wide text-[#9C8870]/75">
+            <p
+              className="text-xs italic tracking-wide text-[var(--theme-text-muted)]"
+              style={{ fontFamily: 'var(--theme-font-display)' }}
+            >
               An open shelf awaits
             </p>
           </div>
@@ -300,12 +306,15 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[38px]"
           >
-            <div className="shelf-wood-top h-[10px] w-full border-t border-[#D4AF6A]/15" />
+            <div className="shelf-wood-top h-[10px] w-full border-t border-[var(--theme-border-subtle)]" />
             <div className="shelf-wood-front flex h-[28px] w-full items-center justify-between px-3">
-              <span className="shelf-brass-plaque max-w-[65%] truncate rounded px-2 py-0.5 font-serif text-[10px] font-semibold tracking-wide text-[#EBD6AE]">
+              <span
+                className="shelf-brass-plaque max-w-[65%] truncate rounded-[var(--theme-radius-button)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--theme-text-primary)]"
+                style={{ fontFamily: 'var(--theme-font-display)' }}
+              >
                 {row.name}
               </span>
-              <span className="rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#BFA98A]">
+              <span className="rounded-[var(--theme-radius-pill)] bg-[var(--theme-bg-input)]/80 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[var(--theme-text-secondary)]">
                 0
               </span>
             </div>
@@ -498,7 +507,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
       onWheel={handleWheel}
       onKeyDown={handleKeyDown}
       style={{ touchAction: 'pan-y' }}
-      className={`relative select-none overflow-x-clip focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
+      className={`relative select-none overflow-x-clip focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)] ${
         isActiveRow ? 'z-[2]' : 'z-[1]'
       }`}
     >
@@ -514,26 +523,41 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[38px]"
         >
-          <div className="shelf-wood-top h-[10px] w-full border-t border-[#D4AF6A]/20" />
+          <div className="shelf-wood-top h-[10px] w-full border-t border-[var(--theme-border-subtle)]" />
           <div className="shelf-wood-front relative flex h-[28px] w-full items-center justify-between px-3">
-            {/* Engraved Brass Plaque */}
-            <span className="shelf-brass-plaque max-w-[54%] truncate rounded px-2 py-0.5 font-serif text-[10px] font-semibold tracking-wide text-[#EBD6AE]">
+            {/* Engraved Brass / Pixel Plaque */}
+            <span
+              className="shelf-brass-plaque max-w-[54%] truncate rounded-[var(--theme-radius-button)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--theme-text-primary)]"
+              style={{ fontFamily: 'var(--theme-font-display)' }}
+            >
               {row.name}
             </span>
 
-            {/* Center Selector Notch */}
-            <div
-              className={`h-1.5 w-6 rounded-full transition-colors ${
-                isActiveRow
-                  ? 'border border-[#F5DFB0]/70 bg-gradient-to-b from-[#E7C882] to-[#B68942] shadow-[0_0_8px_rgba(212,175,106,0.65)]'
-                  : 'border border-[#D4AF6A]/25 bg-[#5E4628]/80'
-              }`}
-            />
+            {/* Center Selector Notch / Pixel Diamond */}
+            {isPixelRpg ? (
+              <span
+                className={`text-xs leading-none transition-colors ${
+                  isActiveRow
+                    ? 'text-[var(--theme-accent-primary)] drop-shadow-[0_0_6px_var(--theme-accent-glow)]'
+                    : 'text-[var(--theme-text-muted)]/45'
+                }`}
+              >
+                ◆
+              </span>
+            ) : (
+              <div
+                className={`h-1.5 w-6 rounded-full transition-colors ${
+                  isActiveRow
+                    ? 'border border-[var(--theme-border-strong)] bg-[var(--theme-accent-primary)] shadow-[0_0_8px_var(--theme-accent-glow)]'
+                    : 'border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)]'
+                }`}
+              />
+            )}
 
             {/* Row Book Counter */}
             <span
               data-testid={`shelf-row-counter-${row.id}`}
-              className="rounded-full border border-[#D4AF6A]/20 bg-black/40 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#D4C0A1]"
+              className="rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]/80 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[var(--theme-text-secondary)]"
             >
               {selectedIndex + 1} / {books.length}
             </span>

@@ -171,18 +171,21 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       data-testid={testId}
     >
       <div
-        className="absolute inset-0 bg-slate-950/50 backdrop-blur-[1px] touch-none"
+        className="absolute inset-0 bg-[var(--theme-bg-backdrop)] backdrop-blur-[1px] touch-none"
         onClick={onClose}
         aria-hidden="true"
         data-testid={testId ? `${testId}-backdrop` : 'sheet-backdrop'}
       />
       <div
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-2xl overscroll-contain"
+        className="theme-sheet relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl overscroll-contain"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 touch-none">
-          <h2 id={titleId} className="text-base font-semibold text-slate-900">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--theme-border-subtle)] px-4 py-3 touch-none">
+          <h2
+            id={titleId}
+            className="text-base font-semibold text-[var(--theme-text-primary)]"
+          >
             {title}
           </h2>
           <button
@@ -191,7 +194,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             aria-label="Close"
             data-testid={testId ? `${testId}-close` : 'sheet-close'}
             data-close-icon={closeIcon}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 active:bg-slate-200"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)] active:bg-[var(--theme-bg-panel-muted)]"
           >
             {closeIcon === 'minus' ? (
               <Minus className="h-5 w-5" />

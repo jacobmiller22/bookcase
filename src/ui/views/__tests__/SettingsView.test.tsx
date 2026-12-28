@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { Library } from '../../../domain/models';
@@ -19,7 +20,11 @@ const TEST_LIBRARY: Library = {
 
 function createTestContainer(
   appUpdater: AppUpdatePort,
-  options?: { readonly isPreview?: boolean; readonly seededLibrary?: Library },
+  options?: {
+    readonly isPreview?: boolean;
+    readonly seededLibrary?: Library;
+    readonly unlockedThemes?: ReadonlySet<'dark-academia' | 'pixel-rpg'>;
+  },
 ) {
   const renameLibrary = vi.fn();
   const seedPreviewLibrary = vi.fn(
@@ -69,6 +74,17 @@ function createTestContainer(
 
   const container: AppContainer = {
     libraryService,
+    themeService: new ThemeService({
+      preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
+      entitlementPort: {
+        getUnlockedThemeIds: () =>
+          options?.unlockedThemes ?? new Set(['dark-academia', 'pixel-rpg']),
+        isThemeUnlocked: (themeId) =>
+          (options?.unlockedThemes ?? new Set(['dark-academia', 'pixel-rpg'])).has(
+            themeId,
+          ),
+      },
+    }),
     barcodeScanner: {
       isSupported: () => false,
       start: vi.fn(),
@@ -288,5 +304,62 @@ describe('SettingsView', () => {
     expect(screen.getByTestId('preview-reseed-status').textContent).toContain(
       'Loaded sample library (1 cases, 1 books).',
     );
+  });
+
+  it('renders theme cards, switches active theme on click, and locks non-entitled themes', () => {
+    const { container } = createTestContainer({
+      checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })),
+    });
+    const selectSpy = vi.spyOn(container.themeService, 'selectTheme');
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    const themeSection = screen.getByTestId('settings-theme-section');
+    expect(themeSection).toBeTruthy();
+
+    const academiaCard = screen.getByTestId('theme-option-dark-academia');
+    const pixelCard = screen.getByTestId('theme-option-pixel-rpg');
+
+    expect(academiaCard.getAttribute('aria-pressed')).toBe('true');
+    expect(pixelCard.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(pixelCard);
+
+    expect(selectSpy).toHaveBeenCalledWith('pixel-rpg');
+    expect(pixelCard.getAttribute('aria-pressed')).toBe('true');
+    expect(academiaCard.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('renders locked theme entries as locked and prevents selecting them', () => {
+    const { container } = createTestContainer({
+      checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })),
+    });
+    const available = container.themeService.getAvailableThemes();
+    vi.spyOn(container.themeService, 'getAvailableThemes').mockReturnValue(
+      available.map((entry) =>
+        entry.id === 'pixel-rpg' ? { ...entry, unlocked: false } : entry,
+      ),
+    );
+    const selectSpy = vi.spyOn(container.themeService, 'selectTheme');
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    const pixelCard = screen.getByTestId('theme-option-pixel-rpg');
+    expect(pixelCard.getAttribute('data-unlocked')).toBe('false');
+    expect(pixelCard.textContent).toContain('Locked');
+
+    fireEvent.click(pixelCard);
+    expect(selectSpy).not.toHaveBeenCalled();
+    expect(
+      screen.getByTestId('theme-option-dark-academia').getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 });

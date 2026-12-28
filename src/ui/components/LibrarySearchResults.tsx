@@ -113,11 +113,11 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
   return (
     <div className="space-y-6 p-4" data-testid="library-search-results">
       <section className="space-y-2.5" data-testid="local-search-section">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
           In Your Library ({localResults.length})
         </h2>
         {localResults.length === 0 ? (
-          <p className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600">
+          <p className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]">
             No matching books in your library.
           </p>
         ) : (
@@ -128,20 +128,20 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                   type="button"
                   onClick={() => onOpenBookDetail(book.id)}
                   data-testid={`local-result-${book.id}`}
-                  className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 active:bg-slate-100"
+                  className="theme-card flex min-h-[44px] w-full items-center gap-3 p-3 text-left transition-colors hover:border-[var(--theme-border-strong)]"
                 >
                   <BookCover coverUrl={book.coverUrl} title={book.title} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-slate-900">
+                    <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
                       {book.title}
                     </div>
-                    <div className="truncate text-xs text-slate-600">
+                    <div className="truncate text-xs text-[var(--theme-text-secondary)]">
                       {book.authors.length > 0
                         ? book.authors.join(', ')
                         : 'Unknown author'}
                     </div>
-                    <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-800">
-                      <MapPin className="h-3 w-3" />
+                    <div className="mt-1 inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--theme-text-secondary)]">
+                      <MapPin className="h-3 w-3 text-[var(--theme-accent-primary)]" />
                       {formatBookLocation(location, defaultCaseName)}
                     </div>
                   </div>
@@ -153,13 +153,13 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
       </section>
 
       <section className="space-y-2.5" data-testid="catalog-search-section">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
           Add to Library
         </h2>
 
         {isQueryTooShortForCatalog ? (
           <p
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600"
+            className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]"
             data-testid="catalog-min-length-hint"
           >
             Keep typing to search online (at least 3 characters).
@@ -168,7 +168,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
           <>
             {catalogLoading && (
               <p
-                className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600"
+                className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]"
                 data-testid="catalog-loading"
               >
                 Searching Open Library…
@@ -177,16 +177,16 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
 
             {catalogError && !catalogLoading && (
               <div
-                className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                className="theme-card flex items-start gap-2 border-[var(--theme-accent-primary)]/50 p-3 text-xs text-[var(--theme-accent-primary)]"
                 data-testid="catalog-error"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{catalogError}</span>
               </div>
             )}
 
             {!catalogLoading && !catalogError && catalogItems.length === 0 && (
-              <p className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs text-slate-600">
+              <p className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]">
                 No Open Library matches found.
               </p>
             )}
@@ -199,7 +199,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                   return (
                     <li
                       key={`${catalogBook.isbn13 ?? catalogBook.title}-${idx}`}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3"
+                      className="theme-card flex items-center justify-between gap-2 p-3"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <BookCover
@@ -208,10 +208,10 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                           size="sm"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-semibold text-slate-900">
+                          <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
                             {catalogBook.title}
                           </div>
-                          <div className="truncate text-xs text-slate-600">
+                          <div className="truncate text-xs text-[var(--theme-text-secondary)]">
                             {catalogBook.authors.length > 0
                               ? catalogBook.authors.join(', ')
                               : 'Unknown author'}
@@ -220,7 +220,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                               : ''}
                           </div>
                           {isOwned && (
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                            <span className="mt-1 inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-status-completed)]/45 bg-[var(--theme-status-completed)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-status-completed)]">
                               <CheckCircle2 className="h-3 w-3" />
                               In Library
                             </span>
@@ -232,7 +232,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                         type="button"
                         onClick={() => setQuickIngestBook(catalogBook)}
                         data-testid={`catalog-add-${idx}`}
-                        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        className="theme-button-primary flex min-h-[44px] shrink-0 items-center gap-1 px-3 text-xs font-semibold"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Add
@@ -246,7 +246,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
         )}
       </section>
 
-      <div className="border-t border-slate-200 pt-3">
+      <div className="border-t border-[var(--theme-border-subtle)] pt-3">
         <button
           type="button"
           onClick={() =>
@@ -255,7 +255,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
             })
           }
           data-testid="search-add-manually"
-          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+          className="theme-button-secondary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
         >
           <Plus className="h-4 w-4" />
           Can&apos;t find it? Add manually
@@ -277,16 +277,19 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 size="md"
               />
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-semibold text-slate-900">
+                <h3
+                  className="text-base font-semibold text-[var(--theme-text-primary)]"
+                  style={{ fontFamily: 'var(--theme-font-display)' }}
+                >
                   {quickIngestBook.title}
                 </h3>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-[var(--theme-text-secondary)]">
                   {quickIngestBook.authors.length > 0
                     ? quickIngestBook.authors.join(', ')
                     : 'Unknown author'}
                 </p>
                 {quickIngestBook.isbn13 && (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
                     ISBN-13: {quickIngestBook.isbn13}
                   </p>
                 )}
@@ -298,7 +301,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 type="button"
                 onClick={() => handleQuickIngestPlaceOnShelf(quickIngestBook)}
                 data-testid="quick-ingest-place"
-                className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+                className="theme-button-primary min-h-[44px] w-full px-4 text-sm font-semibold"
               >
                 Organize
               </button>
@@ -306,7 +309,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 type="button"
                 onClick={() => handleQuickIngestUnorganized(quickIngestBook)}
                 data-testid="quick-ingest-unorganized"
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+                className="theme-button-secondary min-h-[44px] w-full px-4 text-sm font-semibold"
               >
                 Save to {defaultCaseName}
               </button>

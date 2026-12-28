@@ -590,7 +590,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     expect(headerStyles.position).toBe('fixed');
     expect(headerStyles.top).toBe('0px');
-    expect(headerStyles.backgroundColor).toBe('rgb(22, 16, 12)');
+    expect(headerStyles.backgroundColor).toBe('rgb(27, 18, 12)');
     expect(headerStyles.backdropFilter === 'none' || headerStyles.backdropFilter === '').toBe(
       true,
     );
@@ -1307,10 +1307,10 @@ test.describe('Bookcase PWA Update E2E', () => {
     await expect(sidebar).not.toContainText('Unorganized');
     await expect(sidebar).not.toContainText('Bookcases');
 
-    // Full-width nav items (zero horizontal outer margins)
+    // Nav items span the full width of the themed sidebar panel (px-3 outer padding)
     const itemBox = await navLibrary.boundingBox();
     expect(itemBox).not.toBeNull();
-    expect(itemBox!.width).toBeGreaterThanOrEqual(sidebarBox!.width - 2);
+    expect(itemBox!.width).toBeGreaterThanOrEqual(sidebarBox!.width - 28);
 
     // Navigate to Scan view
     await navScan.click();
@@ -1585,7 +1585,7 @@ test.describe('Dark Academia Bookcase E2E', () => {
 
     await expect(page.locator('header')).toHaveCSS(
       'background-color',
-      'rgb(22, 16, 12)',
+      'rgb(27, 18, 12)',
     );
 
     // Far-right Add Bookcase button creates a bookcase inline
@@ -1926,6 +1926,126 @@ test.describe('Dark Academia Bookcase E2E', () => {
         return countBrightCoverPixels(heroPng);
       })
       .toBeGreaterThan(150);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('Theme Switching E2E', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: 'block',
+  });
+
+  test('defaults to Dark Academia, switches to Pixel RPG across all views, persists across reload, and restores Dark Academia', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/?preview=1');
+
+    // 1. Fresh load defaults to dark-academia
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-academia');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#16100C',
+    );
+
+    // 2. Navigate to Settings via sidebar and verify theme picker
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await expect(page.getByTestId('settings-theme-section')).toBeVisible();
+    await expect(page.getByTestId('theme-option-dark-academia')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('theme-option-pixel-rpg')).toBeVisible();
+    await expect(page.getByTestId('theme-option-pixel-rpg')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    // 3. Switch to Pixel RPG and verify DOM, meta theme-color, and CSS tokens
+    await page.getByTestId('theme-option-pixel-rpg').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#1E162B',
+    );
+    await expect(page.getByTestId('theme-option-pixel-rpg')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('theme-option-dark-academia')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    // Settings view reflects Pixel RPG canvas background (#1e162b -> rgb(30, 22, 43))
+    await expect(page.getByTestId('settings-view')).toHaveCSS(
+      'background-color',
+      'rgb(30, 22, 43)',
+    );
+
+    // 4. Verify Pixel RPG applies across Sidebar, Library Shelf, Book Detail Sheet, and Scan tab
+    await page.getByTestId('sidebar-toggle-button').click();
+    await expect(page.getByTestId('sidebar-nav-library')).toBeVisible();
+    await page.getByTestId('sidebar-nav-library').click();
+
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
+
+    // Open Book Detail Sheet
+    await page.getByTestId('shelf-selected-card').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
+    await page.getByTestId('book-detail-sheet-close').click();
+    await expect(page.getByTestId('book-detail-sheet')).toHaveCount(0);
+
+    // Navigate to Scan tab
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
+    await expect(page.getByTestId('scanner-viewfinder')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
+
+    // 5. Reload page and confirm pixel-rpg persists
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#1E162B',
+    );
+
+    // 6. Switch back to dark-academia and verify clean restoration
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    await expect(page.getByTestId('theme-option-pixel-rpg')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByTestId('theme-option-dark-academia').click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-academia');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#16100C',
+    );
+    await expect(page.getByTestId('theme-option-dark-academia')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('settings-view')).toHaveCSS(
+      'background-color',
+      'rgb(22, 16, 12)',
+    );
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

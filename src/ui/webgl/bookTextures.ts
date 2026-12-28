@@ -1,8 +1,13 @@
 import * as THREE from 'three';
+import { DEFAULT_THEME_ID, type ThemeId } from '../../domain/themes';
 import {
   type Book3DPalette,
   formatSpineAuthor,
 } from '../components/book3dAppearance';
+import {
+  type WebGLThemePreset,
+  getWebGLThemePreset,
+} from './webglThemePresets';
 
 export interface BookTextureInput {
   readonly title: string;
@@ -15,6 +20,7 @@ export interface BookTextureInput {
   readonly height: number;
   readonly depth: number;
   readonly tone: 'dark' | 'light';
+  readonly themeId?: ThemeId;
 }
 
 export interface BookTextureBundle {
@@ -54,11 +60,26 @@ function get2DContext(
   }
 }
 
-function clampAnisotropy(maxAnisotropy: number): number {
+function clampAnisotropy(
+  maxAnisotropy: number,
+  presetCap: number,
+): number {
   if (!Number.isFinite(maxAnisotropy) || maxAnisotropy < 1) {
     return 1;
   }
-  return Math.min(8, maxAnisotropy);
+  return Math.min(presetCap, maxAnisotropy);
+}
+
+function applyTextureSampling(
+  texture: THREE.CanvasTexture,
+  preset: WebGLThemePreset,
+  anisotropy: number,
+): void {
+  texture.generateMipmaps = preset.generateMipmaps;
+  texture.minFilter = preset.textureMinFilter;
+  texture.magFilter = preset.textureMagFilter;
+  texture.anisotropy = Math.min(preset.maxAnisotropy, anisotropy);
+  texture.needsUpdate = true;
 }
 
 function truncateTextToFit(
@@ -128,6 +149,7 @@ function wrapTextLines(
 
 function createFallbackCoverTexture(
   input: BookTextureInput,
+  preset: WebGLThemePreset,
   anisotropy: number,
 ): THREE.CanvasTexture {
   const w = Math.max(256, Math.round(input.width * 2));
@@ -169,7 +191,7 @@ function createFallbackCoverTexture(
 
     // Title
     const titleSize = Math.max(20, Math.round(w * 0.095));
-    ctx.font = `700 ${titleSize}px Georgia, "Times New Roman", serif`;
+    ctx.font = `700 ${titleSize}px ${preset.displayFontFamily}`;
     ctx.fillStyle = input.palette.spineText;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -185,7 +207,7 @@ function createFallbackCoverTexture(
     const authorText = input.authors.join(', ').trim();
     if (authorText) {
       const authorSize = Math.max(13, Math.round(w * 0.056));
-      ctx.font = `500 ${authorSize}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `500 ${authorSize}px ${preset.bodyFontFamily}`;
       ctx.fillStyle = input.palette.spineMuted;
       const authorLines = wrapTextLines(ctx, authorText, w * 0.68, 2);
       let ay = Math.round(h * 0.74);
@@ -198,7 +220,7 @@ function createFallbackCoverTexture(
     // Year footer
     if (input.publishedYear) {
       const yearSize = Math.max(11, Math.round(w * 0.044));
-      ctx.font = `600 ${yearSize}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `600 ${yearSize}px ${preset.bodyFontFamily}`;
       ctx.fillStyle = input.palette.spineAccent;
       ctx.fillText(String(input.publishedYear), w / 2, Math.round(h * 0.86));
     }
@@ -206,16 +228,13 @@ function createFallbackCoverTexture(
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
+  applyTextureSampling(texture, preset, anisotropy);
   return texture;
 }
 
 function createSpineTextures(
   input: BookTextureInput,
+  preset: WebGLThemePreset,
   anisotropy: number,
 ): {
   readonly spineColorMap: THREE.CanvasTexture;
@@ -290,7 +309,7 @@ function createSpineTextures(
 
     let reservedRight = 0;
     if (showYear) {
-      colorCtx.font = `600 ${yearFontSize}px system-ui, -apple-system, sans-serif`;
+      colorCtx.font = `600 ${yearFontSize}px ${preset.bodyFontFamily}`;
       const yearStr = String(input.publishedYear);
       const yearWidth = colorCtx.measureText(yearStr).width;
       reservedRight = yearWidth + 18;
@@ -303,7 +322,7 @@ function createSpineTextures(
     let authorReserved = 0;
     let authorStr = '';
     if (spineAuthor) {
-      colorCtx.font = `500 ${authorFontSize}px system-ui, -apple-system, sans-serif`;
+      colorCtx.font = `500 ${authorFontSize}px ${preset.bodyFontFamily}`;
       authorStr = truncateTextToFit(colorCtx, spineAuthor, innerSpan * 0.3);
       authorReserved = colorCtx.measureText(authorStr).width + 20;
     }
@@ -312,7 +331,7 @@ function createSpineTextures(
       40,
       innerSpan - reservedRight - authorReserved,
     );
-    colorCtx.font = `700 ${titleFontSize}px Georgia, "Times New Roman", serif`;
+    colorCtx.font = `700 ${titleFontSize}px ${preset.displayFontFamily}`;
     const titleStr = truncateTextToFit(colorCtx, input.title, titleMaxWidth);
 
     colorCtx.fillStyle = input.palette.spineText;
@@ -321,7 +340,7 @@ function createSpineTextures(
     colorCtx.fillText(titleStr, leftEdge, 0);
 
     if (authorStr) {
-      colorCtx.font = `500 ${authorFontSize}px system-ui, -apple-system, sans-serif`;
+      colorCtx.font = `500 ${authorFontSize}px ${preset.bodyFontFamily}`;
       colorCtx.fillStyle = input.palette.spineMuted;
       colorCtx.textAlign = 'right';
       colorCtx.textBaseline = 'middle';
@@ -355,25 +374,18 @@ function createSpineTextures(
 
   const spineColorMap = new THREE.CanvasTexture(colorCanvas);
   spineColorMap.colorSpace = THREE.SRGBColorSpace;
-  spineColorMap.generateMipmaps = true;
-  spineColorMap.minFilter = THREE.LinearMipmapLinearFilter;
-  spineColorMap.magFilter = THREE.LinearFilter;
-  spineColorMap.anisotropy = anisotropy;
-  spineColorMap.needsUpdate = true;
+  applyTextureSampling(spineColorMap, preset, anisotropy);
 
   const spineMetalnessMap = new THREE.CanvasTexture(metalCanvas);
   spineMetalnessMap.colorSpace = THREE.NoColorSpace;
-  spineMetalnessMap.generateMipmaps = true;
-  spineMetalnessMap.minFilter = THREE.LinearMipmapLinearFilter;
-  spineMetalnessMap.magFilter = THREE.LinearFilter;
-  spineMetalnessMap.anisotropy = anisotropy;
-  spineMetalnessMap.needsUpdate = true;
+  applyTextureSampling(spineMetalnessMap, preset, anisotropy);
 
   return { spineColorMap, spineMetalnessMap };
 }
 
 function createBackCoverTexture(
   input: BookTextureInput,
+  preset: WebGLThemePreset,
   anisotropy: number,
 ): THREE.CanvasTexture {
   const w = Math.max(256, Math.round(input.width * 2));
@@ -407,7 +419,7 @@ function createBackCoverTexture(
 
     // Title
     const titleSize = Math.max(18, Math.round(w * 0.075));
-    ctx.font = `700 ${titleSize}px Georgia, "Times New Roman", serif`;
+    ctx.font = `700 ${titleSize}px ${preset.displayFontFamily}`;
     ctx.fillStyle = input.palette.spineText;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -422,7 +434,7 @@ function createBackCoverTexture(
     const authorsStr = input.authors.join(', ').trim();
     if (authorsStr) {
       const authorSize = Math.max(13, Math.round(w * 0.05));
-      ctx.font = `500 ${authorSize}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `500 ${authorSize}px ${preset.bodyFontFamily}`;
       ctx.fillStyle = input.palette.spineMuted;
       const authorLines = wrapTextLines(ctx, authorsStr, maxTextW, 2);
       y += Math.round(h * 0.03);
@@ -442,14 +454,14 @@ function createBackCoverTexture(
     }
     if (metaParts.length > 0) {
       const metaSize = Math.max(11, Math.round(w * 0.04));
-      ctx.font = `500 ${metaSize}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `500 ${metaSize}px ${preset.bodyFontFamily}`;
       ctx.fillStyle = input.palette.spineMuted;
       ctx.fillText(metaParts.join(' · '), marginX, Math.round(h * 0.78));
     }
 
     // BOOKCASE mark
     const markSize = Math.max(10, Math.round(w * 0.036));
-    ctx.font = `700 ${markSize}px system-ui, -apple-system, sans-serif`;
+    ctx.font = `700 ${markSize}px ${preset.bodyFontFamily}`;
     ctx.fillStyle = input.palette.spineAccent;
     ctx.globalAlpha = 0.85;
     ctx.fillText('BOOKCASE', marginX, Math.round(h * 0.86));
@@ -458,16 +470,13 @@ function createBackCoverTexture(
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
+  applyTextureSampling(texture, preset, anisotropy);
   return texture;
 }
 
 function buildCacheKey(input: BookTextureInput): string {
   return JSON.stringify([
+    input.themeId ?? DEFAULT_THEME_ID,
     input.title,
     input.authors,
     input.publishedYear ?? null,
@@ -506,7 +515,8 @@ export class BookTextureCache {
     onCoverReady: (bundle: BookTextureBundle) => void,
   ): BookTextureBundle {
     const key = buildCacheKey(input);
-    const anisotropy = clampAnisotropy(maxAnisotropy);
+    const preset = getWebGLThemePreset(input.themeId ?? DEFAULT_THEME_ID);
+    const anisotropy = clampAnisotropy(maxAnisotropy, preset.maxAnisotropy);
 
     const existing = this.entries.get(key);
     if (existing) {
@@ -519,12 +529,13 @@ export class BookTextureCache {
       return existing.bundle;
     }
 
-    const fallbackCover = createFallbackCoverTexture(input, anisotropy);
+    const fallbackCover = createFallbackCoverTexture(input, preset, anisotropy);
     const { spineColorMap, spineMetalnessMap } = createSpineTextures(
       input,
+      preset,
       anisotropy,
     );
-    const backCoverMap = createBackCoverTexture(input, anisotropy);
+    const backCoverMap = createBackCoverTexture(input, preset, anisotropy);
 
     const entry: CacheEntry = {
       bundle: {
@@ -555,7 +566,10 @@ export class BookTextureCache {
         const safeWidth = Math.max(1, input.width);
         const safeHeight = Math.max(1, input.height);
         const targetW = Math.min(768, Math.max(512, Math.round(safeWidth * 4)));
-        const targetH = Math.max(1, Math.round(targetW * (safeHeight / safeWidth)));
+        const targetH = Math.max(
+          1,
+          Math.round(targetW * (safeHeight / safeWidth)),
+        );
         const canvas = createCanvas(targetW, targetH);
         const ctx = get2DContext(canvas);
 
@@ -595,11 +609,7 @@ export class BookTextureCache {
 
         const loadedTexture = new THREE.CanvasTexture(canvas);
         loadedTexture.colorSpace = THREE.SRGBColorSpace;
-        loadedTexture.generateMipmaps = true;
-        loadedTexture.minFilter = THREE.LinearMipmapLinearFilter;
-        loadedTexture.magFilter = THREE.LinearFilter;
-        loadedTexture.anisotropy = anisotropy;
-        loadedTexture.needsUpdate = true;
+        applyTextureSampling(loadedTexture, preset, anisotropy);
 
         const previousCover = entry.bundle.coverMap;
         entry.bundle = {

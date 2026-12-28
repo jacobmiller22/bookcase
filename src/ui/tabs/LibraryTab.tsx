@@ -29,7 +29,6 @@ type LibraryView =
 
 interface LibraryTabProps {
   resetSignal: number;
-  onShelfThemeChange?: (active: boolean) => void;
   onOpenBookDetail: (bookId: string) => void;
   onPlaceBooksOnShelf: (books: readonly LibraryBook[]) => void;
   onOpenDeleteConfirm: (opts: {
@@ -54,7 +53,6 @@ interface LibraryTabProps {
 
 export const LibraryTab: React.FC<LibraryTabProps> = ({
   resetSignal,
-  onShelfThemeChange,
   onOpenBookDetail,
   onPlaceBooksOnShelf,
   onOpenDeleteConfirm,
@@ -103,17 +101,6 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   }, [resetSignal]);
 
   const trimmedSearchQuery = searchQuery.trim();
-  const isShelfThemeActive = selectedView === null && !trimmedSearchQuery;
-
-  useEffect(() => {
-    onShelfThemeChange?.(isShelfThemeActive);
-  }, [isShelfThemeActive, onShelfThemeChange]);
-
-  useEffect(() => {
-    return () => {
-      onShelfThemeChange?.(false);
-    };
-  }, [onShelfThemeChange]);
 
   const sortedCases = [...library.cases].sort((a, b) => a.order - b.order);
   const unorganizedBooks = libraryService.getUnorganizedBooks();
@@ -240,7 +227,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               setSelectedView(null);
             }}
             data-testid="back-to-cases"
-            className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+            className="flex min-h-[44px] items-center gap-1 rounded-[var(--theme-radius-button)] px-2 text-sm font-semibold text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)]"
           >
             <ChevronLeft className="h-4 w-4" />
             All Bookcases
@@ -256,7 +243,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 }}
                 aria-label={`Rename ${defaultCaseName}`}
                 data-testid="rename-default-case-button"
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)]"
               >
                 <Pencil className="h-4 w-4" />
               </button>
@@ -265,7 +252,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   type="button"
                   onClick={handleOrganizeClick}
                   data-testid="organize-unorganized-button"
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
+                  className="theme-button-primary flex min-h-[44px] items-center gap-1.5 px-3.5 text-sm font-semibold"
                 >
                   Organize
                   <ArrowRight className="h-4 w-4" />
@@ -286,7 +273,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   )
                 }
                 data-testid="organize-select-all"
-                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="theme-button-secondary min-h-[44px] px-3 text-xs font-semibold"
               >
                 {allSelected ? 'Clear' : 'Select All'}
               </button>
@@ -297,7 +284,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   setSelectedBookIds(new Set());
                 }}
                 data-testid="organize-cancel"
-                className="min-h-[44px] rounded-xl px-3 text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                className="min-h-[44px] rounded-[var(--theme-radius-button)] px-3 text-xs font-semibold text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)]"
               >
                 Cancel
               </button>
@@ -309,7 +296,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           <form
             onSubmit={handleRenameDefaultCase}
             data-testid="rename-default-case-form"
-            className="flex gap-2 rounded-xl border border-slate-200 bg-white p-3"
+            className="theme-panel flex gap-2 p-3"
           >
             <input
               type="text"
@@ -318,7 +305,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               aria-label="Default bookcase name"
               data-testid="rename-default-case-input"
               autoFocus
-              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="theme-input min-h-[44px] flex-1 px-3 text-sm"
             />
             <button
               type="button"
@@ -327,14 +314,14 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 setRenameDefaultCaseValue('');
               }}
               data-testid="rename-default-case-cancel"
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+              className="theme-button-secondary min-h-[44px] px-3 text-sm font-semibold"
             >
               Cancel
             </button>
             <button
               type="submit"
               data-testid="rename-default-case-submit"
-              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+              className="theme-button-primary min-h-[44px] px-4 text-sm font-semibold"
             >
               Save
             </button>
@@ -342,12 +329,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         ) : (
           <div>
             <h2
-              className="text-xl font-bold text-slate-900"
+              className="text-xl font-bold text-[var(--theme-text-primary)]"
+              style={{ fontFamily: 'var(--theme-font-display)' }}
               data-testid="default-case-title"
             >
               {defaultCaseName}
             </h2>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[var(--theme-text-secondary)]">
               Default bookcase · {unorganizedBooks.length}{' '}
               {unorganizedBooks.length === 1 ? 'book' : 'books'} waiting to be shelved
             </p>
@@ -355,10 +343,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         )}
 
         <div
-          className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-100/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600"
+          className="theme-card flex items-start gap-2.5 bg-[var(--theme-bg-panel-muted)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--theme-text-secondary)]"
           data-testid="default-case-info"
         >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
           <p>
             This is your default bookcase. Newly scanned or unassigned books land here
             automatically as a single list without shelves, and it can&apos;t be deleted
@@ -369,12 +357,14 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
         {unorganizedBooks.length === 0 ? (
           <div
-            className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"
+            className="theme-panel border-dashed p-8 text-center"
             data-testid="unorganized-empty"
           >
-            <Inbox className="mx-auto h-8 w-8 text-slate-400" />
-            <h3 className="mt-2 text-sm font-semibold text-slate-900">All caught up</h3>
-            <p className="mt-1 text-xs text-slate-600">
+            <Inbox className="mx-auto h-8 w-8 text-[var(--theme-text-muted)]" />
+            <h3 className="mt-2 text-sm font-semibold text-[var(--theme-text-primary)]">
+              All caught up
+            </h3>
+            <p className="mt-1 text-xs text-[var(--theme-text-secondary)]">
               Scanned or saved books without a shelf appear here until you place them.
             </p>
           </div>
@@ -385,10 +375,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               return (
                 <li
                   key={book.id}
-                  className={`rounded-2xl border bg-white transition-colors ${
+                  className={`theme-card transition-colors ${
                     isOrganizing && isSelected
-                      ? 'border-slate-900 bg-slate-50'
-                      : 'border-slate-200'
+                      ? 'border-[var(--theme-border-strong)] bg-[var(--theme-bg-panel)]'
+                      : ''
                   }`}
                   data-testid={`unorganized-book-${book.id}`}
                 >
@@ -404,10 +394,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     {isOrganizing && (
                       <span
                         aria-hidden="true"
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs font-bold ${
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border text-xs font-bold ${
                           isSelected
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : 'border-slate-300 bg-white text-transparent'
+                            ? 'border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+                            : 'border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)] text-transparent'
                         }`}
                       >
                         ✓
@@ -419,10 +409,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-slate-900">
+                      <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
                         {book.title}
                       </div>
-                      <div className="truncate text-xs text-slate-600">
+                      <div className="truncate text-xs text-[var(--theme-text-secondary)]">
                         {book.authors.length > 0
                           ? book.authors.join(', ')
                           : 'Unknown author'}
@@ -445,7 +435,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               disabled={selectedBookIds.size === 0}
               onClick={handleConfirmOrganize}
               data-testid="organize-confirm-button"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 disabled:opacity-40"
+              className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold disabled:opacity-40"
             >
               Organize ({selectedBookIds.size})
             </button>
@@ -473,7 +463,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               setShowNewShelfForm(false);
             }}
             data-testid="back-to-cases"
-            className="flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+            className="flex min-h-[44px] items-center gap-1 rounded-[var(--theme-radius-button)] px-2 text-sm font-semibold text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)]"
           >
             <ChevronLeft className="h-4 w-4" />
             All Bookcases
@@ -488,7 +478,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               }}
               aria-label={`Rename ${activeCase.name}`}
               data-testid="rename-active-case-button"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)]"
             >
               <Pencil className="h-4 w-4" />
             </button>
@@ -507,7 +497,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               }
               aria-label={`Delete ${activeCase.name}`}
               data-testid="delete-active-case-button"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/10"
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -517,7 +507,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         {renamingCaseId === activeCase.id ? (
           <form
             onSubmit={(e) => handleRenameCase(e, activeCase.id)}
-            className="flex gap-2 rounded-xl border border-slate-200 bg-white p-3"
+            className="theme-panel flex gap-2 p-3"
           >
             <input
               type="text"
@@ -526,12 +516,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               aria-label="Case name"
               data-testid="rename-case-input"
               autoFocus
-              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="theme-input min-h-[44px] flex-1 px-3 text-sm"
             />
             <button
               type="submit"
               data-testid="rename-case-submit"
-              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+              className="theme-button-primary min-h-[44px] px-4 text-sm font-semibold"
             >
               Save
             </button>
@@ -539,8 +529,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         ) : (
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">{activeCase.name}</h2>
-              <p className="text-xs text-slate-600">
+              <h2
+                className="text-xl font-bold text-[var(--theme-text-primary)]"
+                style={{ fontFamily: 'var(--theme-font-display)' }}
+              >
+                {activeCase.name}
+              </h2>
+              <p className="text-xs text-[var(--theme-text-secondary)]">
                 {sortedShelves.length > 0
                   ? `${sortedShelves.length} ${sortedShelves.length === 1 ? 'shelf' : 'shelves'} · `
                   : ''}
@@ -551,7 +546,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               type="button"
               onClick={() => setShowNewShelfForm((prev) => !prev)}
               data-testid="add-shelf-button"
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
+              className="theme-button-primary flex min-h-[44px] items-center gap-1.5 px-3.5 text-sm font-semibold"
             >
               <Plus className="h-4 w-4" />
               Add Shelf
@@ -562,7 +557,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         {showNewShelfForm && (
           <form
             onSubmit={(e) => handleAddShelf(e, activeCase.id)}
-            className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"
+            className="theme-panel space-y-2 p-3"
             data-testid="new-shelf-form"
           >
             <div className="flex gap-2">
@@ -578,19 +573,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 aria-label="New shelf name"
                 data-testid="new-shelf-input"
                 autoFocus
-                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="theme-input min-h-[44px] flex-1 px-3 text-sm"
               />
               <button
                 type="submit"
                 data-testid="new-shelf-submit"
-                className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white"
+                className="theme-button-primary min-h-[44px] px-4 text-sm font-semibold"
               >
                 Add
               </button>
             </div>
             {sortedShelves.length === 0 && directBooks.length > 0 && (
               <p
-                className="text-xs text-slate-600"
+                className="text-xs text-[var(--theme-text-secondary)]"
                 data-testid="first-shelf-migration-note"
               >
                 Your {directBooks.length} {directBooks.length === 1 ? 'book' : 'books'} in{' '}
@@ -603,13 +598,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         {sortedShelves.length === 0 ? (
           directBooks.length === 0 ? (
             <div
-              className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600"
+              className="theme-panel border-dashed p-6 text-center text-sm text-[var(--theme-text-secondary)]"
               data-testid="case-empty-state"
             >
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[var(--theme-text-primary)]">
                 No books in this bookcase yet
               </h3>
-              <p className="mt-1 text-xs text-slate-600">
+              <p className="mt-1 text-xs text-[var(--theme-text-secondary)]">
                 Place books directly here from Scan, Search, or {defaultCaseName} — or tap{' '}
                 <strong>Add Shelf</strong> to organize with shelves.
               </p>
@@ -622,10 +617,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     type="button"
                     onClick={() => onOpenBookDetail(book.id)}
                     data-testid={`case-book-${book.id}`}
-                    className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 active:bg-slate-100"
+                    className="theme-card flex min-h-[44px] w-full items-center gap-3 p-3 text-left transition-colors hover:border-[var(--theme-border-strong)]"
                   >
                     <span
-                      className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-xs font-bold text-white"
+                      className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] bg-[var(--theme-accent-primary)] px-1.5 text-xs font-bold text-[var(--theme-text-inverse)]"
                       data-testid={`book-position-${book.id}`}
                     >
                       #{book.placement?.position ?? '?'}
@@ -636,10 +631,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-slate-900">
+                      <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
                         {book.title}
                       </div>
-                      <div className="truncate text-xs text-slate-600">
+                      <div className="truncate text-xs text-[var(--theme-text-secondary)]">
                         {book.authors.length > 0
                           ? book.authors.join(', ')
                           : 'Unknown author'}
@@ -659,7 +654,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               return (
                 <div
                   key={shelf.id}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                  className="theme-panel overflow-hidden"
                   data-testid={`shelf-card-${shelf.id}`}
                 >
                   {renamingShelfId === shelf.id ? (
@@ -674,12 +669,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                         aria-label="Shelf name"
                         data-testid="rename-shelf-input"
                         autoFocus
-                        className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                        className="theme-input min-h-[44px] flex-1 px-3 text-sm"
                       />
                       <button
                         type="submit"
                         data-testid="rename-shelf-submit"
-                        className="min-h-[44px] rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white"
+                        className="theme-button-primary min-h-[44px] px-3 text-sm font-semibold"
                       >
                         Save
                       </button>
@@ -696,15 +691,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                         className="flex min-h-[44px] flex-1 items-center gap-2.5 text-left"
                       >
                         <ChevronRight
-                          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                          className={`h-4 w-4 shrink-0 text-[var(--theme-text-muted)] transition-transform ${
                             isExpanded ? 'rotate-90' : ''
                           }`}
                         />
                         <div>
-                          <div className="text-sm font-semibold text-slate-900">
+                          <div className="text-sm font-semibold text-[var(--theme-text-primary)]">
                             {shelf.name}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-[var(--theme-text-muted)]">
                             {booksOnShelf.length}{' '}
                             {booksOnShelf.length === 1 ? 'book' : 'books'}
                           </div>
@@ -720,7 +715,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                           }}
                           aria-label={`Rename ${shelf.name}`}
                           data-testid={`rename-shelf-${shelf.id}`}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-elevated)]"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -747,7 +742,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                           }
                           aria-label={`Delete ${shelf.name}`}
                           data-testid={`delete-shelf-${shelf.id}`}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/10"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -757,11 +752,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
                   {isExpanded && (
                     <div
-                      className="border-t border-slate-100 bg-slate-50/70 px-3 py-2"
+                      className="border-t border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-3 py-2"
                       data-testid={`shelf-books-${shelf.id}`}
                     >
                       {booksOnShelf.length === 0 ? (
-                        <p className="py-3 text-center text-xs text-slate-500">
+                        <p className="py-3 text-center text-xs text-[var(--theme-text-muted)]">
                           This shelf is empty.
                         </p>
                       ) : (
@@ -772,19 +767,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                                 type="button"
                                 onClick={() => onOpenBookDetail(book.id)}
                                 data-testid={`shelf-book-${book.id}`}
-                                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:bg-slate-50 active:bg-slate-100"
+                                className="theme-card flex min-h-[44px] w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:border-[var(--theme-border-strong)]"
                               >
                                 <span
-                                  className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-xs font-bold text-white"
+                                  className="inline-flex h-6 min-w-[2rem] shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] bg-[var(--theme-accent-primary)] px-1.5 text-xs font-bold text-[var(--theme-text-inverse)]"
                                   data-testid={`book-position-${book.id}`}
                                 >
                                   #{book.placement?.position ?? '?'}
                                 </span>
                                 <div className="min-w-0 flex-1">
-                                  <div className="truncate text-sm font-semibold text-slate-900">
+                                  <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
                                     {book.title}
                                   </div>
-                                  <div className="truncate text-xs text-slate-600">
+                                  <div className="truncate text-xs text-[var(--theme-text-secondary)]">
                                     {book.authors.length > 0
                                       ? book.authors.join(', ')
                                       : 'Unknown author'}
@@ -809,19 +804,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   return (
     <div className="flex flex-1 flex-col" data-testid="library-tab">
       <div
-        className={`sticky z-20 border-b px-4 py-3 ${
-          isShelfThemeActive
-            ? 'border-[#3A271A] bg-[#16100C]'
-            : 'border-slate-200 bg-slate-50'
-        }`}
+        className="sticky z-20 border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-4 py-3"
         style={{ top: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))' }}
       >
         <div className="relative flex items-center">
-          <Search
-            className={`pointer-events-none absolute left-3.5 h-4 w-4 ${
-              isShelfThemeActive ? 'text-[#9C8870]' : 'text-slate-500'
-            }`}
-          />
+          <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[var(--theme-text-muted)]" />
           <input
             type="text"
             role="searchbox"
@@ -831,11 +818,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             placeholder="Search title, author, or ISBN..."
             aria-label="Search library and Open Library"
             data-testid="search-input"
-            className={`min-h-[44px] w-full rounded-xl border pl-10 pr-10 text-sm focus:outline-none ${
-              isShelfThemeActive
-                ? 'border-[#4A3323] bg-[#221710] text-[#F4E8D1] placeholder:text-[#9C8870] focus:border-[#D4AF6A]'
-                : 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-slate-900'
-            }`}
+            className="theme-input min-h-[44px] w-full pl-10 pr-10 text-sm"
           />
           {searchQuery && (
             <button
@@ -843,11 +826,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
               data-testid="clear-search-button"
-              className={`absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center ${
-                isShelfThemeActive
-                  ? 'text-[#BFA98A] hover:text-[#F4E8D1]'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
+              className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]"
             >
               <X className="h-4 w-4" />
             </button>

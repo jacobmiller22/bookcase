@@ -1,10 +1,12 @@
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import { CURRENT_SCHEMA_VERSION, migrateLibrarySnapshot } from '../../domain/migrations';
 import type { CatalogBook, Library } from '../../domain/models';
+import { THEME_CATALOG, type ThemeId } from '../../domain/themes';
 import type { BookCatalogPort, CatalogLookupResult, CatalogSearchResult } from '../../ports/BookCatalogPort';
 import type { CoverCachePort } from '../../ports/CoverCachePort';
 import type { LibraryRepositoryPort } from '../../ports/LibraryRepositoryPort';
 import type { ClockPort, IdGeneratorPort } from '../../ports/SystemPorts';
+import type { ThemeEntitlementPort, ThemePreferencePort } from '../../ports/ThemePort';
 
 export class InMemoryLibraryRepository implements LibraryRepositoryPort {
   private readonly store = new Map<string, string>();
@@ -139,5 +141,51 @@ export class InMemoryCoverCacheAdapter implements CoverCachePort {
   async clear(): Promise<void> {
     this.cleared = true;
     this.urls.clear();
+  }
+}
+
+export class InMemoryThemePreferenceAdapter implements ThemePreferencePort {
+  private selectedThemeId: ThemeId | null;
+
+  constructor(initialThemeId: ThemeId | null = null) {
+    this.selectedThemeId = initialThemeId;
+  }
+
+  loadSelectedTheme(): ThemeId | null {
+    return this.selectedThemeId;
+  }
+
+  saveSelectedTheme(themeId: ThemeId): void {
+    this.selectedThemeId = themeId;
+  }
+}
+
+export class InMemoryThemeEntitlementAdapter implements ThemeEntitlementPort {
+  private readonly unlockedIds: Set<ThemeId>;
+
+  constructor(unlockedIds?: Iterable<ThemeId>) {
+    if (unlockedIds !== undefined) {
+      this.unlockedIds = new Set(unlockedIds);
+    } else {
+      this.unlockedIds = new Set(
+        THEME_CATALOG.filter((t) => t.unlockRule.kind === 'free').map((t) => t.id),
+      );
+    }
+  }
+
+  getUnlockedThemeIds(): ReadonlySet<ThemeId> {
+    return this.unlockedIds;
+  }
+
+  isThemeUnlocked(themeId: ThemeId): boolean {
+    return this.unlockedIds.has(themeId);
+  }
+
+  setUnlocked(themeId: ThemeId, unlocked: boolean): void {
+    if (unlocked) {
+      this.unlockedIds.add(themeId);
+    } else {
+      this.unlockedIds.delete(themeId);
+    }
   }
 }

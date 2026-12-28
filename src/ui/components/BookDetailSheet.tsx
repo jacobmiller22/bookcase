@@ -59,18 +59,17 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                 width={96}
                 defaultPose="angled"
                 interactive
-                tone="light"
                 testId="book-detail-book-3d"
               />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <h3 className="text-lg font-semibold leading-snug text-slate-900">
+              <h3 className="text-lg font-semibold leading-snug text-[var(--theme-text-primary)]">
                 {book.title}
               </h3>
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-[var(--theme-text-secondary)]">
                 {book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author'}
               </p>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs text-slate-500">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs text-[var(--theme-text-muted)]">
                 {book.publishedYear && <span>Published {book.publishedYear}</span>}
                 {book.pageCount !== null && <span>{book.pageCount} pages</span>}
                 {book.isbn13 && <span>ISBN-13: {book.isbn13}</span>}
@@ -80,11 +79,11 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
           </div>
 
           <div
-            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3"
+            className="theme-card flex items-center gap-2 px-3.5 py-3"
             data-testid="book-detail-location"
           >
-            <MapPin className="h-4 w-4 shrink-0 text-slate-700" />
-            <span className="text-sm font-medium text-slate-900">
+            <MapPin className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
+            <span className="text-sm font-medium text-[var(--theme-text-primary)]">
               {formatBookLocation(location, defaultCaseName, { includePosition: true })}
             </span>
           </div>
@@ -96,7 +95,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
               type="button"
               onClick={() => onRequestPlaceOrMove(book)}
               data-testid="book-detail-place-move"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 active:bg-slate-950"
+              className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold"
             >
               <ArrowRightLeft className="h-4 w-4" />
               {location ? 'Move Book' : 'Organize'}
@@ -107,7 +106,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                 type="button"
                 onClick={handleMoveToUnorganized}
                 data-testid="book-detail-unassign"
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 active:bg-slate-100"
+                className="theme-button-secondary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold"
               >
                 <Inbox className="h-4 w-4" />
                 Move to {defaultCaseName}
@@ -118,7 +117,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
               type="button"
               onClick={handleRemoveCopy}
               data-testid="book-detail-remove"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 active:bg-red-200"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 px-4 py-2.5 text-sm font-semibold text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 active:bg-[var(--theme-danger)]/25"
             >
               <Trash2 className="h-4 w-4" />
               Remove Copy

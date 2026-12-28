@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LibraryService } from '../../../application/LibraryService';
+import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { CatalogBook, Library } from '../../../domain/models';
@@ -100,6 +101,13 @@ function createTestHarness() {
 
   const container: AppContainer = {
     libraryService,
+    themeService: new ThemeService({
+      preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
+      entitlementPort: {
+        getUnlockedThemeIds: () => new Set(['dark-academia', 'pixel-rpg']),
+        isThemeUnlocked: () => true,
+      },
+    }),
     barcodeScanner,
     haptics: {
       unlock: vi.fn(),

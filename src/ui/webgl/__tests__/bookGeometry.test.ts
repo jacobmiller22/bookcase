@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BookMesh } from '../bookGeometry';
 import { BookTextureCache } from '../bookTextures';
 import { getSharedProceduralTextures } from '../proceduralTextures';
+import { getWebGLThemePreset } from '../webglThemePresets';
 import { deriveFallbackBookPalette } from '../../components/book3dAppearance';
 
 function getBoundingBoxOfBookBody(mesh: BookMesh): THREE.Box3 {
@@ -140,5 +141,53 @@ describe('BookMesh', () => {
 
     cache.dispose();
     vi.restoreAllMocks();
+  });
+
+  it('applies theme style to update board edge, ribbon color, roughness/metalness, and cloth/bump maps', () => {
+    const mesh = new BookMesh();
+    const shared = getSharedProceduralTextures();
+
+    const pixelPreset = getWebGLThemePreset('pixel-rpg');
+    mesh.applyThemeStyle(pixelPreset);
+
+    const frontMat = (mesh.pivot.children[0] as THREE.Mesh)
+      .material as THREE.MeshStandardMaterial[];
+    const spineMat = (mesh.pivot.children[2] as THREE.Mesh)
+      .material as THREE.MeshStandardMaterial;
+    const pageMat = (mesh.pivot.children[3] as THREE.Mesh)
+      .material as THREE.MeshStandardMaterial;
+    const ribbonMat = (mesh.pivot.children[4] as THREE.Mesh)
+      .material as THREE.MeshStandardMaterial;
+
+    expect(frontMat[0]?.color.getHex()).toBe(pixelPreset.boardEdgeDarkHex);
+    expect(frontMat[4]?.roughnessMap).toBe(shared.jacketRoughnessMap);
+    expect(spineMat.normalMap).toBe(shared.clothNormalMap);
+    expect(spineMat.roughnessMap).toBe(shared.clothRoughnessMap);
+    expect(pageMat.bumpMap).toBe(shared.paperEdgeBumpMap);
+    expect(ribbonMat.color.getHex()).toBe(pixelPreset.ribbonColorHex);
+
+    mesh.applyThemeStyle({
+      ...pixelPreset,
+      useClothNormalMap: false,
+      useClothRoughnessMap: false,
+      useJacketRoughnessMap: false,
+      usePaperBumpMap: false,
+    });
+    expect(frontMat[4]?.roughnessMap).toBeNull();
+    expect(spineMat.normalMap).toBeNull();
+    expect(spineMat.roughnessMap).toBeNull();
+    expect(pageMat.bumpMap).toBeNull();
+
+    const academiaPreset = getWebGLThemePreset('dark-academia');
+    mesh.applyThemeStyle(academiaPreset);
+
+    expect(frontMat[0]?.color.getHex()).toBe(academiaPreset.boardEdgeDarkHex);
+    expect(frontMat[4]?.roughnessMap).toBe(shared.jacketRoughnessMap);
+    expect(spineMat.normalMap).toBe(shared.clothNormalMap);
+    expect(spineMat.roughnessMap).toBe(shared.clothRoughnessMap);
+    expect(pageMat.bumpMap).toBe(shared.paperEdgeBumpMap);
+    expect(ribbonMat.color.getHex()).toBe(academiaPreset.ribbonColorHex);
+
+    mesh.dispose();
   });
 });
