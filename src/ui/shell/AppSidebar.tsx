@@ -12,6 +12,7 @@ import {
 } from '../../composition/AppContext';
 import type { AppViewId } from './navigation';
 import { getSidebarWidthPx } from './useSidebarSwipeGesture';
+import { useBodyScrollLock } from '../utils/bodyScrollLock';
 
 interface AppSidebarProps {
   isOpen: boolean;
@@ -43,6 +44,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const latestDragOffsetRef = useRef<number | null>(null);
 
+  useBodyScrollLock(isOpen);
+
   useEffect(() => {
     if (!isOpen) {
       setDragOffsetX(null);
@@ -59,12 +62,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
     };
   }, [isOpen, onClose, onDragOffsetChange]);
 

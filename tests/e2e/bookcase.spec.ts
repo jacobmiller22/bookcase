@@ -1583,4 +1583,145 @@ test.describe('Library View Switcher E2E', () => {
     await page.getByTestId('clear-search-button').click();
     await expect(page.getByTestId('library-grid-view')).toBeVisible();
   });
+
+  test('locks background page scroll while scrolling inside a bottom sheet and restores scroll position on close', async ({
+    page,
+  }) => {
+    const seededBooks = Array.from({ length: 16 }, (_, idx) => {
+      const n = idx + 1;
+      return {
+        id: `seed-book-${n}`,
+        isbn13: null,
+        isbn10: null,
+        title: `Scroll Lock Test Book ${n}`,
+        authors: [`Author ${n}`],
+        coverUrl: null,
+        publishedYear: 2020 + (n % 5),
+        pageCount: 250 + n * 10,
+        reading: {
+          status: n <= 4 ? 'reading' : 'unread',
+          progress: n <= 4 ? { unit: 'percentage', value: n * 15 } : null,
+          startedAt: n <= 4 ? '2026-12-01T00:00:00.000Z' : null,
+          finishedAt: null,
+          updatedAt: `2026-12-20T00:00:${String(n).padStart(2, '0')}.000Z`,
+        },
+        placement: {
+          caseId: `seed-case-${n}`,
+          shelfId: null,
+          position: 1,
+        },
+        addedAt: `2026-12-20T00:00:${String(n).padStart(2, '0')}.000Z`,
+      };
+    });
+
+    const seededCases = Array.from({ length: 16 }, (_, idx) => ({
+      id: `seed-case-${idx + 1}`,
+      name: `Tall Case ${idx + 1}`,
+      order: idx + 1,
+      shelves: [],
+    }));
+
+    const seededEnvelope = {
+      schemaVersion: 5,
+      library: {
+        id: 'lib-scroll-test',
+        ownerId: 'local-user',
+        name: 'My Library',
+        defaultCaseName: 'Unorganized',
+        cases: seededCases,
+        books: seededBooks,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-20T00:00:00.000Z',
+      },
+    };
+
+    await page.addInitScript((raw) => {
+      window.localStorage.setItem('bookcase:library:v1:local-user', raw);
+    }, JSON.stringify(seededEnvelope));
+
+    await page.goto('/');
+    await expect(page.getByTestId('cases-list')).toBeVisible();
+
+    const scrollMetrics = await page.evaluate(() => ({
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+    }));
+    expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.innerHeight + 200);
+
+    await page.evaluate(() => window.scrollTo(0, 280));
+    const initialScrollY = await page.evaluate(() => window.scrollY);
+    expect(initialScrollY).toBeGreaterThanOrEqual(200);
+
+    // Open QuickAddSheet -> LogReadingProgressSheet (exercises overlapping sheet handoff too)
+    await page.getByTestId('header-add-button').click();
+    await expect(page.getByTestId('quick-add-sheet')).toBeVisible();
+    await page.getByTestId('quick-add-log-progress').click();
+
+    const sheet = page.getByTestId('log-progress-sheet');
+    const sheetContent = page.getByTestId('log-progress-sheet-content');
+    const sheetBackdrop = page.getByTestId('log-progress-sheet-backdrop');
+    await expect(sheet).toBeVisible();
+
+    // Background is fixed-locked at the negative scroll offset
+    const lockStyles = await page.evaluate(() => ({
+      position: document.body.style.position,
+      top: document.body.style.top,
+      overflow: document.body.style.overflow,
+      htmlOverflow: document.documentElement.style.overflow,
+    }));
+    expect(lockStyles.position).toBe('fixed');
+    expect(lockStyles.top).toBe(`-${initialScrollY}px`);
+    expect(lockStyles.overflow).toBe('hidden');
+    expect(lockStyles.htmlOverflow).toBe('hidden');
+
+    // Scroll inside the sheet down and back up, plus wheel on backdrop
+    const contentBox = await sheetContent.boundingBox();
+    expect(contentBox).not.toBeNull();
+    if (contentBox) {
+      await page.mouse.move(
+        contentBox.x + contentBox.width / 2,
+        contentBox.y + contentBox.height / 2,
+      );
+      await page.mouse.wheel(0, 400);
+      await page.mouse.wheel(0, 400);
+    }
+
+    await expect
+      .poll(() => sheetContent.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+
+    if (contentBox) {
+      await page.mouse.wheel(0, -1000);
+    }
+    await expect
+      .poll(() => sheetContent.evaluate((el) => el.scrollTop))
+      .toBe(0);
+
+    const backdropBox = await sheetBackdrop.boundingBox();
+    if (backdropBox) {
+      await page.mouse.move(backdropBox.x + 20, backdropBox.y + 20);
+      await page.mouse.wheel(0, 300);
+    }
+
+    // Background did not move while sheet was open
+    const lockedScrollState = await page.evaluate(() => ({
+      scrollY: window.scrollY,
+      bodyTop: document.body.style.top,
+    }));
+    expect(lockedScrollState.scrollY).toBe(0);
+    expect(lockedScrollState.bodyTop).toBe(`-${initialScrollY}px`);
+
+    // Close sheet and verify background scroll position is restored
+    await page.getByTestId('log-progress-sheet-close').click();
+    await expect(sheet).toHaveCount(0);
+
+    const restoredState = await page.evaluate(() => ({
+      position: document.body.style.position,
+      overflow: document.body.style.overflow,
+      scrollY: window.scrollY,
+    }));
+    expect(restoredState.position).toBe('');
+    expect(restoredState.overflow).toBe('');
+    expect(restoredState.scrollY).toBe(initialScrollY);
+  });
 });
