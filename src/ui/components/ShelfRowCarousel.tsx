@@ -1,0 +1,544 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LibraryBook } from '../../domain/models';
+import { Book3D } from './Book3D';
+import type { BookcaseShelfRow } from './libraryShelfModel';
+import {
+  SHELF_BOOK_COVER_WIDTH,
+  SHELF_PX_PER_BOOK,
+  SHELF_VISIBLE_WINDOW,
+  type ShelfPointerSample,
+  type ShelfSpringState,
+  applyOverscrollResistance,
+  buildShelfBookMetrics,
+  computeShelfBookTransform,
+  computeShelfReleaseVelocity,
+  createShelfSpringState,
+  projectShelfSnapTarget,
+  recordShelfPointerSample,
+  stepShelfSpring,
+} from './shelfCarouselPhysics';
+
+interface ShelfRowCarouselProps {
+  readonly row: BookcaseShelfRow;
+  readonly isActiveRow: boolean;
+  readonly onActivateRow: (
+    rowId: string,
+    book: LibraryBook,
+    index: number,
+  ) => void;
+  readonly onSelectedBookChange: (
+    rowId: string,
+    book: LibraryBook,
+    index: number,
+  ) => void;
+  readonly onOpenBookDetail: (bookId: string) => void;
+}
+
+interface ShelfDragState {
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly startIndex: number;
+  axis: 'pending' | 'horizontal' | 'vertical';
+  didDrag: boolean;
+  samples: ShelfPointerSample[];
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
+  row,
+  isActiveRow,
+  onActivateRow,
+  onSelectedBookChange,
+  onOpenBookDetail,
+}) => {
+  const books = row.books;
+  const maxIndex = Math.max(0, books.length - 1);
+
+  const [scrollIndex, setScrollIndex] = useState<number>(0);
+  const [dragVelocity, setDragVelocity] = useState<number>(0);
+
+  const scrollIndexRef = useRef<number>(scrollIndex);
+  const dragRef = useRef<ShelfDragState | null>(null);
+  const springRef = useRef<ShelfSpringState | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const lastFrameMsRef = useRef<number>(0);
+  const wheelSnapTimerRef = useRef<number | null>(null);
+  const lastReportedRef = useRef<{ rowId: string; bookId: string; index: number } | null>(null);
+
+  const clampedScrollIndex = clamp(scrollIndex, -0.4, maxIndex + 0.4);
+  const selectedIndex = Math.round(clamp(clampedScrollIndex, 0, maxIndex));
+  const selectedBook = books[selectedIndex] ?? null;
+
+  useEffect(() => {
+    scrollIndexRef.current = clampedScrollIndex;
+  }, [clampedScrollIndex]);
+
+  useEffect(() => {
+    if (!selectedBook) return;
+    const prev = lastReportedRef.current;
+    if (
+      prev &&
+      prev.rowId === row.id &&
+      prev.bookId === selectedBook.id &&
+      prev.index === selectedIndex
+    ) {
+      return;
+    }
+    lastReportedRef.current = {
+      rowId: row.id,
+      bookId: selectedBook.id,
+      index: selectedIndex,
+    };
+    onSelectedBookChange(row.id, selectedBook, selectedIndex);
+  }, [row.id, selectedBook, selectedIndex, onSelectedBookChange]);
+
+  const stopSpring = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    springRef.current = null;
+    setDragVelocity(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopSpring();
+      if (wheelSnapTimerRef.current !== null) {
+        window.clearTimeout(wheelSnapTimerRef.current);
+        wheelSnapTimerRef.current = null;
+      }
+    };
+  }, [stopSpring]);
+
+  const metrics = useMemo(
+    () => buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH),
+    [books],
+  );
+
+  const startSpringTo = useCallback(
+    (targetIdx: number, initialVelocity = 0) => {
+      const clampedTarget = clamp(Math.round(targetIdx), 0, maxIndex);
+      if (prefersReducedMotion()) {
+        stopSpring();
+        scrollIndexRef.current = clampedTarget;
+        setScrollIndex(clampedTarget);
+        setDragVelocity(0);
+        return;
+      }
+
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+
+      const startPos = clamp(
+        scrollIndexRef.current,
+        -0.4,
+        maxIndex + 0.4,
+      );
+      springRef.current = createShelfSpringState(
+        startPos,
+        initialVelocity,
+        clampedTarget,
+      );
+      lastFrameMsRef.current = performance.now();
+
+      const tick = (nowMs: number) => {
+        const current = springRef.current;
+        if (!current) return;
+
+        const dtSec = (nowMs - lastFrameMsRef.current) / 1000;
+        lastFrameMsRef.current = nowMs;
+
+        const next = stepShelfSpring(current, dtSec);
+        springRef.current = next;
+        scrollIndexRef.current = next.position;
+        setScrollIndex(next.position);
+        setDragVelocity(next.velocity);
+
+        if (next.done) {
+          springRef.current = null;
+          rafIdRef.current = null;
+          setDragVelocity(0);
+          return;
+        }
+
+        rafIdRef.current = requestAnimationFrame(tick);
+      };
+
+      rafIdRef.current = requestAnimationFrame(tick);
+    },
+    [maxIndex, stopSpring],
+  );
+
+  if (books.length === 0) {
+    return (
+      <div
+        className="relative"
+        data-testid={`shelf-row-empty-${row.id}`}
+      >
+        <div className="relative h-[132px] w-full overflow-x-clip">
+          <div
+            aria-hidden="true"
+            className="shelf-cabinet-back pointer-events-none absolute inset-x-0 bottom-[38px] top-0 flex items-center justify-center px-6 text-center"
+          >
+            <p className="font-serif text-xs italic tracking-wide text-[#9C8870]/75">
+              An open shelf awaits
+            </p>
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[38px]"
+          >
+            <div className="shelf-wood-top h-[10px] w-full border-t border-[#D4AF6A]/15" />
+            <div className="shelf-wood-front flex h-[28px] w-full items-center justify-between px-3">
+              <span className="shelf-brass-plaque max-w-[65%] truncate rounded px-2 py-0.5 font-serif text-[10px] font-semibold tracking-wide text-[#EBD6AE]">
+                {row.name}
+              </span>
+              <span className="rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#BFA98A]">
+                0
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const windowStart = Math.max(0, selectedIndex - SHELF_VISIBLE_WINDOW);
+  const windowEnd = Math.min(maxIndex, selectedIndex + SHELF_VISIBLE_WINDOW);
+
+  const activateIfNeeded = () => {
+    if (!isActiveRow && selectedBook) {
+      onActivateRow(row.id, selectedBook, selectedIndex);
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    activateIfNeeded();
+    stopSpring();
+    if (wheelSnapTimerRef.current !== null) {
+      window.clearTimeout(wheelSnapTimerRef.current);
+      wheelSnapTimerRef.current = null;
+    }
+
+    const startIndex = clamp(scrollIndexRef.current, 0, maxIndex);
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startIndex,
+      axis: 'pending',
+      didDrag: false,
+      samples: [{ scrollIndex: startIndex, timeMs: performance.now() }],
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+
+    if (state.axis === 'pending') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+        return;
+      }
+      if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+        state.axis = 'vertical';
+        dragRef.current = null;
+        return;
+      }
+      state.axis = 'horizontal';
+      state.didDrag = true;
+      if (typeof e.currentTarget.setPointerCapture === 'function') {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointer capture failures.
+        }
+      }
+    }
+
+    if (state.axis !== 'horizontal') return;
+
+    const rawNext = state.startIndex - dx / SHELF_PX_PER_BOOK;
+    const resisted = applyOverscrollResistance(rawNext, maxIndex);
+    const now = performance.now();
+    state.samples = recordShelfPointerSample(state.samples, resisted, now);
+    const instantVel = computeShelfReleaseVelocity(state.samples, now);
+
+    scrollIndexRef.current = resisted;
+    setScrollIndex(resisted);
+    setDragVelocity(instantVel);
+  };
+
+  const finishPointer = (
+    e: React.PointerEvent<HTMLDivElement>,
+    cancelled: boolean,
+  ) => {
+    const state = dragRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+
+    if (typeof e.currentTarget.releasePointerCapture === 'function') {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore release errors when capture was not active.
+      }
+    }
+
+    if (cancelled) {
+      startSpringTo(Math.round(clamp(scrollIndexRef.current, 0, maxIndex)), 0);
+      return;
+    }
+
+    if (state.didDrag) {
+      const now = performance.now();
+      const dx = e.clientX - state.startX;
+      const rawFinal = state.startIndex - dx / SHELF_PX_PER_BOOK;
+      const resistedFinal = applyOverscrollResistance(rawFinal, maxIndex);
+      const lastSample = state.samples[state.samples.length - 1];
+      const samples =
+        lastSample && lastSample.scrollIndex === resistedFinal
+          ? state.samples
+          : recordShelfPointerSample(state.samples, resistedFinal, now);
+      const releaseVel = computeShelfReleaseVelocity(samples, now);
+      const target = projectShelfSnapTarget(resistedFinal, releaseVel, maxIndex);
+      startSpringTo(target, releaseVel);
+      return;
+    }
+
+    const targetEl =
+      e.target instanceof Element
+        ? e.target.closest('[data-shelf-book-index]')
+        : null;
+    if (targetEl) {
+      const rawIdx = targetEl.getAttribute('data-shelf-book-index');
+      const tappedIndex = rawIdx !== null ? Number(rawIdx) : NaN;
+      if (
+        Number.isInteger(tappedIndex) &&
+        tappedIndex >= 0 &&
+        tappedIndex <= maxIndex
+      ) {
+        const tappedBook = books[tappedIndex];
+        if (tappedIndex === selectedIndex && tappedBook) {
+          onActivateRow(row.id, tappedBook, tappedIndex);
+          onOpenBookDetail(tappedBook.id);
+        } else {
+          if (tappedBook) {
+            onActivateRow(row.id, tappedBook, tappedIndex);
+          }
+          startSpringTo(tappedIndex, 0);
+        }
+      }
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 1) {
+      return;
+    }
+    activateIfNeeded();
+    stopSpring();
+    const nextRaw =
+      scrollIndexRef.current + e.deltaX / (SHELF_PX_PER_BOOK * 1.4);
+    const resisted = applyOverscrollResistance(nextRaw, maxIndex);
+    scrollIndexRef.current = resisted;
+    setScrollIndex(resisted);
+
+    if (wheelSnapTimerRef.current !== null) {
+      window.clearTimeout(wheelSnapTimerRef.current);
+    }
+    wheelSnapTimerRef.current = window.setTimeout(() => {
+      wheelSnapTimerRef.current = null;
+      const target = Math.round(clamp(scrollIndexRef.current, 0, maxIndex));
+      startSpringTo(target, 0);
+    }, 140);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      activateIfNeeded();
+      startSpringTo(Math.min(maxIndex, selectedIndex + 1), 0);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      activateIfNeeded();
+      startSpringTo(Math.max(0, selectedIndex - 1), 0);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (selectedBook) {
+        onOpenBookDetail(selectedBook.id);
+      }
+    }
+  };
+
+  return (
+    <div
+      role="region"
+      tabIndex={0}
+      aria-label={`${row.name} shelf`}
+      data-testid={`shelf-row-stage-${row.id}`}
+      data-horizontal-scroll="true"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={(e) => finishPointer(e, false)}
+      onPointerCancel={(e) => finishPointer(e, true)}
+      onWheel={handleWheel}
+      onKeyDown={handleKeyDown}
+      style={{ touchAction: 'pan-y' }}
+      className={`relative select-none overflow-x-clip focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
+        isActiveRow ? 'z-[2]' : 'z-[1]'
+      }`}
+    >
+      <div className="relative h-[226px] w-full">
+        {/* Recessed Dark Mahogany Cabinet Bay */}
+        <div
+          aria-hidden="true"
+          className="shelf-cabinet-back pointer-events-none absolute inset-x-0 bottom-[38px] top-0"
+        />
+
+        {/* Wooden Shelf Plank */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[38px]"
+        >
+          <div className="shelf-wood-top h-[10px] w-full border-t border-[#D4AF6A]/20" />
+          <div className="shelf-wood-front relative flex h-[28px] w-full items-center justify-between px-3">
+            {/* Engraved Brass Plaque */}
+            <span className="shelf-brass-plaque max-w-[54%] truncate rounded px-2 py-0.5 font-serif text-[10px] font-semibold tracking-wide text-[#EBD6AE]">
+              {row.name}
+            </span>
+
+            {/* Center Selector Notch */}
+            <div
+              className={`h-1.5 w-6 rounded-full transition-colors ${
+                isActiveRow
+                  ? 'border border-[#F5DFB0]/70 bg-gradient-to-b from-[#E7C882] to-[#B68942] shadow-[0_0_8px_rgba(212,175,106,0.65)]'
+                  : 'border border-[#D4AF6A]/25 bg-[#5E4628]/80'
+              }`}
+            />
+
+            {/* Row Book Counter */}
+            <span
+              data-testid={`shelf-row-counter-${row.id}`}
+              className="rounded-full border border-[#D4AF6A]/20 bg-black/40 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#D4C0A1]"
+            >
+              {selectedIndex + 1} / {books.length}
+            </span>
+          </div>
+        </div>
+
+        {/* 3D Books Stage */}
+        <div className="shelf-stage-perspective pointer-events-none relative z-20 h-full w-full">
+          {books.slice(windowStart, windowEnd + 1).map((book, offset) => {
+            const index = windowStart + offset;
+            const metric = metrics[index];
+            if (!metric) return null;
+
+            const transform = computeShelfBookTransform(
+              index,
+              clampedScrollIndex,
+              metrics,
+              dragVelocity,
+            );
+
+            return (
+              <div
+                key={book.id}
+                data-testid={`shelf-book-${book.id}`}
+                data-shelf-book-index={index}
+                data-shelf-slot=""
+                data-selected={transform.isSelected ? 'true' : 'false'}
+                data-book-focus={transform.focus.toFixed(2)}
+                data-book-rotate-y={Math.round(transform.rotateY)}
+                data-book-pull-z={Math.round(transform.z)}
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  bottom: 36,
+                  width: metric.coverWidth,
+                  height: metric.height,
+                  marginLeft: -metric.coverWidth / 2,
+                  zIndex: transform.zIndex,
+                  transformStyle: 'preserve-3d',
+                  transformOrigin: '50% 100%',
+                  transform: `translate3d(${transform.x.toFixed(2)}px, ${transform.y.toFixed(2)}px, ${transform.z.toFixed(2)}px) rotateZ(${transform.tiltZ.toFixed(2)}deg)`,
+                }}
+              >
+                {/* Grounded plank shadow */}
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: Math.max(22, transform.hitWidth + 8),
+                    height: 10,
+                    left: '50%',
+                    bottom: -4,
+                    transform: 'translateX(-50%)',
+                    opacity: 0.45 + transform.pullOut * 0.35,
+                  }}
+                  className="pointer-events-none absolute rounded-full bg-black/80 blur-[5px]"
+                />
+
+                {/* 3D Book */}
+                <div className="pointer-events-none h-full w-full">
+                  <Book3D
+                    coverUrl={book.coverUrl}
+                    title={book.title}
+                    authors={book.authors}
+                    pageCount={book.pageCount}
+                    publishedYear={book.publishedYear}
+                    width={metric.coverWidth}
+                    height={metric.height}
+                    rotationY={transform.rotateY}
+                    disableTransition
+                    hideShadow
+                    showBookmarkRibbon={book.reading.status === 'reading'}
+                    tone="dark"
+                    testId={`shelf-book-3d-${book.id}`}
+                  />
+                </div>
+
+                {/* Exact-width interactive tap hit target */}
+                <div
+                  data-shelf-book-index={index}
+                  aria-label={
+                    transform.isSelected
+                      ? `Open ${book.title}`
+                      : `Select ${book.title}`
+                  }
+                  style={{
+                    width: Math.max(26, transform.hitWidth + 8),
+                    height: metric.height,
+                    left: '50%',
+                    top: 0,
+                    transform: 'translateX(-50%)',
+                  }}
+                  className="pointer-events-auto absolute cursor-pointer"
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

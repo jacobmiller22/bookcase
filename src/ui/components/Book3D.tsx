@@ -56,10 +56,14 @@ export interface Book3DProps {
   readonly pageCount?: number | null;
   readonly publishedYear?: number | null;
   readonly width?: number;
+  readonly height?: number;
   readonly pose?: Book3DPose;
   readonly defaultPose?: Book3DPose;
   readonly rotationY?: number;
   readonly interactive?: boolean;
+  readonly disableTransition?: boolean;
+  readonly hideShadow?: boolean;
+  readonly showBookmarkRibbon?: boolean;
   readonly snapPoses?: readonly Book3DPose[];
   readonly onPoseChange?: (pose: Book3DPose) => void;
   readonly onRotationChange?: (angle: number) => void;
@@ -83,10 +87,14 @@ export const Book3D: React.FC<Book3DProps> = ({
   pageCount,
   publishedYear,
   width = 144,
+  height,
   pose,
   defaultPose = 'angled',
   rotationY,
   interactive = false,
+  disableTransition = false,
+  hideShadow = false,
+  showBookmarkRibbon = false,
   snapPoses = DEFAULT_BOOK_3D_SNAP_POSES,
   onPoseChange,
   onRotationChange,
@@ -138,7 +146,7 @@ export const Book3D: React.FC<Book3DProps> = ({
   const tiltX = Math.max(0, 2.5 * (1 - edgeFactor));
 
   const W = width;
-  const H = Math.round(W * 1.5);
+  const H = height ?? Math.round(W * 1.5);
   const D = computeBookSpineDepth(pageCount, W, title);
   const pageD = Math.max(8, D - 4);
 
@@ -352,26 +360,28 @@ export const Book3D: React.FC<Book3DProps> = ({
       } ${className}`.trim()}
     >
       {/* Ambient Ground Shadow */}
-      <div
-        aria-hidden="true"
-        style={{
-          width: shadowWidth,
-          height: 18,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          opacity: 0.52 - edgeFactor * 0.12,
-        }}
-        className={`pointer-events-none absolute -bottom-3 rounded-full blur-md ${
-          isDragging || isAnimating
-            ? 'transition-none'
-            : 'transition-all duration-500'
-        } ${isLightTone ? 'bg-slate-900/30' : 'bg-black/70'}`}
-      />
+      {!hideShadow && (
+        <div
+          aria-hidden="true"
+          style={{
+            width: shadowWidth,
+            height: 18,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            opacity: 0.52 - edgeFactor * 0.12,
+          }}
+          className={`pointer-events-none absolute -bottom-3 rounded-full blur-md ${
+            isDragging || isAnimating || disableTransition
+              ? 'transition-none'
+              : 'transition-all duration-500'
+          } ${isLightTone ? 'bg-slate-900/30' : 'bg-black/70'}`}
+        />
+      )}
 
       {/* 3D Pivot Body */}
       <div
         data-dragging={isDragging ? 'true' : 'false'}
-        data-animating={isAnimating ? 'true' : 'false'}
+        data-animating={isAnimating || disableTransition ? 'true' : 'false'}
         style={{
           width: W,
           height: H,
@@ -379,6 +389,21 @@ export const Book3D: React.FC<Book3DProps> = ({
         }}
         className={`book-3d-body relative ${interactive ? 'pointer-events-none' : ''}`.trim()}
       >
+        {showBookmarkRibbon && (
+          <div
+            aria-hidden="true"
+            data-testid="book-3d-bookmark-ribbon"
+            style={{
+              width: 9,
+              height: 13,
+              left: Math.max(8, Math.round(W * 0.18)),
+              top: -9,
+              transform: 'translateZ(0px)',
+              clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)',
+            }}
+            className="pointer-events-none absolute rounded-t-[2px] border-b border-amber-200/35 bg-gradient-to-b from-rose-700 to-rose-900 shadow-xs"
+          />
+        )}
         {/* 1. Front Cover */}
         <div
           style={{

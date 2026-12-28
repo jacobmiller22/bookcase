@@ -87,6 +87,19 @@ async function lookupManualIsbn(page: Page, isbn: string) {
   await page.getByTestId('manual-isbn-submit').click();
 }
 
+async function openCaseManage(page: Page, caseName: string) {
+  await page
+    .getByTestId('shelf-case-switcher')
+    .getByRole('button', { name: new RegExp(caseName) })
+    .click();
+  await page.getByTestId('shelf-manage-case').click();
+}
+
+async function openUnorganizedManage(page: Page) {
+  await page.getByTestId('shelf-case-pill-unorganized').click();
+  await page.getByTestId('shelf-manage-case').click();
+}
+
 test.describe('Bookcase V0 iPhone E2E', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -100,7 +113,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.goto('/');
 
     // 0. Default Unorganized bookcase is hidden when there are 0 unorganized books
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
 
     // 1. Creating a Case with Shelves
     await page.getByTestId('new-case-button').click();
@@ -108,9 +121,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
     await page.getByTestId('new-case-submit').click();
 
-    await expect(page.getByTestId('cases-list')).toContainText('Living Room Case');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Living Room Case');
 
-    await page.getByTestId('cases-list').getByText('Living Room Case').click();
+    await openCaseManage(page, 'Living Room Case');
     await expect(page.getByTestId('case-detail-view')).toBeVisible();
 
     await page.getByTestId('add-shelf-button').click();
@@ -140,9 +153,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
-    await page.getByTestId('cases-list').getByText('Living Room Case').click();
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
+    await openCaseManage(page, 'Living Room Case');
     await expect(page.getByTestId('shelves-list')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -164,8 +176,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // Place copy #2 onto Second Shelf via the single Organize button in Unorganized
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
-    await page.getByTestId('open-unorganized-shelf').click();
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
+    await openUnorganizedManage(page);
     await expect(page.getByTestId('unorganized-view')).toBeVisible();
     await expect(
       page.getByTestId('unorganized-list').getByRole('button', { name: /Place on Shelf/i }),
@@ -173,13 +185,13 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('organize-unorganized-button').click();
     await page.getByTestId('shelf-picker-cases').getByText('Second Shelf').click();
     await page.getByTestId('back-to-cases').click();
-    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
 
     // 4. Unified Search in Library -> verifies short-query hint (<3 chars), single custom clear button, "In Your Library" location badge, and external "Add to Library" quick-ingest into Top Shelf (#2)
     await expect(page.getByTestId('tab-search')).toHaveCount(0);
     const searchInput = page.getByTestId('search-input');
     await searchInput.fill('De');
-    await expect(page.getByTestId('cases-list-view')).toHaveCount(0);
+    await expect(page.getByTestId('library-shelf-view')).toHaveCount(0);
     await expect(page.getByTestId('local-search-results')).toContainText(
       'Living Room Case › Top Shelf',
     );
@@ -207,10 +219,10 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
 
     await page.getByTestId('clear-search-button').click();
-    await expect(page.getByTestId('cases-list')).toBeVisible();
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
 
     // 5. Removing book #1 does NOT shift book #2's position (#2 preserved)
-    await page.getByTestId('cases-list').getByText('Living Room Case').click();
+    await openCaseManage(page, 'Living Room Case');
     await expect(page.getByTestId('shelves-list')).toContainText('Effective Java');
     await expect(page.getByTestId('shelves-list')).toContainText('#2');
 
@@ -232,8 +244,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 6. Page reload persists everything in localStorage
     await page.reload();
-    await expect(page.getByTestId('cases-list')).toContainText('Living Room Case');
-    await page.getByTestId('cases-list').getByText('Living Room Case').click();
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Living Room Case');
+    await openCaseManage(page, 'Living Room Case');
     await expect(page.getByTestId('shelves-list')).toContainText('Effective Java');
     await expect(page.getByTestId('shelves-list')).toContainText('#2');
 
@@ -249,8 +261,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('delete-handling-unassign')).toBeChecked();
     await page.getByTestId('delete-confirm-button').click();
 
-    await expect(page.getByTestId('cases-list')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-count')).toHaveText('2');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('2');
 
     // Create a temporary case, place one book inside it, then cascade-delete it
     await page.getByTestId('new-case-button').click();
@@ -258,15 +269,15 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('new-case-shelf-input').fill('Shelf A');
     await page.getByTestId('new-case-submit').click();
 
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
     await page.getByTestId('organize-unorganized-button').click();
     await page.getByTestId('unorganized-list').locator('button').first().click();
     await page.getByTestId('organize-confirm-button').click();
     await page.getByTestId('shelf-picker-cases').getByText('Shelf A').click();
     await page.getByTestId('back-to-cases').click();
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
 
-    await page.getByTestId('cases-list').getByText('Temp Case').click();
+    await openCaseManage(page, 'Temp Case');
     await page.getByTestId('delete-active-case-button').click();
 
     await page.getByTestId('delete-handling-delete').check();
@@ -279,7 +290,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('delete-confirm-button')).toBeEnabled();
     await page.getByTestId('delete-confirm-button').click();
 
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
 
     // 8. JSON Export / Import round-trip in Settings
     await navigateViaSidebar(page, 'sidebar-settings-button');
@@ -353,15 +364,13 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       'Deleted entire library',
     );
     await expect(page.getByTestId('library-title')).toHaveText('My Library');
-    await expect(page.getByTestId('cases-list')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-empty-state')).toBeVisible();
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByTestId('library-title')).toHaveText('My Library');
-    await expect(page.getByTestId('cases-list')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
-    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-empty-state')).toBeVisible();
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
   });
 
   test('hides Unorganized when empty, renders it as a regular non-deletable renamable bookcase with info note when populated', async ({
@@ -370,25 +379,21 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await stubOpenLibraryRoutes(page);
     await page.goto('/');
 
-    // 1. Initially 0 unorganized books -> card is hidden
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
+    // 1. Initially 0 unorganized books -> pill is hidden
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
 
-    // 2. Scan a book -> card appears with regular white bookcase styling (no amber banner)
+    // 2. Scan a book -> Unorganized pill appears in the bookcase selector strip
     await navigateViaSidebar(page, 'sidebar-nav-scan');
     await lookupManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText('Unorganized');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    const defaultCard = page.getByTestId('unorganized-bookshelf-card');
-    await expect(defaultCard).toBeVisible();
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
-    const cardBg = await defaultCard.evaluate(
-      (el) => getComputedStyle(el).backgroundColor,
-    );
-    expect(cardBg).toBe('rgb(255, 255, 255)');
+    const unorganizedPill = page.getByTestId('shelf-case-pill-unorganized');
+    await expect(unorganizedPill).toBeVisible();
+    await expect(unorganizedPill).toContainText('1');
 
     // 3. Open detail view -> shows info note, rename button, and NO delete button
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
     await expect(page.getByTestId('unorganized-view')).toBeVisible();
     await expect(page.getByTestId('default-case-info')).toBeVisible();
     await expect(page.getByTestId('rename-default-case-button')).toBeVisible();
@@ -404,7 +409,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('default-case-title')).toHaveText('Reading Pile');
 
     await page.reload();
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toContainText('Reading Pile');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('Reading Pile');
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
     await expect(page.getByTestId('scan-tab')).not.toContainText('Scan ISBN');
@@ -417,22 +422,22 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('book-detail-location')).toHaveText('Reading Pile');
     await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
 
-    // 5. Tap active Library tab to clear search, create custom case & organize the only book out -> default bookcase card hides again
+    // 5. Tap active Library tab to clear search, create custom case & organize the only book out -> default bookcase pill hides again
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await expect(page.getByTestId('cases-list-view')).toBeVisible();
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
     await page.getByTestId('new-case-button').click();
     await page.getByTestId('new-case-input').fill('Study');
     await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
     await page.getByTestId('new-case-submit').click();
 
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
     await page.getByTestId('organize-unorganized-button').click();
     await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
     await page.getByTestId('back-to-cases').click();
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toHaveCount(0);
 
-    // 6. Unassign the book back -> "Move to Reading Pile" makes the card reappear
-    await page.getByTestId('cases-list').getByText('Study').click();
+    // 6. Unassign the book back -> "Move to Reading Pile" makes the pill reappear
+    await openCaseManage(page, 'Study');
     await page
       .getByTestId('shelves-list')
       .getByText('Designing Data-Intensive Applications')
@@ -442,9 +447,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
     await page.getByTestId('back-to-cases').click();
 
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toBeVisible();
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toContainText('Reading Pile');
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toBeVisible();
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('Reading Pile');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
   });
 
   test('preserves pre-existing V0 localStorage data across app updates and reloads', async ({
@@ -531,10 +536,10 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.goto('/');
 
     await expect(page.getByTestId('library-title')).toHaveText('Pre-Update Library');
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
-    await expect(page.getByTestId('cases-list')).toContainText('Study Bookcase');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Study Bookcase');
 
-    await page.getByTestId('cases-list').getByText('Study Bookcase').click();
+    await openCaseManage(page, 'Study Bookcase');
     await expect(page.getByTestId('shelves-list')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -552,8 +557,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     // Reload simulates reopening after an app/Service Worker refresh
     await page.reload();
     await expect(page.getByTestId('library-title')).toHaveText('Pre-Update Library');
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
-    await page.getByTestId('cases-list').getByText('Study Bookcase').click();
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
+    await openCaseManage(page, 'Study Bookcase');
     await expect(page.getByTestId('shelves-list')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -584,7 +589,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     expect(headerStyles.position).toBe('fixed');
     expect(headerStyles.top).toBe('0px');
-    expect(headerStyles.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(headerStyles.backgroundColor).toBe('rgb(22, 16, 12)');
     expect(headerStyles.backdropFilter === 'none' || headerStyles.backdropFilter === '').toBe(
       true,
     );
@@ -689,7 +694,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('toast-banner')).toContainText('Cover Cache Test Book');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
 
     const listCover = page.getByTestId('unorganized-list').getByTestId('book-cover-img');
     await expect(listCover).toBeVisible();
@@ -736,7 +741,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     const fetchesBeforeReload = coverFetchCount;
 
     await page.reload();
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
     const offlineCover = page.getByTestId('unorganized-list').getByTestId('book-cover-img');
     await expect(offlineCover).toBeVisible();
     await expect(offlineCover).toHaveAttribute('src', /^blob:/);
@@ -761,7 +766,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     );
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
     await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
 
     await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
@@ -811,7 +816,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     // Mark DNF, reload, and verify persistence
     await page.getByTestId('reading-status-dnf').click();
     await page.reload();
-    await page.getByTestId('open-unorganized-shelf').click();
+    await openUnorganizedManage(page);
     await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
     await expect(page.getByTestId('reading-status-dnf')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
@@ -840,12 +845,11 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('new-case-input').fill('Nightstand');
     await page.getByTestId('new-case-submit').click();
 
-    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
-    await expect(page.getByTestId('cases-list')).toContainText('0 books');
-    await expect(page.getByTestId('cases-list')).not.toContainText('0 shelves');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Nightstand');
+    await expect(page.getByTestId('shelf-cabinet-title')).toHaveText('Nightstand');
 
     // Open Nightstand -> clean empty state without "0 shelves"
-    await page.getByTestId('cases-list').getByText('Nightstand').click();
+    await openCaseManage(page, 'Nightstand');
     await expect(page.getByTestId('case-detail-view')).toBeVisible();
     await expect(page.getByTestId('case-empty-state')).toBeVisible();
     await expect(page.getByTestId('case-detail-view')).not.toContainText('0 shelves');
@@ -866,8 +870,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('shelf-picker-cases').getByText('Place in Nightstand').click();
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await expect(page.getByTestId('cases-list')).toContainText('1 book');
-    await page.getByTestId('cases-list').getByText('Nightstand').click();
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('1');
+    await openCaseManage(page, 'Nightstand');
     await expect(page.getByTestId('case-direct-books')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -911,15 +915,15 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('picker-create-submit').click();
 
     await page.getByTestId('clear-search-button').click();
-    await expect(page.getByTestId('cases-list')).toContainText('Desk Stack');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Desk Stack');
 
     // 5. Reload and verify persistence
     await page.reload();
-    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
-    await expect(page.getByTestId('cases-list')).toContainText('Desk Stack');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Nightstand');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Desk Stack');
 
     // 6. Add first shelf "Top Tier" to Nightstand -> transforms to ShelvedBookCase and auto-moves books onto it
-    await page.getByTestId('cases-list').getByText('Nightstand').click();
+    await openCaseManage(page, 'Nightstand');
     await page.getByTestId('add-shelf-button').click();
     await expect(page.getByTestId('first-shelf-migration-note')).toContainText(
       'Your 1 book in Nightstand will move onto this shelf.',
@@ -963,15 +967,14 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       'Designing Data-Intensive Applications',
     );
     await expect(page.getByTestId('case-direct-books')).toContainText('#1');
-    await expect(page.getByTestId('unorganized-count')).toHaveCount(0);
 
     // 8. Delete shelfless "Desk Stack" safely -> Effective Java moves to Unorganized
     await page.getByTestId('back-to-cases').click();
-    await page.getByTestId('cases-list').getByText('Desk Stack').click();
+    await openCaseManage(page, 'Desk Stack');
     await page.getByTestId('delete-active-case-button').click();
     await page.getByTestId('delete-confirm-button').click();
 
-    await expect(page.getByTestId('unorganized-count')).toHaveText('1');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toContainText('1');
   });
 
   test('opens universal + bottom sheet with Scan and Log Reading Progress, supports manual entry in Scan, and persists logged progress', async ({
@@ -1312,7 +1315,7 @@ test.describe('Bookcase PWA Update E2E', () => {
     // Navigate back to My Library via sidebar
     await toggle.click();
     await navLibrary.click();
-    await expect(page.getByTestId('cases-list-view')).toBeVisible();
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
     await expect(page.getByTestId('library-title')).toHaveText('My Library');
 
     // Open Settings page from sidebar and verify library name updates dynamically in sidebar
@@ -1408,242 +1411,10 @@ test.describe('Bookcase PWA Update E2E', () => {
   });
 });
 
-test.describe('Library View Switcher E2E', () => {
+test.describe('Dark Academia Bookcase E2E', () => {
   test.use({
     viewport: { width: 390, height: 844 },
     serviceWorkers: 'block',
-  });
-
-  test('switches between Bookcases, Netflix-style Showcase, and Grid views with persistence and search', async ({
-    page,
-  }) => {
-    const coverUrl = 'https://covers.openlibrary.org/b/id/888888-L.jpg';
-
-    await page.goto('/');
-    const pngBase64 = await page.evaluate(async () => {
-      const canvas = new OffscreenCanvas(200, 300);
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 0, 200, 300);
-      ctx.fillStyle = '#e11d48';
-      ctx.fillRect(20, 20, 160, 260);
-      const blob = await canvas.convertToBlob({ type: 'image/png' });
-      const buf = new Uint8Array(await blob.arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < buf.length; i += 1) {
-        binary += String.fromCharCode(buf[i]!);
-      }
-      return btoa(binary);
-    });
-    const pngBuffer = Buffer.from(pngBase64, 'base64');
-
-    await page.route('https://openlibrary.org/**', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/api/books') {
-        const bibkeys = url.searchParams.get('bibkeys') ?? '';
-        if (bibkeys.includes(ISBN_1)) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              [`ISBN:${ISBN_1}`]: {
-                title: 'Designing Data-Intensive Applications',
-                authors: [{ name: 'Martin Kleppmann' }],
-                cover: { large: coverUrl },
-                publish_date: '2017',
-                number_of_pages: 616,
-                identifiers: { isbn_13: [ISBN_1] },
-              },
-            }),
-          });
-          return;
-        }
-        if (bibkeys.includes(ISBN_2)) {
-          await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              [`ISBN:${ISBN_2}`]: {
-                title: 'Effective Java',
-                authors: [{ name: 'Joshua Bloch' }],
-                publish_date: '2018',
-                number_of_pages: 412,
-                identifiers: { isbn_13: [ISBN_2] },
-              },
-            }),
-          });
-          return;
-        }
-      }
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-    });
-
-    await page.route('https://covers.openlibrary.org/**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'image/png',
-        headers: { 'Access-Control-Allow-Origin': '*' },
-        body: pngBuffer,
-      });
-    });
-
-    // 1. Default view is Bookcases; switching to Showcase shows empty state
-    await expect(page.getByTestId('library-view-switcher')).toBeVisible();
-    await expect(page.getByTestId('library-view-cases')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByTestId('cases-list-view')).toBeVisible();
-
-    await page.getByTestId('library-view-showcase').click();
-    await expect(page.getByTestId('library-view-showcase')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByTestId('library-showcase-view')).toBeVisible();
-    await expect(page.getByTestId('showcase-empty-state')).toBeVisible();
-
-    await page.getByTestId('showcase-empty-switch-cases').click();
-    await expect(page.getByTestId('cases-list-view')).toBeVisible();
-
-    // 2. Create a bookcase and add two books (one placed + reading with cover, one unorganized)
-    await page.getByTestId('new-case-button').click();
-    await page.getByTestId('new-case-input').fill('Studio');
-    await page.getByTestId('new-case-shelf-input').fill('Top Shelf');
-    await page.getByTestId('new-case-submit').click();
-
-    await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
-    await expect(page.getByTestId('toast-banner')).toContainText(
-      'Designing Data-Intensive Applications',
-    );
-    await page.getByTestId('toast-place-on-shelf').click();
-    await page.getByTestId('shelf-picker-cases').getByText('Top Shelf').click();
-
-    await lookupManualIsbn(page, ISBN_2);
-    await expect(page.getByTestId('toast-banner')).toContainText('Effective Java');
-
-    // Mark DDIA as reading with progress
-    await navigateViaSidebar(page, 'sidebar-nav-library');
-    await page.getByTestId('cases-list').getByText('Studio').click();
-    await page
-      .getByTestId('shelves-list')
-      .getByText('Designing Data-Intensive Applications')
-      .click();
-    await page.getByTestId('reading-status-reading').click();
-    await page.getByTestId('progress-slider').fill('45');
-    await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
-    await page.getByTestId('back-to-cases').click();
-
-    // 3. Switch to Showcase: verify dark cinematic background, hero, rails, See all drill-down, and detail sheet
-    await page.getByTestId('library-view-showcase').click();
-    const showcaseView = page.getByTestId('library-showcase-view');
-    await expect(showcaseView).toBeVisible();
-
-    const showcaseBg = await showcaseView.evaluate(
-      (el) => getComputedStyle(el).backgroundColor,
-    );
-    expect(['oklch(0.129 0.042 264.695)', 'rgb(2, 6, 23)']).toContain(showcaseBg);
-
-    const hero = page.getByTestId('showcase-hero');
-    await expect(hero).toBeVisible();
-    await expect(hero).toContainText('Designing Data-Intensive Applications');
-    await expect(hero).toContainText('Continue Reading · 45%');
-    await expect(hero.getByTestId('book-cover-img')).toBeVisible();
-
-    const heroBook3d = page.getByTestId('showcase-hero-book-3d');
-    await expect(heroBook3d).toBeVisible();
-    await expect(heroBook3d).toHaveAttribute('data-pose', 'angled');
-    await expect(heroBook3d).toHaveAttribute('data-palette-source', 'cover-sampled');
-    await expect(heroBook3d.getByTestId('book-3d-spine')).toContainText(
-      'Designing Data-Intensive Applications',
-    );
-    await expect(heroBook3d.getByTestId('book-3d-spine')).toContainText(
-      'Martin Kleppmann',
-    );
-
-    await expect(page.getByTestId('showcase-hero-pose-spine')).toHaveCount(0);
-
-    await heroBook3d.click();
-    await expect(heroBook3d).toHaveAttribute('data-pose', 'spine');
-
-    await heroBook3d.click();
-    await expect(heroBook3d).toHaveAttribute('data-pose', 'back');
-    await expect(heroBook3d.getByTestId('book-3d-back')).toContainText(
-      'Designing Data-Intensive Applications',
-    );
-
-    await heroBook3d.click();
-    await expect(heroBook3d).toHaveAttribute('data-pose', 'pages');
-
-    await heroBook3d.click();
-    await expect(heroBook3d).toHaveAttribute('data-pose', 'angled');
-
-    // Swipe flick across hero Book3D spins with inertia and snap-wobbles into one of the 3 presets
-    const heroBox = await heroBook3d.boundingBox();
-    expect(heroBox).not.toBeNull();
-    const startX = heroBox!.x + heroBox!.width * 0.2;
-    const endX = heroBox!.x + heroBox!.width * 0.95;
-    const midY = heroBox!.y + heroBox!.height * 0.5;
-    await page.mouse.move(startX, midY);
-    await page.mouse.down();
-    await page.mouse.move(endX, midY, { steps: 6 });
-    await page.mouse.up();
-
-    await expect(heroBook3d.locator('.book-3d-body')).toHaveAttribute(
-      'data-animating',
-      'false',
-      { timeout: 5000 },
-    );
-    const settledPose = await heroBook3d.getAttribute('data-pose');
-    const settledRot = await heroBook3d.getAttribute('data-rotation-y');
-    expect(['angled', 'spine', 'back']).toContain(settledPose);
-    expect(['26', '88', '180']).toContain(settledRot);
-
-    await expect(page.getByTestId('showcase-row-continue-reading')).toBeVisible();
-    await expect(page.getByTestId('showcase-row-recently-added')).toBeVisible();
-
-    const studioRowAction = page.locator('[data-testid^="showcase-row-action-case-"]').first();
-    await expect(studioRowAction).toBeVisible();
-    await studioRowAction.click();
-    await expect(page.getByTestId('case-detail-view')).toBeVisible();
-    await page.getByTestId('back-to-cases').click();
-
-    await page.getByTestId('showcase-hero-cta').click();
-    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
-    await expect(page.getByTestId('book-detail-sheet')).toContainText(
-      'Designing Data-Intensive Applications',
-    );
-    await page.getByTestId('book-detail-sheet').getByRole('button', { name: /Close/i }).click();
-
-    // 4. Switch to Grid: verify 3-column poster grid, filter pills, and book detail
-    await page.getByTestId('library-view-grid').click();
-    await expect(page.getByTestId('library-grid-view')).toBeVisible();
-    await expect(page.getByTestId('library-grid-list')).toBeVisible();
-    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 2 of 2 books');
-
-    await page.getByTestId('grid-filter-reading').click();
-    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 1 of 2 books');
-    await expect(page.getByTestId('library-grid-list')).toContainText(
-      'Designing Data-Intensive Applications',
-    );
-
-    await page.getByTestId('grid-filter-all').click();
-    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 2 of 2 books');
-
-    // 5. Persistence across reload + search works cleanly in any view mode
-    await page.reload();
-    await expect(page.getByTestId('library-view-grid')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByTestId('library-grid-view')).toBeVisible();
-
-    await page.getByTestId('search-input').fill('Effective');
-    await expect(page.getByTestId('library-view-switcher')).toHaveCount(0);
-    await expect(page.getByTestId('local-search-results')).toContainText('Effective Java');
-    await page.getByTestId('clear-search-button').click();
-    await expect(page.getByTestId('library-grid-view')).toBeVisible();
   });
 
   test('locks background page scroll while scrolling inside a bottom sheet and restores scroll position on close', async ({
@@ -1658,30 +1429,36 @@ test.describe('Library View Switcher E2E', () => {
         title: `Scroll Lock Test Book ${n}`,
         authors: [`Author ${n}`],
         coverUrl: null,
-        publishedYear: 2020 + (n % 5),
-        pageCount: 250 + n * 10,
+        publishedYear: 2024,
+        pageCount: 250,
+        placement:
+          n === 1
+            ? { caseId: 'seed-case-tall', shelfId: 'seed-shelf-1', position: 1 }
+            : null,
         reading: {
-          status: n <= 4 ? 'reading' : 'unread',
-          progress: n <= 4 ? { unit: 'percentage', value: n * 15 } : null,
-          startedAt: n <= 4 ? '2026-12-01T00:00:00.000Z' : null,
+          status: 'unread' as const,
+          progress: null,
+          startedAt: null,
           finishedAt: null,
-          updatedAt: `2026-12-20T00:00:${String(n).padStart(2, '0')}.000Z`,
+          updatedAt: null,
         },
-        placement: {
-          caseId: `seed-case-${n}`,
-          shelfId: null,
-          position: 1,
-        },
-        addedAt: `2026-12-20T00:00:${String(n).padStart(2, '0')}.000Z`,
+        addedAt: `2026-12-${String(n).padStart(2, '0')}T12:00:00.000Z`,
       };
     });
 
-    const seededCases = Array.from({ length: 16 }, (_, idx) => ({
-      id: `seed-case-${idx + 1}`,
-      name: `Tall Case ${idx + 1}`,
-      order: idx + 1,
-      shelves: [],
-    }));
+    const seededCases = [
+      {
+        id: 'seed-case-tall',
+        name: 'Tall Case',
+        order: 1,
+        shelves: Array.from({ length: 6 }, (_, idx) => ({
+          id: `seed-shelf-${idx + 1}`,
+          caseId: 'seed-case-tall',
+          name: `Shelf ${idx + 1}`,
+          order: idx + 1,
+        })),
+      },
+    ];
 
     const seededEnvelope = {
       schemaVersion: 5,
@@ -1702,7 +1479,7 @@ test.describe('Library View Switcher E2E', () => {
     }, JSON.stringify(seededEnvelope));
 
     await page.goto('/');
-    await expect(page.getByTestId('cases-list')).toBeVisible();
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
 
     const scrollMetrics = await page.evaluate(() => ({
       scrollHeight: document.documentElement.scrollHeight,
@@ -1714,7 +1491,6 @@ test.describe('Library View Switcher E2E', () => {
     const initialScrollY = await page.evaluate(() => window.scrollY);
     expect(initialScrollY).toBeGreaterThanOrEqual(200);
 
-    // Open QuickAddSheet -> LogReadingProgressSheet (exercises overlapping sheet handoff too)
     await page.getByTestId('header-add-button').click();
     await expect(page.getByTestId('quick-add-sheet')).toBeVisible();
     await page.getByTestId('quick-add-log-progress').click();
@@ -1724,7 +1500,6 @@ test.describe('Library View Switcher E2E', () => {
     const sheetBackdrop = page.getByTestId('log-progress-sheet-backdrop');
     await expect(sheet).toBeVisible();
 
-    // Background is fixed-locked at the negative scroll offset
     const lockStyles = await page.evaluate(() => ({
       position: document.body.style.position,
       top: document.body.style.top,
@@ -1736,7 +1511,6 @@ test.describe('Library View Switcher E2E', () => {
     expect(lockStyles.overflow).toBe('hidden');
     expect(lockStyles.htmlOverflow).toBe('hidden');
 
-    // Scroll inside the sheet down and back up, plus wheel on backdrop
     const contentBox = await sheetContent.boundingBox();
     expect(contentBox).not.toBeNull();
     if (contentBox) {
@@ -1765,7 +1539,6 @@ test.describe('Library View Switcher E2E', () => {
       await page.mouse.wheel(0, 300);
     }
 
-    // Background did not move while sheet was open
     const lockedScrollState = await page.evaluate(() => ({
       scrollY: window.scrollY,
       bodyTop: document.body.style.top,
@@ -1773,7 +1546,6 @@ test.describe('Library View Switcher E2E', () => {
     expect(lockedScrollState.scrollY).toBe(0);
     expect(lockedScrollState.bodyTop).toBe(`-${initialScrollY}px`);
 
-    // Close sheet and verify background scroll position is restored
     await page.getByTestId('log-progress-sheet-close').click();
     await expect(sheet).toHaveCount(0);
 
@@ -1787,6 +1559,202 @@ test.describe('Library View Switcher E2E', () => {
     expect(restoredState.scrollY).toBe(initialScrollY);
   });
 
+  test('renders interactive Dark Academia multi-row Shelf view as sole library view with Add Bookcase, streamlined bottom plinth, and pull-out selection', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // View switcher is removed; Dark Academia bookcase is the default & sole library view
+    await expect(page.getByTestId('library-view-switcher')).toHaveCount(0);
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
+    await expect(page.getByTestId('shelf-empty-state')).toBeVisible();
+    await expect(page.getByTestId('new-case-button')).toContainText('Add Bookcase');
+
+    await expect(page.locator('header')).toHaveCSS(
+      'background-color',
+      'rgb(22, 16, 12)',
+    );
+
+    // Far-right Add Bookcase button creates a bookcase inline
+    await page.getByTestId('new-case-button').click();
+    await page.getByTestId('new-case-input').fill('Archive');
+    await page.getByTestId('new-case-shelf-input').fill('First Shelf');
+    await page.getByTestId('new-case-submit').click();
+    await expect(page.getByTestId('shelf-cabinet-title')).toHaveText('Archive');
+
+    // Seed 4 books (2 on Studio > Top Shelf, 1 on Studio > Bottom Shelf, 1 Unorganized)
+    await page.evaluate(() => {
+      const library = {
+        id: 'local-library',
+        ownerId: 'local-user',
+        name: 'My Library',
+        cases: [
+          {
+            id: 'case-studio',
+            name: 'Studio',
+            order: 1,
+            shelves: [
+              { id: 'shelf-top', caseId: 'case-studio', name: 'Top Shelf', order: 1 },
+              { id: 'shelf-bottom', caseId: 'case-studio', name: 'Bottom Shelf', order: 2 },
+            ],
+          },
+        ],
+        books: [
+          {
+            id: 'shelf-b1',
+            isbn13: null,
+            isbn10: null,
+            title: 'Designing Data-Intensive Applications',
+            authors: ['Martin Kleppmann'],
+            coverUrl: null,
+            publishedYear: 2017,
+            pageCount: 616,
+            placement: { caseId: 'case-studio', shelfId: 'shelf-top', position: 1 },
+            reading: {
+              status: 'reading',
+              progress: { unit: 'percentage', value: 45 },
+              startedAt: '2026-01-01T00:00:00.000Z',
+              finishedAt: null,
+              updatedAt: '2026-01-02T00:00:00.000Z',
+            },
+            addedAt: '2026-01-01T00:00:00.000Z',
+          },
+          {
+            id: 'shelf-b2',
+            isbn13: null,
+            isbn10: null,
+            title: 'The Pragmatic Programmer',
+            authors: ['David Thomas', 'Andrew Hunt'],
+            coverUrl: null,
+            publishedYear: 2019,
+            pageCount: 352,
+            placement: { caseId: 'case-studio', shelfId: 'shelf-top', position: 2 },
+            reading: {
+              status: 'unread',
+              progress: null,
+              startedAt: null,
+              finishedAt: null,
+              updatedAt: null,
+            },
+            addedAt: '2026-01-02T00:00:00.000Z',
+          },
+          {
+            id: 'shelf-b3',
+            isbn13: null,
+            isbn10: null,
+            title: 'Clean Code',
+            authors: ['Robert C. Martin'],
+            coverUrl: null,
+            publishedYear: 2008,
+            pageCount: 464,
+            placement: { caseId: 'case-studio', shelfId: 'shelf-bottom', position: 1 },
+            reading: {
+              status: 'read',
+              progress: { unit: 'percentage', value: 100 },
+              startedAt: '2026-01-01T00:00:00.000Z',
+              finishedAt: '2026-01-03T00:00:00.000Z',
+              updatedAt: '2026-01-03T00:00:00.000Z',
+            },
+            addedAt: '2026-01-03T00:00:00.000Z',
+          },
+          {
+            id: 'shelf-b4',
+            isbn13: null,
+            isbn10: null,
+            title: 'Dune',
+            authors: ['Frank Herbert'],
+            coverUrl: null,
+            publishedYear: 1965,
+            pageCount: 688,
+            placement: null,
+            reading: {
+              status: 'unread',
+              progress: null,
+              startedAt: null,
+              finishedAt: null,
+              updatedAt: null,
+            },
+            addedAt: '2026-01-04T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-04T00:00:00.000Z',
+      };
+      window.localStorage.setItem(
+        'bookcase:library:v1:local-user',
+        JSON.stringify({ schemaVersion: 5, library }),
+      );
+    });
+
+    await page.reload();
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
+
+    // Streamlined bottom plinth: no Open Book / Prev / Next buttons, single status tag
+    await expect(page.getByTestId('shelf-open-book-button')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-prev-button')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-next-button')).toHaveCount(0);
+    await expect(page.getByTestId('shelf-selected-status')).toHaveText('Reading · 45%');
+
+    // Studio bookcase renders both Top Shelf and Bottom Shelf rows stacked
+    await expect(page.getByTestId('shelf-cabinet-title')).toHaveText('Studio');
+    const topStage = page.getByTestId('shelf-row-stage-shelf-case-studio-shelf-top');
+    const bottomStage = page.getByTestId('shelf-row-stage-shelf-case-studio-shelf-bottom');
+    await expect(topStage).toBeVisible();
+    await expect(bottomStage).toBeVisible();
+
+    const b1Slot = page.getByTestId('shelf-book-shelf-b1');
+    const b2Slot = page.getByTestId('shelf-book-shelf-b2');
+    await expect(b1Slot).toHaveAttribute('data-selected', 'true');
+    await expect(b1Slot).toHaveAttribute('data-book-rotate-y', '6');
+    await expect(b2Slot).toHaveAttribute('data-selected', 'false');
+    await expect(b2Slot).toHaveAttribute('data-book-rotate-y', '90');
+    await expect(
+      page.getByTestId('shelf-row-counter-shelf-case-studio-shelf-top'),
+    ).toHaveText('1 / 2');
+    await expect(page.getByTestId('shelf-selected-card')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    // Drag horizontally across Top Shelf row to slide to book 2
+    const stageBox = await topStage.boundingBox();
+    expect(stageBox).not.toBeNull();
+    const dragStartX = stageBox!.x + stageBox!.width * 0.65;
+    const dragEndX = dragStartX - 66;
+    const dragY = stageBox!.y + stageBox!.height * 0.55;
+
+    await page.mouse.move(dragStartX, dragY);
+    await page.mouse.down();
+    await page.mouse.move(dragEndX, dragY, { steps: 8 });
+    await page.waitForTimeout(110);
+    await page.mouse.up();
+
+    await expect(b2Slot).toHaveAttribute('data-selected', 'true');
+    await expect(b2Slot).toHaveAttribute('data-book-rotate-y', '6');
+    await expect(b1Slot).toHaveAttribute('data-book-rotate-y', '90');
+    await expect(
+      page.getByTestId('shelf-row-counter-shelf-case-studio-shelf-top'),
+    ).toHaveText('2 / 2');
+    await expect(page.getByTestId('shelf-selected-card')).toContainText(
+      'The Pragmatic Programmer',
+    );
+
+    // Bookcase pill switches to Unorganized; tapping streamlined bottom plinth opens detail sheet
+    await page.getByTestId('shelf-case-pill-unorganized').click();
+    await expect(page.getByTestId('shelf-cabinet-title')).toHaveText('Unorganized');
+    await expect(page.getByTestId('shelf-book-shelf-b4')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+
+    await page.getByTestId('shelf-selected-card').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect(page.getByTestId('book-detail-sheet')).toContainText('Dune');
+    await page
+      .getByTestId('book-detail-sheet')
+      .getByRole('button', { name: /Close/i })
+      .click();
+  });
+
   test('auto-seeds preview environment on first visit, preserves deletes across reload, and reseeds from Settings', async ({
     page,
   }) => {
@@ -1794,25 +1762,16 @@ test.describe('Library View Switcher E2E', () => {
       await route.fulfill({ status: 404, body: '' });
     });
 
-    // 1. Fresh visit to ?preview=1 seeds cases, unorganized books, showcase, and grid
+    // 1. Fresh visit to ?preview=1 seeds cases and unorganized books into the Dark Academia bookcase
     await page.goto('/?preview=1');
-    await expect(page.getByTestId('cases-list')).toContainText('Living Room');
-    await expect(page.getByTestId('cases-list')).toContainText('Home Office');
-    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toBeVisible();
-
-    // Switch to Showcase view and verify hero + rows
-    await page.getByTestId('library-view-showcase').click();
-    await expect(page.getByTestId('showcase-hero')).toBeVisible();
-    await expect(page.getByTestId('showcase-hero')).toContainText('Project Hail Mary');
-    await expect(page.getByTestId('showcase-row-continue-reading')).toBeVisible();
-
-    // Switch to Grid view and verify reading status filters
-    await page.getByTestId('library-view-grid').click();
-    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 19 of 19 books');
-    await page.getByTestId('grid-filter-reading').click();
-    await expect(page.getByTestId('grid-book-count')).toContainText('Showing 4 of 19 books');
-    await page.getByTestId('library-view-cases').click();
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Living Room');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Home Office');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Nightstand');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toBeVisible();
+    await expect(page.getByTestId('shelf-cabinet-title')).toHaveText('Living Room');
+    await expect(
+      page.getByTestId('shelf-row-stage-shelf-seed-case-living-room-seed-shelf-lr-top'),
+    ).toBeVisible();
 
     // 2. Delete entire library via Settings and reload -> stays empty (no re-seed on reload)
     await navigateViaSidebar(page, 'sidebar-settings-button');
@@ -1823,9 +1782,9 @@ test.describe('Library View Switcher E2E', () => {
     await page.getByTestId('danger-delete-phrase-input').fill('delete entire library');
     await page.getByTestId('danger-delete-confirm-button').click();
 
-    await expect(page.getByText('No bookcases yet')).toBeVisible();
+    await expect(page.getByTestId('shelf-empty-state')).toBeVisible();
     await page.reload();
-    await expect(page.getByText('No bookcases yet')).toBeVisible();
+    await expect(page.getByTestId('shelf-empty-state')).toBeVisible();
 
     // 3. Reset to Sample Library from Settings restores all seeded data
     await navigateViaSidebar(page, 'sidebar-settings-button');
@@ -1835,9 +1794,9 @@ test.describe('Library View Switcher E2E', () => {
     );
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
-    await expect(page.getByTestId('cases-list')).toContainText('Living Room');
-    await expect(page.getByTestId('cases-list')).toContainText('Home Office');
-    await expect(page.getByTestId('cases-list')).toContainText('Nightstand');
-    await expect(page.getByTestId('unorganized-bookshelf-card')).toBeVisible();
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Living Room');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Home Office');
+    await expect(page.getByTestId('shelf-case-switcher')).toContainText('Nightstand');
+    await expect(page.getByTestId('shelf-case-pill-unorganized')).toBeVisible();
   });
 });

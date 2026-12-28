@@ -5,15 +5,11 @@ import {
   Plus,
   Pencil,
   Trash2,
-  BookOpen,
-  Layers,
   Inbox,
   ArrowRight,
   Info,
   Search,
   X,
-  GalleryHorizontalEnd,
-  LayoutGrid,
 } from 'lucide-react';
 import { useLibrary, useLibraryService } from '../../composition/AppContext';
 import type {
@@ -23,14 +19,8 @@ import type {
   LibraryBook,
 } from '../../domain/models';
 import { BookCover } from '../components/BookCover';
-import { LibraryGridView } from '../components/LibraryGridView';
 import { LibrarySearchResults } from '../components/LibrarySearchResults';
-import { LibraryShowcaseView } from '../components/LibraryShowcaseView';
-import {
-  readStoredLibraryViewMode,
-  writeStoredLibraryViewMode,
-  type LibraryViewMode,
-} from '../components/libraryShowcaseModel';
+import { LibraryShelfView } from '../components/LibraryShelfView';
 
 type LibraryView =
   | null
@@ -39,6 +29,7 @@ type LibraryView =
 
 interface LibraryTabProps {
   resetSignal: number;
+  onShelfThemeChange?: (active: boolean) => void;
   onOpenBookDetail: (bookId: string) => void;
   onPlaceBooksOnShelf: (books: readonly LibraryBook[]) => void;
   onOpenDeleteConfirm: (opts: {
@@ -63,6 +54,7 @@ interface LibraryTabProps {
 
 export const LibraryTab: React.FC<LibraryTabProps> = ({
   resetSignal,
+  onShelfThemeChange,
   onOpenBookDetail,
   onPlaceBooksOnShelf,
   onOpenDeleteConfirm,
@@ -75,20 +67,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   const libraryService = useLibraryService();
 
   const [selectedView, setSelectedView] = useState<LibraryView>(null);
-  const [viewMode, setViewMode] = useState<LibraryViewMode>(() =>
-    readStoredLibraryViewMode(),
-  );
   const [expandedShelfId, setExpandedShelfId] = useState<string | null>(null);
   const [isOrganizing, setIsOrganizing] = useState(false);
   const [selectedBookIds, setSelectedBookIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Create Case state
-  const [showNewCaseForm, setShowNewCaseForm] = useState(false);
-  const [newCaseName, setNewCaseName] = useState('');
-  const [newCaseFirstShelf, setNewCaseFirstShelf] = useState('');
 
   // Rename Case state
   const [renamingCaseId, setRenamingCaseId] = useState<string | null>(null);
@@ -115,36 +99,41 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     setIsRenamingDefaultCase(false);
     setRenameDefaultCaseValue('');
     setShowNewShelfForm(false);
-    setShowNewCaseForm(false);
     setSearchQuery('');
   }, [resetSignal]);
 
   const trimmedSearchQuery = searchQuery.trim();
+  const isShelfThemeActive = selectedView === null && !trimmedSearchQuery;
+
+  useEffect(() => {
+    onShelfThemeChange?.(isShelfThemeActive);
+  }, [isShelfThemeActive, onShelfThemeChange]);
+
+  useEffect(() => {
+    return () => {
+      onShelfThemeChange?.(false);
+    };
+  }, [onShelfThemeChange]);
+
   const sortedCases = [...library.cases].sort((a, b) => a.order - b.order);
   const unorganizedBooks = libraryService.getUnorganizedBooks();
   const defaultCaseName = libraryService.getDefaultCaseName();
-  const hasUnorganizedBooks = unorganizedBooks.length > 0;
-  const visibleCaseCount = sortedCases.length + (hasUnorganizedBooks ? 1 : 0);
 
   const activeCase =
     selectedView?.kind === 'case'
       ? sortedCases.find((c) => c.id === selectedView.caseId) ?? null
       : null;
 
-  const handleChangeViewMode = (nextMode: LibraryViewMode) => {
-    setViewMode(nextMode);
-    writeStoredLibraryViewMode(nextMode);
-  };
-
-  const handleCreateCase = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newCaseName.trim();
-    if (!trimmed) return;
-    const shelfTrimmed = newCaseFirstShelf.trim();
-    libraryService.createCase(trimmed, shelfTrimmed ? [shelfTrimmed] : undefined);
-    setNewCaseName('');
-    setNewCaseFirstShelf('');
-    setShowNewCaseForm(false);
+  const handleCreateCase = (name: string, firstShelf?: string): string | null => {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const prevIds = new Set(library.cases.map((c) => c.id));
+    const shelfTrimmed = firstShelf?.trim();
+    const updated = libraryService.createCase(
+      trimmed,
+      shelfTrimmed ? [shelfTrimmed] : undefined,
+    );
+    return updated.cases.find((c) => !prevIds.has(c.id))?.id ?? null;
   };
 
   const handleRenameCase = (e: React.FormEvent, caseId: string) => {
@@ -820,11 +809,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   return (
     <div className="flex flex-1 flex-col" data-testid="library-tab">
       <div
-        className="sticky z-10 border-b border-slate-200 bg-slate-50 px-4 py-3"
+        className={`sticky z-20 border-b px-4 py-3 ${
+          isShelfThemeActive
+            ? 'border-[#3A271A] bg-[#16100C]'
+            : 'border-slate-200 bg-slate-50'
+        }`}
         style={{ top: 'calc(var(--app-header-height) + env(safe-area-inset-top, 0px))' }}
       >
         <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-500" />
+          <Search
+            className={`pointer-events-none absolute left-3.5 h-4 w-4 ${
+              isShelfThemeActive ? 'text-[#9C8870]' : 'text-slate-500'
+            }`}
+          />
           <input
             type="text"
             role="searchbox"
@@ -834,7 +831,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             placeholder="Search title, author, or ISBN..."
             aria-label="Search library and Open Library"
             data-testid="search-input"
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+            className={`min-h-[44px] w-full rounded-xl border pl-10 pr-10 text-sm focus:outline-none ${
+              isShelfThemeActive
+                ? 'border-[#4A3323] bg-[#221710] text-[#F4E8D1] placeholder:text-[#9C8870] focus:border-[#D4AF6A]'
+                : 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-slate-900'
+            }`}
           />
           {searchQuery && (
             <button
@@ -842,48 +843,16 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
               data-testid="clear-search-button"
-              className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-500 hover:text-slate-900"
+              className={`absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center ${
+                isShelfThemeActive
+                  ? 'text-[#BFA98A] hover:text-[#F4E8D1]'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
             >
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
-
-        {!trimmedSearchQuery && (
-          <div
-            role="group"
-            aria-label="Library view"
-            data-testid="library-view-switcher"
-            className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl bg-slate-200/80 p-1"
-          >
-            {(
-              [
-                { id: 'cases', label: 'Bookcases', Icon: Layers },
-                { id: 'showcase', label: 'Showcase', Icon: GalleryHorizontalEnd },
-                { id: 'grid', label: 'Grid', Icon: LayoutGrid },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const isActive = viewMode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleChangeViewMode(id)}
-                  aria-pressed={isActive}
-                  data-testid={`library-view-${id}`}
-                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-all ${
-                    isActive
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {trimmedSearchQuery ? (
@@ -895,10 +864,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           onOpenDuplicate={onOpenDuplicate}
           onOpenManualBook={onOpenManualBook}
         />
-      ) : viewMode === 'showcase' ? (
-        <LibraryShowcaseView
+      ) : (
+        <LibraryShelfView
           library={library}
           defaultCaseName={defaultCaseName}
+          resetSignal={resetSignal}
+          onCreateCase={handleCreateCase}
           onOpenBookDetail={onOpenBookDetail}
           onOpenCase={(caseId) => {
             const targetCase = sortedCases.find((c) => c.id === caseId);
@@ -909,204 +880,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             setExpandedShelfId(firstShelf?.id ?? null);
           }}
           onOpenUnorganized={() => setSelectedView({ kind: 'unorganized' })}
-          onSwitchToCases={() => handleChangeViewMode('cases')}
         />
-      ) : viewMode === 'grid' ? (
-        <LibraryGridView
-          books={library.books}
-          onOpenBookDetail={onOpenBookDetail}
-          onSwitchToCases={() => handleChangeViewMode('cases')}
-        />
-      ) : (
-        <div className="space-y-4 p-4" data-testid="cases-list-view">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">Bookcases</h2>
-          <p className="text-xs text-slate-600">
-            {visibleCaseCount} {visibleCaseCount === 1 ? 'case' : 'cases'} ·{' '}
-            {library.books.length} total {library.books.length === 1 ? 'book' : 'books'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowNewCaseForm((prev) => !prev)}
-          data-testid="new-case-button"
-          className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white hover:bg-slate-800"
-        >
-          <Plus className="h-4 w-4" />
-          New Case
-        </button>
-      </div>
-
-      {showNewCaseForm && (
-        <form
-          onSubmit={handleCreateCase}
-          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-          data-testid="new-case-form"
-        >
-          <div>
-            <label
-              htmlFor="new-case-name"
-              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
-            >
-              Case Name
-            </label>
-            <input
-              id="new-case-name"
-              type="text"
-              value={newCaseName}
-              onChange={(e) => setNewCaseName(e.target.value)}
-              placeholder="e.g. Nightstand or Living Room Case"
-              data-testid="new-case-input"
-              autoFocus
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="new-case-first-shelf"
-              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
-            >
-              First Shelf Name (optional)
-            </label>
-            <input
-              id="new-case-first-shelf"
-              type="text"
-              value={newCaseFirstShelf}
-              onChange={(e) => setNewCaseFirstShelf(e.target.value)}
-              placeholder="Leave blank if this case doesn't need shelves"
-              data-testid="new-case-shelf-input"
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-            />
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setShowNewCaseForm(false)}
-              className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              data-testid="new-case-submit"
-              className="min-h-[44px] flex-1 rounded-xl bg-slate-900 text-sm font-semibold text-white"
-            >
-              Create Case
-            </button>
-          </div>
-        </form>
-      )}
-
-      {(hasUnorganizedBooks || sortedCases.length > 0) && (
-        <div className="space-y-2.5">
-          {hasUnorganizedBooks && (
-            <div
-              className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
-              data-testid="unorganized-bookshelf-card"
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedView({ kind: 'unorganized' })}
-                data-testid="open-unorganized-shelf"
-                className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                  <BookOpen className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-slate-900">
-                      {defaultCaseName}
-                    </span>
-                    <span
-                      data-testid="unorganized-count"
-                      className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-900 px-1.5 text-[11px] font-bold text-white"
-                    >
-                      {unorganizedBooks.length}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    Default bookcase · {unorganizedBooks.length}{' '}
-                    {unorganizedBooks.length === 1 ? 'book' : 'books'}
-                  </div>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </button>
-            </div>
-          )}
-
-          {sortedCases.length > 0 && (
-            <div className="space-y-2.5" data-testid="cases-list">
-              {sortedCases.map((bookCase) => {
-                const bookCount = library.books.filter(
-                  (b) => b.placement?.caseId === bookCase.id,
-                ).length;
-
-                return (
-                  <div
-                    key={bookCase.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
-                    data-testid={`case-card-${bookCase.id}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedView({ kind: 'case', caseId: bookCase.id });
-                        const firstShelf = [...bookCase.shelves].sort(
-                          (a, b) => a.order - b.order,
-                        )[0];
-                        setExpandedShelfId(firstShelf?.id ?? null);
-                      }}
-                      data-testid={`open-case-${bookCase.id}`}
-                      className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
-                    >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                        <BookOpen className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold text-slate-900">
-                          {bookCase.name}
-                        </div>
-                        <div className="text-xs text-slate-600">
-                          {bookCase.shelves.length > 0
-                            ? `${bookCase.shelves.length} ${bookCase.shelves.length === 1 ? 'shelf' : 'shelves'} · `
-                            : ''}
-                          {bookCount} {bookCount === 1 ? 'book' : 'books'}
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {sortedCases.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
-          <Layers className="mx-auto h-7 w-7 text-slate-400" />
-          <h3 className="mt-2 text-sm font-semibold text-slate-900">
-            {hasUnorganizedBooks ? 'No custom cases yet' : 'No bookcases yet'}
-          </h3>
-          <p className="mt-1 text-xs text-slate-600">
-            {hasUnorganizedBooks ? (
-              <>
-                Tap <strong>New Case</strong> to create bookcases and organize books out
-                of {defaultCaseName}.
-              </>
-            ) : (
-              <>
-                Tap <strong>New Case</strong> to mirror your physical bookcases, or scan a
-                book to add it to {defaultCaseName}.
-              </>
-            )}
-          </p>
-        </div>
-      )}
-        </div>
       )}
     </div>
   );

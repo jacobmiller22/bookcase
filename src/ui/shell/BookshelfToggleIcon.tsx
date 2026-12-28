@@ -63,11 +63,13 @@ export const BookshelfToggleIcon: React.FC<BookshelfToggleIconProps> = ({
 interface BookshelfToggleButtonProps {
   isOpen: boolean;
   onToggle: () => void;
+  tone?: 'light' | 'dark';
 }
 
 export const BookshelfToggleButton: React.FC<BookshelfToggleButtonProps> = ({
   isOpen,
   onToggle,
+  tone = 'light',
 }) => {
   return (
     <button
@@ -81,7 +83,9 @@ export const BookshelfToggleButton: React.FC<BookshelfToggleButtonProps> = ({
       className={`pointer-events-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-all active:scale-95 ${
         isOpen
           ? 'bg-black/[0.04] text-[#007AFF] hover:bg-black/[0.08]'
-          : 'text-slate-800 hover:bg-black/[0.05] active:bg-black/[0.09]'
+          : tone === 'dark'
+            ? 'text-[#EAD9B7] hover:bg-white/[0.08] active:bg-white/[0.12]'
+            : 'text-slate-800 hover:bg-black/[0.05] active:bg-black/[0.09]'
       }`}
     >
       <BookshelfToggleIcon isOpen={isOpen} />
