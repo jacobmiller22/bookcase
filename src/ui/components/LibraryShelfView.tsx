@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   ExternalLink,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import type { Library, LibraryBook, ReadingStatus } from '../../domain/models';
 import { computeProgressPercentage } from '../../domain/reading';
+import { ShelfWebGLProvider } from '../webgl/ShelfWebGLContext';
 import {
   buildBookcaseCabinets,
   pickDefaultCabinetId,
@@ -83,6 +84,11 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
   const [showNewCaseForm, setShowNewCaseForm] = useState(false);
   const [newCaseName, setNewCaseName] = useState('');
   const [newCaseFirstShelf, setNewCaseFirstShelf] = useState('');
+
+  const switcherRef = useRef<HTMLDivElement | null>(null);
+  const corniceRef = useRef<HTMLDivElement | null>(null);
+  const cabinetBodyRef = useRef<HTMLDivElement | null>(null);
+  const bottomPlinthRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (resetSignal === 0) return;
@@ -186,16 +192,23 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
     : null;
 
   return (
-    <div
-      className="flex flex-1 flex-col bg-[#120C08] text-[#F4E8D1]"
-      data-testid="library-shelf-view"
+    <ShelfWebGLProvider
+      cabinetBodyRef={cabinetBodyRef}
+      corniceRef={corniceRef}
+      switcherRef={switcherRef}
+      bottomPlinthRef={bottomPlinthRef}
     >
-      {/* BookCase Selector Strip (with far-right Add Bookcase button) */}
       <div
-        data-testid="shelf-case-switcher"
-        data-horizontal-scroll="true"
-        className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-[#3A271A] bg-[#16100C] px-3.5 py-2.5"
+        className="flex flex-1 flex-col bg-[#120C08] text-[#F4E8D1]"
+        data-testid="library-shelf-view"
       >
+        {/* BookCase Selector Strip (with far-right Add Bookcase button) */}
+        <div
+          ref={switcherRef}
+          data-testid="shelf-case-switcher"
+          data-horizontal-scroll="true"
+          className="no-scrollbar relative z-20 flex items-center gap-2 overflow-x-auto border-b border-[#3A271A] bg-[#16100C] px-3.5 py-2.5"
+        >
         {cabinets.map((cabinet) => {
           const isActive = cabinet.id === activeCabinet?.id;
           return (
@@ -241,7 +254,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
       {showNewCaseForm && (
         <form
           onSubmit={handleCreateCaseSubmit}
-          className="space-y-3 border-b border-[#3A271A] bg-[#1B120C] px-4 py-3.5"
+          className="relative z-20 space-y-3 border-b border-[#3A271A] bg-[#1B120C] px-4 py-3.5"
           data-testid="new-case-form"
         >
           <div>
@@ -329,7 +342,10 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           {/* Tall Wooden Bookcase Cabinet */}
           <div className="flex flex-1 flex-col">
             {/* Carved Top Cornice / Bookcase Header */}
-            <div className="flex items-center justify-between gap-3 border-b-2 border-[#0E0805] bg-gradient-to-b from-[#3F2718] via-[#2F1D11] to-[#23150C] px-4 py-3 shadow-[0_6px_14px_rgba(0,0,0,0.55)]">
+            <div
+              ref={corniceRef}
+              className="relative z-20 flex items-center justify-between gap-3 border-b-2 border-[#0E0805] bg-gradient-to-b from-[#3F2718] via-[#2F1D11] to-[#23150C] px-4 py-3 shadow-[0_6px_14px_rgba(0,0,0,0.55)]"
+            >
               <div className="min-w-0">
                 <h2
                   data-testid="shelf-cabinet-title"
@@ -367,6 +383,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               />
 
               <div
+                ref={cabinetBodyRef}
                 className="isolate z-0 flex-1 bg-[#140D09]"
                 data-testid="shelf-rows-container"
               >
@@ -398,6 +415,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           {/* Streamlined Sticky Bottom Reading Plinth */}
           {activeSelectedBook && statusPill && (
             <div
+              ref={bottomPlinthRef}
               className="sticky bottom-0 z-20 border-t border-[#D4AF6A]/25 bg-[#16100C] shadow-[0_-10px_24px_rgba(0,0,0,0.72)]"
               style={{
                 paddingBottom: 'env(safe-area-inset-bottom, 0px)',
@@ -451,6 +469,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           )}
         </>
       )}
-    </div>
+      </div>
+    </ShelfWebGLProvider>
   );
 };

@@ -33,7 +33,7 @@ function isbnBookIds(isbn10: string): {
   return {
     isbn13: normalized.isbn13,
     isbn10: normalized.isbn10,
-    coverUrl: `https://covers.openlibrary.org/b/isbn/${normalized.isbn13}-M.jpg?default=false`,
+    coverUrl: `https://covers.openlibrary.org/b/isbn/${normalized.isbn13}-L.jpg?default=false`,
   };
 }
 

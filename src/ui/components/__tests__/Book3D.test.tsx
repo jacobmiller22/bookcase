@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { CoverCachePort } from '../../../ports/CoverCachePort';
+import * as webglSupport from '../../webgl/webglSupport';
 import {
   Book3D,
   classifyPoseFromAngle,
@@ -78,6 +86,7 @@ describe('Book3D angle helpers', () => {
 describe('Book3D', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -105,6 +114,8 @@ describe('Book3D', () => {
     const pages = screen.getByTestId('book-3d-pages');
 
     expect(img.getAttribute('src')).toBe('blob:book3d-123');
+    expect(root.getAttribute('data-cover-src')).toBe('blob:book3d-123');
+    expect(root.getAttribute('data-renderer')).toBe('css');
     expect(img.getAttribute('draggable')).toBe('false');
     expect(spine.textContent).toContain('Designing Data-Intensive Applications');
     expect(spine.textContent).toContain('Martin Kleppmann');
@@ -336,5 +347,108 @@ describe('Book3D', () => {
     flushAnimationFrames();
     expect(root.getAttribute('data-pose')).toBe('angled');
     expect(root.getAttribute('data-rotation-y')).toBe('26');
+  });
+
+  it('lazy-loads HeroBookRenderer in WebGL2 mode, updates rotation without per-frame re-renders, and disposes on unmount', async () => {
+    const mockInstances: Array<{
+      setRotation: ReturnType<typeof vi.fn>;
+      updateBook: ReturnType<typeof vi.fn>;
+      render: ReturnType<typeof vi.fn>;
+      dispose: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    vi.doMock('../../webgl/HeroBookRenderer', () => ({
+      HeroBookRenderer: class MockHeroBookRenderer {
+        setRotation = vi.fn();
+        updateBook = vi.fn();
+        render = vi.fn();
+        dispose = vi.fn();
+        constructor() {
+          mockInstances.push(this);
+        }
+      },
+    }));
+
+    vi.spyOn(webglSupport, 'isWebGL2Supported').mockReturnValue(true);
+
+    if (typeof globalThis.PointerEvent === 'undefined') {
+      class TestPointerEvent extends MouseEvent {
+        readonly pointerId: number;
+        constructor(type: string, init?: PointerEventInit) {
+          super(type, init);
+          this.pointerId = init?.pointerId ?? 0;
+        }
+      }
+      vi.stubGlobal('PointerEvent', TestPointerEvent);
+    }
+
+    let nowMs = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const remoteUrl = 'https://covers.openlibrary.org/b/id/999-L.jpg';
+    const coverCache = createFakeCoverCache({ [remoteUrl]: 'blob:book3d-999' });
+
+    const { unmount } = render(
+      <AppProvider container={createTestContainer(coverCache)}>
+        <Book3D
+          coverUrl={remoteUrl}
+          title="The Left Hand of Darkness"
+          authors={['Ursula K. Le Guin']}
+          interactive
+          showBookmarkRibbon
+          testId="hero-webgl-book"
+        />
+      </AppProvider>,
+    );
+
+    const root = screen.getByTestId('hero-webgl-book');
+    const canvas = screen.getByTestId('hero-webgl-book-canvas');
+    expect(canvas.getAttribute('data-renderer')).toBe('webgl2');
+    expect(canvas.className).toContain('pointer-events-none');
+    expect(canvas.style.inset).toBe('-24px');
+
+    await waitFor(() => {
+      expect(root.getAttribute('data-renderer')).toBe('webgl2');
+    });
+
+    expect(root.getAttribute('data-cover-src')).toBe('blob:book3d-999');
+    expect(screen.getByTestId('book-3d-bookmark-ribbon')).toBeTruthy();
+    expect(mockInstances).toHaveLength(1);
+    const renderer = mockInstances[0]!;
+    expect(renderer.setRotation).toHaveBeenCalled();
+
+    // Drag updates renderer.setRotation and data-rotation-y directly
+    const callsBeforeDrag = renderer.setRotation.mock.calls.length;
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 100 });
+    nowMs += 16;
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 150 });
+    expect(renderer.setRotation.mock.calls.length).toBeGreaterThan(
+      callsBeforeDrag,
+    );
+    expect(root.getAttribute('data-rotation-y')).toBe('99');
+
+    // Release triggers rAF physics updating data-animating & renderer.setRotation
+    nowMs += 150;
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 150 });
+    expect(root.getAttribute('data-animating')).toBe('true');
+
+    for (let i = 0; i < 240 && rafQueue.length > 0; i++) {
+      const cb = rafQueue.shift();
+      if (!cb) break;
+      nowMs += 16;
+      act(() => cb(nowMs));
+    }
+    expect(root.getAttribute('data-animating')).toBe('false');
+    expect(root.getAttribute('data-pose')).toBe('spine');
+    expect(root.getAttribute('data-rotation-y')).toBe('88');
+
+    unmount();
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
   });
 });

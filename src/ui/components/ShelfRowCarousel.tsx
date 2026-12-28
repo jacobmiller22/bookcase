@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook } from '../../domain/models';
+import { useShelfWebGL } from '../webgl/ShelfWebGLContext';
 import { Book3D } from './Book3D';
 import type { BookcaseShelfRow } from './libraryShelfModel';
 import {
@@ -63,13 +64,20 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   onSelectedBookChange,
   onOpenBookDetail,
 }) => {
+  const shelfWebGL = useShelfWebGL();
+  const isWebGLActive = shelfWebGL.isWebGLActive;
   const books = row.books;
   const maxIndex = Math.max(0, books.length - 1);
 
   const [scrollIndex, setScrollIndex] = useState<number>(0);
   const [dragVelocity, setDragVelocity] = useState<number>(0);
+  const [webglSelectedIndex, setWebglSelectedIndex] = useState<number>(0);
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const slotsContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollIndexRef = useRef<number>(scrollIndex);
+  const dragVelocityRef = useRef<number>(0);
+  const selectedIndexRef = useRef<number>(0);
   const dragRef = useRef<ShelfDragState | null>(null);
   const springRef = useRef<ShelfSpringState | null>(null);
   const rafIdRef = useRef<number | null>(null);
@@ -77,13 +85,22 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   const wheelSnapTimerRef = useRef<number | null>(null);
   const lastReportedRef = useRef<{ rowId: string; bookId: string; index: number } | null>(null);
 
-  const clampedScrollIndex = clamp(scrollIndex, -0.4, maxIndex + 0.4);
-  const selectedIndex = Math.round(clamp(clampedScrollIndex, 0, maxIndex));
+  const clampedScrollIndex = clamp(
+    isWebGLActive ? scrollIndexRef.current : scrollIndex,
+    -0.4,
+    maxIndex + 0.4,
+  );
+  const selectedIndex = isWebGLActive
+    ? clamp(webglSelectedIndex, 0, maxIndex)
+    : Math.round(clamp(clampedScrollIndex, 0, maxIndex));
   const selectedBook = books[selectedIndex] ?? null;
 
   useEffect(() => {
-    scrollIndexRef.current = clampedScrollIndex;
-  }, [clampedScrollIndex]);
+    if (!isWebGLActive) {
+      scrollIndexRef.current = clampedScrollIndex;
+    }
+    selectedIndexRef.current = selectedIndex;
+  }, [isWebGLActive, clampedScrollIndex, selectedIndex]);
 
   useEffect(() => {
     if (!selectedBook) return;
@@ -104,14 +121,101 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     onSelectedBookChange(row.id, selectedBook, selectedIndex);
   }, [row.id, selectedBook, selectedIndex, onSelectedBookChange]);
 
+  const metrics = useMemo(
+    () => buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH),
+    [books],
+  );
+
+  const syncWebGLSlotAttributes = useCallback(() => {
+    if (!isWebGLActive) return;
+    const container = slotsContainerRef.current;
+    if (!container) return;
+
+    const currentScroll = clamp(scrollIndexRef.current, -0.4, maxIndex + 0.4);
+    const slotEls = container.querySelectorAll<HTMLElement>('[data-shelf-slot]');
+    for (const slotEl of slotEls) {
+      const rawIdx = slotEl.getAttribute('data-shelf-book-index');
+      const idx = rawIdx !== null ? Number(rawIdx) : NaN;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= metrics.length) continue;
+
+      const transform = computeShelfBookTransform(
+        idx,
+        currentScroll,
+        metrics,
+        dragVelocityRef.current,
+      );
+      slotEl.setAttribute(
+        'data-selected',
+        transform.isSelected ? 'true' : 'false',
+      );
+      slotEl.setAttribute('data-book-focus', transform.focus.toFixed(2));
+      slotEl.setAttribute(
+        'data-book-rotate-y',
+        String(Math.round(transform.rotateY)),
+      );
+      slotEl.setAttribute('data-book-pull-z', String(Math.round(transform.z)));
+      slotEl.style.zIndex = String(transform.zIndex);
+      slotEl.style.transform = `translate3d(${transform.x.toFixed(2)}px, ${transform.y.toFixed(2)}px, 0px)`;
+
+      const hitEl = slotEl.querySelector<HTMLElement>('[data-shelf-hit-target]');
+      if (hitEl) {
+        hitEl.style.width = `${Math.max(26, transform.hitWidth + 8)}px`;
+      }
+    }
+  }, [isWebGLActive, maxIndex, metrics]);
+
+  const applyMotionState = useCallback(
+    (nextPos: number, nextVel: number) => {
+      scrollIndexRef.current = nextPos;
+      dragVelocityRef.current = nextVel;
+
+      if (isWebGLActive) {
+        const nextSelected = Math.round(clamp(nextPos, 0, maxIndex));
+        if (nextSelected !== selectedIndexRef.current) {
+          selectedIndexRef.current = nextSelected;
+          setWebglSelectedIndex(nextSelected);
+        }
+        shelfWebGL.markDirty();
+      } else {
+        setScrollIndex(nextPos);
+        setDragVelocity(nextVel);
+      }
+    },
+    [isWebGLActive, maxIndex, shelfWebGL],
+  );
+
+  useEffect(() => {
+    if (!isWebGLActive || books.length === 0) return;
+    shelfWebGL.registerRow({
+      rowId: row.id,
+      stageRef,
+      books,
+      metrics,
+      scrollIndexRef,
+      dragVelocityRef,
+    });
+    return () => {
+      shelfWebGL.unregisterRow(row.id);
+    };
+  }, [isWebGLActive, shelfWebGL, row.id, books, metrics]);
+
+  useEffect(() => {
+    if (isWebGLActive) {
+      syncWebGLSlotAttributes();
+    }
+  }, [isWebGLActive, selectedIndex, syncWebGLSlotAttributes]);
+
   const stopSpring = useCallback(() => {
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
     springRef.current = null;
-    setDragVelocity(0);
-  }, []);
+    dragVelocityRef.current = 0;
+    if (!isWebGLActive) {
+      setDragVelocity(0);
+    }
+  }, [isWebGLActive]);
 
   useEffect(() => {
     return () => {
@@ -123,19 +227,13 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     };
   }, [stopSpring]);
 
-  const metrics = useMemo(
-    () => buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH),
-    [books],
-  );
-
   const startSpringTo = useCallback(
     (targetIdx: number, initialVelocity = 0) => {
       const clampedTarget = clamp(Math.round(targetIdx), 0, maxIndex);
       if (prefersReducedMotion()) {
         stopSpring();
-        scrollIndexRef.current = clampedTarget;
-        setScrollIndex(clampedTarget);
-        setDragVelocity(0);
+        applyMotionState(clampedTarget, 0);
+        syncWebGLSlotAttributes();
         return;
       }
 
@@ -165,14 +263,12 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
 
         const next = stepShelfSpring(current, dtSec);
         springRef.current = next;
-        scrollIndexRef.current = next.position;
-        setScrollIndex(next.position);
-        setDragVelocity(next.velocity);
+        applyMotionState(next.position, next.done ? 0 : next.velocity);
 
         if (next.done) {
           springRef.current = null;
           rafIdRef.current = null;
-          setDragVelocity(0);
+          syncWebGLSlotAttributes();
           return;
         }
 
@@ -181,7 +277,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
 
       rafIdRef.current = requestAnimationFrame(tick);
     },
-    [maxIndex, stopSpring],
+    [maxIndex, stopSpring, applyMotionState, syncWebGLSlotAttributes],
   );
 
   if (books.length === 0) {
@@ -284,9 +380,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     state.samples = recordShelfPointerSample(state.samples, resisted, now);
     const instantVel = computeShelfReleaseVelocity(state.samples, now);
 
-    scrollIndexRef.current = resisted;
-    setScrollIndex(resisted);
-    setDragVelocity(instantVel);
+    applyMotionState(resisted, instantVel);
   };
 
   const finishPointer = (
@@ -361,8 +455,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     const nextRaw =
       scrollIndexRef.current + e.deltaX / (SHELF_PX_PER_BOOK * 1.4);
     const resisted = applyOverscrollResistance(nextRaw, maxIndex);
-    scrollIndexRef.current = resisted;
-    setScrollIndex(resisted);
+    applyMotionState(resisted, 0);
 
     if (wheelSnapTimerRef.current !== null) {
       window.clearTimeout(wheelSnapTimerRef.current);
@@ -409,7 +502,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
         isActiveRow ? 'z-[2]' : 'z-[1]'
       }`}
     >
-      <div className="relative h-[226px] w-full">
+      <div ref={stageRef} className="relative h-[226px] w-full">
         {/* Recessed Dark Mahogany Cabinet Bay */}
         <div
           aria-hidden="true"
@@ -448,18 +541,77 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
         </div>
 
         {/* 3D Books Stage */}
-        <div className="shelf-stage-perspective pointer-events-none relative z-20 h-full w-full">
+        <div
+          ref={slotsContainerRef}
+          className="shelf-stage-perspective pointer-events-none relative z-20 h-full w-full"
+        >
           {books.slice(windowStart, windowEnd + 1).map((book, offset) => {
             const index = windowStart + offset;
             const metric = metrics[index];
             if (!metric) return null;
 
+            const currentScroll = isWebGLActive
+              ? clamp(scrollIndexRef.current, -0.4, maxIndex + 0.4)
+              : clampedScrollIndex;
+            const currentVelocity = isWebGLActive
+              ? dragVelocityRef.current
+              : dragVelocity;
+
             const transform = computeShelfBookTransform(
               index,
-              clampedScrollIndex,
+              currentScroll,
               metrics,
-              dragVelocity,
+              currentVelocity,
             );
+
+            if (isWebGLActive) {
+              return (
+                <div
+                  key={book.id}
+                  data-testid={`shelf-book-${book.id}`}
+                  data-shelf-book-index={index}
+                  data-shelf-slot=""
+                  data-selected={transform.isSelected ? 'true' : 'false'}
+                  data-book-focus={transform.focus.toFixed(2)}
+                  data-book-rotate-y={Math.round(transform.rotateY)}
+                  data-book-pull-z={Math.round(transform.z)}
+                  style={{
+                    position: 'absolute',
+                    left: '50%',
+                    bottom: 36,
+                    width: metric.coverWidth,
+                    height: metric.height,
+                    marginLeft: -metric.coverWidth / 2,
+                    zIndex: transform.zIndex,
+                    transform: `translate3d(${transform.x.toFixed(2)}px, ${transform.y.toFixed(2)}px, 0px)`,
+                  }}
+                >
+                  {book.reading.status === 'reading' && (
+                    <span
+                      data-testid="book-3d-bookmark-ribbon"
+                      className="sr-only"
+                    />
+                  )}
+                  <div
+                    data-shelf-book-index={index}
+                    data-shelf-hit-target=""
+                    aria-label={
+                      transform.isSelected
+                        ? `Open ${book.title}`
+                        : `Select ${book.title}`
+                    }
+                    style={{
+                      width: Math.max(26, transform.hitWidth + 8),
+                      height: metric.height,
+                      left: '50%',
+                      top: 0,
+                      transform: 'translateX(-50%)',
+                    }}
+                    className="pointer-events-auto absolute cursor-pointer"
+                  />
+                </div>
+              );
+            }
 
             return (
               <div

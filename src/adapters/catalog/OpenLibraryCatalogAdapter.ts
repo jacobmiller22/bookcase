@@ -186,8 +186,8 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
         : [];
 
       const coverUrl =
-        (typeof entry.cover?.medium === 'string' && entry.cover.medium) ||
         (typeof entry.cover?.large === 'string' && entry.cover.large) ||
+        (typeof entry.cover?.medium === 'string' && entry.cover.medium) ||
         (typeof entry.cover?.small === 'string' && entry.cover.small) ||
         null;
 
@@ -271,7 +271,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
           typeof doc.cover_i === 'number' && Number.isInteger(doc.cover_i) && doc.cover_i > 0
             ? doc.cover_i
             : null;
-        const coverUrl = coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : null;
+        const coverUrl = coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : null;
 
         books.push({
           isbn13,

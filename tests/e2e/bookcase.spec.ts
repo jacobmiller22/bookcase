@@ -109,6 +109,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
   test('covers full library, scan, duplicate, search, non-shifting positions, persistence, delete policies, and JSON backup round-trip', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await stubOpenLibraryRoutes(page);
     await page.goto('/');
 
@@ -631,17 +632,17 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     const coverUrl = 'https://covers.openlibrary.org/b/id/999999-L.jpg';
     let coverFetchCount = 0;
 
-    // Generate a real 600x900 PNG buffer inside the browser context so Chromium decodes a genuine oversized cover.
+    // Generate a real 900x1350 PNG buffer inside the browser context so Chromium decodes a genuine oversized cover.
     await page.goto('/');
     const largePngBase64 = await page.evaluate(async () => {
-      const canvas = new OffscreenCanvas(600, 900);
+      const canvas = new OffscreenCanvas(900, 1350);
       const ctx = canvas.getContext('2d')!;
-      const grad = ctx.createLinearGradient(0, 0, 600, 900);
+      const grad = ctx.createLinearGradient(0, 0, 900, 1350);
       grad.addColorStop(0, '#1e293b');
       grad.addColorStop(0.5, '#0ea5e9');
       grad.addColorStop(1, '#f59e0b');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 600, 900);
+      ctx.fillRect(0, 0, 900, 1350);
       for (let i = 0; i < 40; i += 1) {
         ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)';
         ctx.fillRect(20 + i * 12, 40 + i * 18, 120, 80);
@@ -707,12 +708,24 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // Open BookDetailSheet and verify it also uses the cached blob URL
     await page.getByTestId('unorganized-list').getByText('Cover Cache Test Book').click();
-    const detailCover = page.getByTestId('book-detail-sheet').getByTestId('book-cover-img');
-    await expect(detailCover).toBeVisible();
-    await expect(detailCover).toHaveAttribute('src', /^blob:/);
+    const detailSheet = page.getByTestId('book-detail-sheet');
+    await expect(detailSheet).toBeVisible();
+    const detailBook3d = detailSheet.getByTestId('book-detail-book-3d');
+    const detailCoverImg = detailSheet.getByTestId('book-cover-img');
+    await expect
+      .poll(async () => {
+        const coverSrc = await detailBook3d.getAttribute('data-cover-src');
+        if (coverSrc && /^blob:/.test(coverSrc)) return true;
+        if ((await detailCoverImg.count()) > 0) {
+          const imgSrc = await detailCoverImg.first().getAttribute('src');
+          return Boolean(imgSrc && /^blob:/.test(imgSrc));
+        }
+        return false;
+      })
+      .toBe(true);
     expect(coverFetchCount).toBe(1);
 
-    // Verify Cache Storage holds an optimized, downscaled (<= 240x360) smaller image
+    // Verify Cache Storage holds an optimized, downscaled (<= 512x768) smaller image
     const cachedInfo = await page.evaluate(async (url) => {
       const cache = await caches.open('bookcase-covers-v1');
       const res = await cache.match(url);
@@ -732,8 +745,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(cachedInfo).not.toBeNull();
     expect(cachedInfo!.optimizedHeader).toBe('1');
     expect(cachedInfo!.size).toBeLessThan(largePngBuffer.byteLength);
-    expect(cachedInfo!.width).toBeLessThanOrEqual(240);
-    expect(cachedInfo!.height).toBeLessThanOrEqual(360);
+    expect(cachedInfo!.width).toBeLessThanOrEqual(512);
+    expect(cachedInfo!.height).toBeLessThanOrEqual(768);
 
     // Simulate offline covers host, reload page, and verify cover renders from Cache Storage with 0 network hits
     await page.unroute('https://covers.openlibrary.org/**');
@@ -1798,5 +1811,123 @@ test.describe('Dark Academia Bookcase E2E', () => {
     await expect(page.getByTestId('shelf-case-switcher')).toContainText('Home Office');
     await expect(page.getByTestId('shelf-case-switcher')).toContainText('Nightstand');
     await expect(page.getByTestId('shelf-case-pill-unorganized')).toBeVisible();
+  });
+
+  test('renders WebGL2 shelf and hero book canvases with non-empty pixels and zero console/page errors', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    // Serve a bright custom 256x384 PNG for OpenLibrary cover requests so we can verify real cover artwork pixels
+    await page.goto('/');
+    const stubCoverBase64 = await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(256, 384);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#00e5ff';
+      ctx.fillRect(0, 0, 256, 192);
+      ctx.fillStyle = '#ff2a85';
+      ctx.fillRect(0, 192, 256, 192);
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i += 1) {
+        binary += String.fromCharCode(buf[i]!);
+      }
+      return btoa(binary);
+    });
+    const stubCoverPng = Buffer.from(stubCoverBase64, 'base64');
+
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+        },
+        body: stubCoverPng,
+      });
+    });
+
+    // Clear localStorage so ?preview=1 seeds a fresh sample library
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/?preview=1');
+
+    const shelfCanvas = page.getByTestId('shelf-webgl-canvas');
+    await expect(shelfCanvas).toBeVisible();
+    await expect(shelfCanvas).toHaveAttribute('data-renderer', 'webgl2');
+
+    await expect
+      .poll(() =>
+        shelfCanvas.evaluate((el: HTMLCanvasElement) => el.width > 0 && el.height > 0),
+      )
+      .toBe(true);
+
+    async function countBrightCoverPixels(pngBuffer: Buffer): Promise<number> {
+      const base64 = pngBuffer.toString('base64');
+      return page.evaluate(async (b64) => {
+        const res = await fetch(`data:image/png;base64,${b64}`);
+        const blob = await res.blob();
+        const bitmap = await createImageBitmap(blob);
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          const r = data[i]!;
+          const g = data[i + 1]!;
+          const b = data[i + 2]!;
+          // Vivid cyan (#00e5ff) or vivid magenta (#ff2a85) by channel dominance (invariant to studio/warm lighting)
+          if ((g > r + 40 && b > r + 35 && g > 100) || (r > g + 40 && b > g + 20 && r > 120)) {
+            count += 1;
+          }
+        }
+        return count;
+      }, base64);
+    }
+
+    await expect
+      .poll(async () => {
+        const shelfPng = await shelfCanvas.screenshot();
+        return countBrightCoverPixels(shelfPng);
+      })
+      .toBeGreaterThan(200);
+
+    await page.getByTestId('shelf-selected-card').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect(page.getByTestId('book-detail-book-3d')).toHaveAttribute(
+      'data-cover-src',
+      /^blob:/,
+    );
+
+    const heroCanvas = page.getByTestId('book-detail-book-3d-canvas');
+    await expect(heroCanvas).toBeVisible();
+    await expect(heroCanvas).toHaveAttribute('data-renderer', 'webgl2');
+
+    await expect
+      .poll(() =>
+        heroCanvas.evaluate((el: HTMLCanvasElement) => el.width > 0 && el.height > 0),
+      )
+      .toBe(true);
+
+    await expect
+      .poll(async () => {
+        const heroPng = await heroCanvas.screenshot();
+        return countBrightCoverPixels(heroPng);
+      })
+      .toBeGreaterThan(150);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 });

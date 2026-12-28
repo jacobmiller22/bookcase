@@ -10,6 +10,7 @@ import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { Library, LibraryBook } from '../../../domain/models';
 import type { CoverCachePort } from '../../../ports/CoverCachePort';
+import * as webglSupport from '../../webgl/webglSupport';
 import { LibraryShelfView } from '../LibraryShelfView';
 
 function createFakeCoverCache(): CoverCachePort {
@@ -275,5 +276,32 @@ describe('LibraryShelfView', () => {
     // Tapping the streamlined bottom plinth opens book detail for Dune
     fireEvent.click(screen.getByTestId('shelf-selected-card'));
     expect(onOpenBookDetail).toHaveBeenCalledWith('b4');
+  });
+
+  it('mounts shared WebGL2 canvas without CSS Book3D when WebGL2 is supported', () => {
+    vi.spyOn(webglSupport, 'isWebGL2Supported').mockReturnValue(true);
+
+    const library = makeSampleLibrary();
+    render(
+      <AppProvider container={createTestContainer()}>
+        <LibraryShelfView
+          library={library}
+          defaultCaseName="Unorganized"
+          onCreateCase={vi.fn(() => null)}
+          onOpenBookDetail={vi.fn()}
+          onOpenCase={vi.fn()}
+          onOpenUnorganized={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    const canvas = screen.getByTestId('shelf-webgl-canvas');
+    expect(canvas).toBeTruthy();
+    expect(canvas.getAttribute('data-renderer')).toBe('webgl2');
+
+    // WebGL mode renders lightweight hit-target slots instead of CSS Book3D
+    expect(screen.getByTestId('shelf-book-b1')).toBeTruthy();
+    expect(screen.queryByTestId('shelf-book-3d-b1')).toBeNull();
+    expect(screen.getByTestId('book-3d-bookmark-ribbon')).toBeTruthy();
   });
 });

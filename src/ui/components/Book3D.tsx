@@ -1,4 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { HeroBookRenderer } from '../webgl/HeroBookRenderer';
+import {
+  isWebGL2Supported,
+  prefersReducedMotion,
+} from '../webgl/webglSupport';
 import { BookCoverPoster } from './BookCoverPoster';
 import {
   computeBookSpineDepth,
@@ -34,19 +39,13 @@ export {
 
 const POSE_CYCLE: readonly Book3DPose[] = ['angled', 'spine', 'back', 'pages'];
 
+const CANVAS_OVERHANG_PX = 24;
+
 function stepPose(currentPose: Book3DPose, direction: 1 | -1): Book3DPose {
   const normalized = currentPose === 'cover' ? 'angled' : currentPose;
   const idx = POSE_CYCLE.indexOf(normalized);
   const nextIdx = (idx + direction + POSE_CYCLE.length) % POSE_CYCLE.length;
   return POSE_CYCLE[nextIdx] ?? 'angled';
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 export interface Book3DProps {
@@ -111,7 +110,13 @@ export const Book3D: React.FC<Book3DProps> = ({
   );
   const [isDragging, setIsDragging] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
+  const [webglSupported] = useState<boolean>(() => isWebGL2Supported());
+  const [webglActive, setWebglActive] = useState(false);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<HeroBookRenderer | null>(null);
   const dragRef = useRef<PointerDragState | null>(null);
   const angleRef = useRef<number>(angle);
   const physicsRef = useRef<Book3DPhysicsState | null>(null);
@@ -120,12 +125,25 @@ export const Book3D: React.FC<Book3DProps> = ({
 
   if (pose !== undefined && pose !== lastSyncedPose) {
     setLastSyncedPose(pose);
-    setAngle(nearestEquivalentAngle(angle, BOOK_3D_POSE_ANGLES[pose]));
+    const nextAngle = nearestEquivalentAngle(
+      angleRef.current,
+      BOOK_3D_POSE_ANGLES[pose],
+    );
+    angleRef.current = nextAngle;
+    setAngle(nextAngle);
   }
 
   useEffect(() => {
-    angleRef.current = angle;
-  }, [angle]);
+    if (!webglActive) {
+      angleRef.current = angle;
+    }
+  }, [angle, webglActive]);
+
+  const setAnimatingDom = useCallback((animating: boolean) => {
+    const value = animating ? 'true' : 'false';
+    rootRef.current?.setAttribute('data-animating', value);
+    bodyRef.current?.setAttribute('data-animating', value);
+  }, []);
 
   const stopAnimation = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -133,8 +151,9 @@ export const Book3D: React.FC<Book3DProps> = ({
       rafIdRef.current = null;
     }
     physicsRef.current = null;
+    setAnimatingDom(false);
     setIsAnimating(false);
-  }, []);
+  }, [setAnimatingDom]);
 
   useEffect(() => stopAnimation, [stopAnimation]);
 
@@ -154,6 +173,157 @@ export const Book3D: React.FC<Book3DProps> = ({
   const palette = useBook3DPalette(resolvedUrl, title);
   const spineAuthor = formatSpineAuthor(authors);
 
+  const latestPropsRef = useRef({
+    W,
+    H,
+    D,
+    tone,
+    title,
+    authors,
+    pageCount,
+    publishedYear,
+    resolvedUrl,
+    palette,
+    hideShadow,
+    showBookmarkRibbon,
+    rotationY,
+  });
+  latestPropsRef.current = {
+    W,
+    H,
+    D,
+    tone,
+    title,
+    authors,
+    pageCount,
+    publishedYear,
+    resolvedUrl,
+    palette,
+    hideShadow,
+    showBookmarkRibbon,
+    rotationY,
+  };
+
+  const applyLiveAngle = useCallback(
+    (nextAngle: number) => {
+      angleRef.current = nextAngle;
+      const normalized = Math.round(normalizeAngle360(nextAngle)) % 360;
+      rootRef.current?.setAttribute('data-rotation-y', String(normalized));
+
+      const renderer = rendererRef.current;
+      if (renderer) {
+        const nextRad = (nextAngle * Math.PI) / 180;
+        const nextEdge = Math.abs(Math.sin(nextRad));
+        const nextTiltX = Math.max(0, 2.5 * (1 - nextEdge));
+        renderer.setRotation(nextAngle, nextTiltX);
+      } else {
+        setAngle(nextAngle);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!webglSupported) return;
+    let cancelled = false;
+
+    void import('../webgl/HeroBookRenderer')
+      .then(({ HeroBookRenderer: RendererClass }) => {
+        if (cancelled || !canvasRef.current) return;
+        const props = latestPropsRef.current;
+        const instance = new RendererClass(canvasRef.current, {
+          width: props.W,
+          height: props.H,
+          depth: props.D,
+          overhangPx: CANVAS_OVERHANG_PX,
+          tone: props.tone,
+          title: props.title,
+          authors: props.authors,
+          pageCount: props.pageCount,
+          publishedYear: props.publishedYear,
+          coverUrl: props.resolvedUrl,
+          palette: props.palette,
+          hideShadow: props.hideShadow,
+          showBookmarkRibbon: props.showBookmarkRibbon,
+          onContextLost: () => {
+            if (!cancelled) {
+              setWebglActive(false);
+            }
+          },
+        });
+        rendererRef.current = instance;
+        const liveAngle =
+          props.rotationY !== undefined ? props.rotationY : angleRef.current;
+        const liveRad = (liveAngle * Math.PI) / 180;
+        const liveEdge = Math.abs(Math.sin(liveRad));
+        const liveTiltX = Math.max(0, 2.5 * (1 - liveEdge));
+        instance.setRotation(liveAngle, liveTiltX);
+        setWebglActive(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWebglActive(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (rendererRef.current) {
+        rendererRef.current.dispose();
+        rendererRef.current = null;
+      }
+      setWebglActive(false);
+    };
+  }, [webglSupported]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!webglActive || !renderer) return;
+    renderer.updateBook({
+      width: W,
+      height: H,
+      depth: D,
+      tone,
+      title,
+      authors,
+      pageCount,
+      publishedYear,
+      coverUrl: resolvedUrl,
+      palette,
+      hideShadow,
+      showBookmarkRibbon,
+    });
+  }, [
+    webglActive,
+    W,
+    H,
+    D,
+    tone,
+    title,
+    authors,
+    pageCount,
+    publishedYear,
+    resolvedUrl,
+    palette,
+    hideShadow,
+    showBookmarkRibbon,
+  ]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!webglActive || !renderer) return;
+    const targetAngle =
+      rotationY !== undefined ? (isDragging ? angleRef.current : rotationY) : angleRef.current;
+    const targetRad = (targetAngle * Math.PI) / 180;
+    const targetEdge = Math.abs(Math.sin(targetRad));
+    const targetTiltX = Math.max(0, 2.5 * (1 - targetEdge));
+    renderer.setRotation(targetAngle, targetTiltX);
+    rootRef.current?.setAttribute(
+      'data-rotation-y',
+      String(Math.round(normalizeAngle360(targetAngle)) % 360),
+    );
+  }, [webglActive, rotationY, pose, isDragging]);
+
   const spineTitleSize = D <= 22 ? 9 : D <= 30 ? 10.5 : 12;
   const spineAuthorSize = D <= 22 ? 7.5 : 8.5;
   const isCompact = W <= 104;
@@ -168,8 +338,7 @@ export const Book3D: React.FC<Book3DProps> = ({
 
     if (rotationY !== undefined || prefersReducedMotion() || nextState.done) {
       stopAnimation();
-      angleRef.current = nextState.targetAngle;
-      setAngle(nextState.targetAngle);
+      applyLiveAngle(nextState.targetAngle);
       onRotationChange?.(normalizeAngle360(nextState.targetAngle));
       return;
     }
@@ -180,6 +349,7 @@ export const Book3D: React.FC<Book3DProps> = ({
     }
 
     physicsRef.current = nextState;
+    setAnimatingDom(true);
     setIsAnimating(true);
     lastFrameMsRef.current = performance.now();
 
@@ -192,14 +362,17 @@ export const Book3D: React.FC<Book3DProps> = ({
 
       const stepped = stepBook3DPhysics(current, dtSec);
       physicsRef.current = stepped;
-      angleRef.current = stepped.angle;
-      setAngle(stepped.angle);
+      applyLiveAngle(stepped.angle);
       onRotationChange?.(normalizeAngle360(stepped.angle));
 
       if (stepped.done) {
         physicsRef.current = null;
         rafIdRef.current = null;
+        setAnimatingDom(false);
         setIsAnimating(false);
+        if (!rendererRef.current) {
+          setAngle(stepped.angle);
+        }
         return;
       }
 
@@ -256,8 +429,7 @@ export const Book3D: React.FC<Book3DProps> = ({
         nextAngle,
         performance.now(),
       );
-      angleRef.current = nextAngle;
-      setAngle(nextAngle);
+      applyLiveAngle(nextAngle);
       onRotationChange?.(normalizeAngle360(nextAngle));
     }
   };
@@ -281,8 +453,7 @@ export const Book3D: React.FC<Book3DProps> = ({
     setIsDragging(false);
 
     if (cancelled) {
-      angleRef.current = state.startAngle;
-      setAngle(state.startAngle);
+      applyLiveAngle(state.startAngle);
       return;
     }
 
@@ -323,9 +494,13 @@ export const Book3D: React.FC<Book3DProps> = ({
 
   return (
     <div
+      ref={rootRef}
       data-testid={testId}
       data-pose={effectivePose}
       data-rotation-y={normalizedRotY}
+      data-animating={isAnimating || disableTransition ? 'true' : 'false'}
+      data-cover-src={resolvedUrl ?? ''}
+      data-renderer={webglActive ? 'webgl2' : 'css'}
       data-palette-source={palette.source}
       data-spine-depth={D}
       data-interactive={interactive ? 'true' : undefined}
@@ -359,36 +534,73 @@ export const Book3D: React.FC<Book3DProps> = ({
           : ''
       } ${className}`.trim()}
     >
-      {/* Ambient Ground Shadow */}
-      {!hideShadow && (
-        <div
+      {/* WebGL2 Canvas (lazy-loaded when supported) */}
+      {webglSupported && (
+        <canvas
+          ref={canvasRef}
+          data-testid={`${testId}-canvas`}
+          data-renderer="webgl2"
           aria-hidden="true"
           style={{
-            width: shadowWidth,
-            height: 18,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            opacity: 0.52 - edgeFactor * 0.12,
+            position: 'absolute',
+            inset: `-${CANVAS_OVERHANG_PX}px`,
+            width: W + CANVAS_OVERHANG_PX * 2,
+            height: H + CANVAS_OVERHANG_PX * 2,
           }}
-          className={`pointer-events-none absolute -bottom-3 rounded-full blur-md ${
-            isDragging || isAnimating || disableTransition
-              ? 'transition-none'
-              : 'transition-all duration-500'
-          } ${isLightTone ? 'bg-slate-900/30' : 'bg-black/70'}`}
+          className="pointer-events-none block"
         />
       )}
 
-      {/* 3D Pivot Body */}
-      <div
-        data-dragging={isDragging ? 'true' : 'false'}
-        data-animating={isAnimating || disableTransition ? 'true' : 'false'}
-        style={{
-          width: W,
-          height: H,
-          transform: `translateZ(${-D / 2}px) rotateY(${currentAngle}deg) rotateX(${tiltX}deg)`,
-        }}
-        className={`book-3d-body relative ${interactive ? 'pointer-events-none' : ''}`.trim()}
-      >
+      {webglActive ? (
+        <>
+          <div
+            ref={bodyRef}
+            data-dragging={isDragging ? 'true' : 'false'}
+            data-animating={isAnimating || disableTransition ? 'true' : 'false'}
+            className="book-3d-body sr-only"
+            aria-hidden="true"
+          />
+          {showBookmarkRibbon && (
+            <span
+              aria-hidden="true"
+              data-testid="book-3d-bookmark-ribbon"
+              className="sr-only"
+            />
+          )}
+        </>
+      ) : (
+        <>
+          {/* Ambient Ground Shadow */}
+          {!hideShadow && (
+            <div
+              aria-hidden="true"
+              style={{
+                width: shadowWidth,
+                height: 18,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                opacity: 0.52 - edgeFactor * 0.12,
+              }}
+              className={`pointer-events-none absolute -bottom-3 rounded-full blur-md ${
+                isDragging || isAnimating || disableTransition
+                  ? 'transition-none'
+                  : 'transition-all duration-500'
+              } ${isLightTone ? 'bg-slate-900/30' : 'bg-black/70'}`}
+            />
+          )}
+
+          {/* 3D Pivot Body */}
+          <div
+            ref={bodyRef}
+            data-dragging={isDragging ? 'true' : 'false'}
+            data-animating={isAnimating || disableTransition ? 'true' : 'false'}
+            style={{
+              width: W,
+              height: H,
+              transform: `translateZ(${-D / 2}px) rotateY(${currentAngle}deg) rotateX(${tiltX}deg)`,
+            }}
+            className={`book-3d-body relative ${interactive ? 'pointer-events-none' : ''}`.trim()}
+          >
         {showBookmarkRibbon && (
           <div
             aria-hidden="true"
@@ -648,7 +860,9 @@ export const Book3D: React.FC<Book3DProps> = ({
           }}
           className="book-3d-face absolute"
         />
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

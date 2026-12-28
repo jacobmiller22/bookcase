@@ -6,23 +6,23 @@ import {
 
 describe('computeTargetDimensions', () => {
   it('downscales oversized portrait images while preserving aspect ratio', () => {
-    expect(computeTargetDimensions(600, 900, 240, 360)).toEqual({
-      width: 240,
-      height: 360,
+    expect(computeTargetDimensions(1024, 1536, 512, 768)).toEqual({
+      width: 512,
+      height: 768,
       resized: true,
     });
   });
 
   it('downscales oversized landscape images to fit within max bounds', () => {
-    expect(computeTargetDimensions(800, 400, 240, 360)).toEqual({
-      width: 240,
-      height: 120,
+    expect(computeTargetDimensions(1024, 512, 512, 768)).toEqual({
+      width: 512,
+      height: 256,
       resized: true,
     });
   });
 
   it('never upscales images already within target dimensions', () => {
-    expect(computeTargetDimensions(180, 248, 240, 360)).toEqual({
+    expect(computeTargetDimensions(180, 248, 512, 768)).toEqual({
       width: 180,
       height: 248,
       resized: false,
@@ -61,8 +61,8 @@ describe('optimizeCoverImage', () => {
   it('encodes oversized images to WebP and closes ImageBitmap', async () => {
     const closeMock = vi.fn();
     globalThis.createImageBitmap = vi.fn(async () => ({
-      width: 600,
-      height: 900,
+      width: 1024,
+      height: 1536,
       close: closeMock,
     })) as unknown as typeof createImageBitmap;
 
@@ -95,18 +95,18 @@ describe('optimizeCoverImage', () => {
     expect(result).not.toBeNull();
     expect(result?.type).toBe('image/webp');
     expect(result?.size).toBe(250);
-    expect(drawImageMock).toHaveBeenCalledWith(expect.anything(), 0, 0, 240, 360);
+    expect(drawImageMock).toHaveBeenCalledWith(expect.anything(), 0, 0, 512, 768);
     expect(convertToBlobMock).toHaveBeenCalledWith({
       type: 'image/webp',
-      quality: 0.8,
+      quality: 0.86,
     });
     expect(closeMock).toHaveBeenCalledOnce();
   });
 
   it('falls back to JPEG when browser silently returns PNG for WebP (Safari behavior)', async () => {
     globalThis.createImageBitmap = vi.fn(async () => ({
-      width: 480,
-      height: 720,
+      width: 1024,
+      height: 1536,
       close: vi.fn(),
     })) as unknown as typeof createImageBitmap;
 
