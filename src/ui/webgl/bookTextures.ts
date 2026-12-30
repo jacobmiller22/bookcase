@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { DEFAULT_THEME_ID, type ThemeId } from '../../domain/themes';
 import {
   type Book3DPalette,
+  COVER_ASPECT_CROP_TOLERANCE,
   formatSpineAuthor,
+  recordCoverImageDimensions,
 } from '../components/book3dAppearance';
 import {
   type WebGLThemePreset,
@@ -147,13 +149,30 @@ function wrapTextLines(
   return lines.slice(0, maxLines);
 }
 
+function computeTextCoverCanvasSize(
+  width: number,
+  height: number,
+): { readonly w: number; readonly h: number } {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const scale = Math.max(5, 640 / safeW, 640 / safeH);
+  let w = Math.round(safeW * scale);
+  let h = Math.round(safeH * scale);
+  const maxDim = 1536;
+  if (Math.max(w, h) > maxDim) {
+    const down = maxDim / Math.max(w, h);
+    w = Math.max(1, Math.round(w * down));
+    h = Math.max(1, Math.round(h * down));
+  }
+  return { w, h };
+}
+
 function createFallbackCoverTexture(
   input: BookTextureInput,
   preset: WebGLThemePreset,
   anisotropy: number,
 ): THREE.CanvasTexture {
-  const w = Math.max(256, Math.round(input.width * 2));
-  const h = Math.max(384, Math.round(input.height * 2));
+  const { w, h } = computeTextCoverCanvasSize(input.width, input.height);
   const canvas = createCanvas(w, h);
   const ctx = get2DContext(canvas);
 
@@ -240,8 +259,8 @@ function createSpineTextures(
   readonly spineColorMap: THREE.CanvasTexture;
   readonly spineMetalnessMap: THREE.CanvasTexture;
 } {
-  const w = Math.max(96, Math.round(input.depth * 3));
-  const h = Math.max(384, Math.round(input.height * 3));
+  const w = Math.min(384, Math.max(192, Math.round(input.depth * 6)));
+  const h = Math.min(1536, Math.max(768, Math.round(input.height * 6)));
 
   const colorCanvas = createCanvas(w, h);
   const colorCtx = get2DContext(colorCanvas);
@@ -303,16 +322,17 @@ function createSpineTextures(
 
     const spineAuthor = formatSpineAuthor(input.authors);
 
-    const titleFontSize = Math.max(18, Math.min(Math.round(w * 0.42), 40));
-    const authorFontSize = Math.max(13, Math.min(Math.round(w * 0.28), 26));
-    const yearFontSize = Math.max(12, Math.min(Math.round(w * 0.24), 22));
+    const titleFontSize = Math.max(36, Math.min(Math.round(w * 0.42), 84));
+    const authorFontSize = Math.max(26, Math.min(Math.round(w * 0.28), 54));
+    const yearFontSize = Math.max(24, Math.min(Math.round(w * 0.24), 46));
+    const textGap = Math.max(24, Math.round(h * 0.03));
 
     let reservedRight = 0;
     if (showYear) {
       colorCtx.font = `600 ${yearFontSize}px ${preset.bodyFontFamily}`;
       const yearStr = String(input.publishedYear);
       const yearWidth = colorCtx.measureText(yearStr).width;
-      reservedRight = yearWidth + 18;
+      reservedRight = yearWidth + textGap;
       colorCtx.fillStyle = input.palette.spineAccent;
       colorCtx.textAlign = 'right';
       colorCtx.textBaseline = 'middle';
@@ -324,11 +344,11 @@ function createSpineTextures(
     if (spineAuthor) {
       colorCtx.font = `500 ${authorFontSize}px ${preset.bodyFontFamily}`;
       authorStr = truncateTextToFit(colorCtx, spineAuthor, innerSpan * 0.3);
-      authorReserved = colorCtx.measureText(authorStr).width + 20;
+      authorReserved = colorCtx.measureText(authorStr).width + textGap;
     }
 
     const titleMaxWidth = Math.max(
-      40,
+      80,
       innerSpan - reservedRight - authorReserved,
     );
     colorCtx.font = `700 ${titleFontSize}px ${preset.displayFontFamily}`;
@@ -388,8 +408,7 @@ function createBackCoverTexture(
   preset: WebGLThemePreset,
   anisotropy: number,
 ): THREE.CanvasTexture {
-  const w = Math.max(256, Math.round(input.width * 2));
-  const h = Math.max(384, Math.round(input.height * 2));
+  const { w, h } = computeTextCoverCanvasSize(input.width, input.height);
   const canvas = createCanvas(w, h);
   const ctx = get2DContext(canvas);
 
@@ -505,7 +524,7 @@ export class BookTextureCache {
   private readonly entries = new Map<string, CacheEntry>();
   private disposed = false;
 
-  constructor(maxEntries = 64) {
+  constructor(maxEntries = 36) {
     this.maxEntries = Math.max(1, maxEntries);
   }
 
@@ -565,31 +584,47 @@ export class BookTextureCache {
         }
         const safeWidth = Math.max(1, input.width);
         const safeHeight = Math.max(1, input.height);
-        const targetW = Math.min(768, Math.max(512, Math.round(safeWidth * 4)));
-        const targetH = Math.max(
+        const maxTexDim = 1536;
+        let targetW = Math.min(1024, Math.max(768, Math.round(safeWidth * 6)));
+        let targetH = Math.max(
           1,
           Math.round(targetW * (safeHeight / safeWidth)),
         );
+        if (targetH > maxTexDim) {
+          targetH = maxTexDim;
+          targetW = Math.max(1, Math.round(targetH * (safeWidth / safeHeight)));
+        }
         const canvas = createCanvas(targetW, targetH);
         const ctx = get2DContext(canvas);
 
+        const srcW = Math.max(1, img.naturalWidth || img.width || targetW);
+        const srcH = Math.max(1, img.naturalHeight || img.height || targetH);
+        if (
+          input.resolvedCoverUrl &&
+          ((img.naturalWidth > 1 && img.naturalHeight > 1) ||
+            (img.width > 1 && img.height > 1))
+        ) {
+          recordCoverImageDimensions(input.resolvedCoverUrl, srcW, srcH);
+        }
+
         if (ctx) {
-          const srcW = Math.max(1, img.naturalWidth || img.width || targetW);
-          const srcH = Math.max(1, img.naturalHeight || img.height || targetH);
           const srcAspect = srcW / srcH;
           const dstAspect = targetW / targetH;
+          const aspectDiff = Math.abs(srcAspect - dstAspect) / dstAspect;
 
           let sx = 0;
           let sy = 0;
           let cropW = srcW;
           let cropH = srcH;
 
-          if (srcAspect > dstAspect) {
-            cropW = srcH * dstAspect;
-            sx = (srcW - cropW) / 2;
-          } else if (srcAspect < dstAspect) {
-            cropH = srcW / dstAspect;
-            sy = (srcH - cropH) / 2;
+          if (aspectDiff > COVER_ASPECT_CROP_TOLERANCE) {
+            if (srcAspect > dstAspect) {
+              cropW = srcH * dstAspect;
+              sx = (srcW - cropW) / 2;
+            } else {
+              cropH = srcW / dstAspect;
+              sy = (srcH - cropH) / 2;
+            }
           }
 
           ctx.imageSmoothingEnabled = true;

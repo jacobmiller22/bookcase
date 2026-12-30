@@ -56,12 +56,12 @@ export interface WebGLThemePreset {
 
 const DARK_ACADEMIA_PRESET: WebGLThemePreset = {
   id: 'dark-academia',
-  canvasDprCap: 2,
+  canvasDprCap: 3,
   pixelatedCanvas: false,
   textureMinFilter: THREE.LinearMipmapLinearFilter,
   textureMagFilter: THREE.LinearFilter,
   generateMipmaps: true,
-  maxAnisotropy: 8,
+  maxAnisotropy: 16,
   useClothNormalMap: true,
   useClothRoughnessMap: true,
   useJacketRoughnessMap: true,
@@ -108,12 +108,12 @@ const DARK_ACADEMIA_PRESET: WebGLThemePreset = {
 
 const PIXEL_RPG_PRESET: WebGLThemePreset = {
   id: 'pixel-rpg',
-  canvasDprCap: 2,
+  canvasDprCap: 3,
   pixelatedCanvas: false,
   textureMinFilter: THREE.LinearMipmapLinearFilter,
   textureMagFilter: THREE.LinearFilter,
   generateMipmaps: true,
-  maxAnisotropy: 8,
+  maxAnisotropy: 16,
   useClothNormalMap: true,
   useClothRoughnessMap: true,
   useJacketRoughnessMap: true,

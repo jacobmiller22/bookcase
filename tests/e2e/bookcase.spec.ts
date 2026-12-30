@@ -741,9 +741,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       .toBe(true);
     expect(coverFetchCount).toBe(1);
 
-    // Verify Cache Storage holds an optimized, downscaled (<= 512x768) smaller image
+    // Verify Cache Storage holds an optimized, downscaled (<= 800x1200) smaller image
     const cachedInfo = await page.evaluate(async (url) => {
-      const cache = await caches.open('bookcase-covers-v1');
+      const cache = await caches.open('bookcase-covers-v2');
       const res = await cache.match(url);
       if (!res) return null;
       const blob = await res.blob();
@@ -761,8 +761,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(cachedInfo).not.toBeNull();
     expect(cachedInfo!.optimizedHeader).toBe('1');
     expect(cachedInfo!.size).toBeLessThan(largePngBuffer.byteLength);
-    expect(cachedInfo!.width).toBeLessThanOrEqual(512);
-    expect(cachedInfo!.height).toBeLessThanOrEqual(768);
+    expect(cachedInfo!.width).toBeLessThanOrEqual(800);
+    expect(cachedInfo!.height).toBeLessThanOrEqual(1200);
 
     // Simulate offline covers host, reload page, and verify cover renders from Cache Storage with 0 network hits
     await page.unroute('https://covers.openlibrary.org/**');
@@ -1970,6 +1970,193 @@ test.describe('Dark Academia Bookcase E2E', () => {
         return countBrightCoverPixels(heroPng);
       })
       .toBeGreaterThan(150);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('scales shelf and detail 3D books proportionally to each cover image aspect ratio', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.goto('about:blank');
+
+    const tallUrl = 'https://covers.openlibrary.org/b/id/111111-L.jpg';
+    const squareUrl = 'https://covers.openlibrary.org/b/id/222222-L.jpg';
+
+    const pngBuffers = await page.evaluate(async () => {
+      async function makePngBase64(w: number, h: number, color: string) {
+        const canvas = new OffscreenCanvas(w, h);
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, w, h);
+        const blob = await canvas.convertToBlob({ type: 'image/png' });
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < buf.length; i += 1) {
+          binary += String.fromCharCode(buf[i]!);
+        }
+        return btoa(binary);
+      }
+
+      return {
+        tall: await makePngBase64(240, 420, '#0ea5e9'),
+        square: await makePngBase64(400, 400, '#f59e0b'),
+      };
+    });
+
+    const tallPng = Buffer.from(pngBuffers.tall, 'base64');
+    const squarePng = Buffer.from(pngBuffers.square, 'base64');
+
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      const url = route.request().url();
+      const body = url.includes('111111') ? tallPng : squarePng;
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+        },
+        body,
+      });
+    });
+
+    await page.addInitScript(
+      ({ tallCoverUrl, squareCoverUrl }) => {
+        const library = {
+          id: 'local-library',
+          ownerId: 'local-user',
+          name: 'My Library',
+          cases: [
+            {
+              id: 'case-ratio',
+              name: 'Gallery',
+              order: 1,
+              shelves: [
+                { id: 'shelf-main', caseId: 'case-ratio', name: 'Display', order: 1 },
+              ],
+            },
+          ],
+          books: [
+            {
+              id: 'ratio-tall',
+              isbn13: null,
+              isbn10: null,
+              title: 'Tall Pocket Paperback',
+              authors: ['Author One'],
+              coverUrl: tallCoverUrl,
+              publishedYear: 2022,
+              pageCount: 280,
+              placement: { caseId: 'case-ratio', shelfId: 'shelf-main', position: 1 },
+              reading: {
+                status: 'unread',
+                progress: null,
+                startedAt: null,
+                finishedAt: null,
+                updatedAt: null,
+              },
+              addedAt: '2026-01-01T00:00:00.000Z',
+            },
+            {
+              id: 'ratio-square',
+              isbn13: null,
+              isbn10: null,
+              title: 'Square Monograph',
+              authors: ['Author Two'],
+              coverUrl: squareCoverUrl,
+              publishedYear: 2024,
+              pageCount: 240,
+              placement: { caseId: 'case-ratio', shelfId: 'shelf-main', position: 2 },
+              reading: {
+                status: 'unread',
+                progress: null,
+                startedAt: null,
+                finishedAt: null,
+                updatedAt: null,
+              },
+              addedAt: '2026-01-02T00:00:00.000Z',
+            },
+          ],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-02T00:00:00.000Z',
+        };
+        window.localStorage.setItem(
+          'bookcase:library:v1:local-user',
+          JSON.stringify({ schemaVersion: 5, library }),
+        );
+      },
+      { tallCoverUrl: tallUrl, squareCoverUrl: squareUrl },
+    );
+
+    await page.goto('/');
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
+
+    const tallSlot = page.getByTestId('shelf-book-ratio-tall');
+    const squareSlot = page.getByTestId('shelf-book-ratio-square');
+    await expect(tallSlot).toBeVisible();
+    await expect(squareSlot).toBeVisible();
+
+    await expect
+      .poll(
+        async () => {
+          const tallBox = await tallSlot.boundingBox();
+          const squareBox = await squareSlot.boundingBox();
+          if (!tallBox || !squareBox) return null;
+          return {
+            tallRatio: tallBox.width / tallBox.height,
+            squareRatio: squareBox.width / squareBox.height,
+          };
+        },
+        { timeout: 15_000 },
+      )
+      .toEqual({
+        tallRatio: expect.closeTo(240 / 420, 1),
+        squareRatio: expect.closeTo(1.0, 1),
+      });
+
+    // Open Tall book in BookDetailSheet and verify hero Book3D aspect ratio
+    await page.getByTestId('shelf-selected-card').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    const detailBook = page.getByTestId('book-detail-book-3d');
+    await expect
+      .poll(
+        async () => {
+          const box = await detailBook.boundingBox();
+          return box ? box.width / box.height : null;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeCloseTo(240 / 420, 1);
+
+    await page.getByTestId('book-detail-sheet-close').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeHidden();
+
+    // Select Square book on the shelf and open its BookDetailSheet
+    const squareHit = squareSlot.locator('[data-shelf-book-index]').first();
+    await squareHit.click();
+    await expect(squareSlot).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('shelf-selected-card').click();
+    await expect(page.getByTestId('book-detail-sheet')).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          const box = await detailBook.boundingBox();
+          return box ? box.width / box.height : null;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeCloseTo(1.0, 1);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

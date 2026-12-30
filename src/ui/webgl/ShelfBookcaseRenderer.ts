@@ -114,7 +114,7 @@ export class ShelfBookcaseRenderer {
     this.lastDpr = dpr;
 
     this.maxAnisotropy = Math.min(
-      8,
+      16,
       this.renderer.capabilities.getMaxAnisotropy(),
     );
 
@@ -339,6 +339,7 @@ export class ShelfBookcaseRenderer {
       bookMap.set(book.id, entry);
       this.applyBookTextures(entry, book);
     } else {
+      let needsTextures = false;
       if (
         entry.width !== width ||
         entry.height !== height ||
@@ -348,6 +349,7 @@ export class ShelfBookcaseRenderer {
         entry.height = height;
         entry.depth = depth;
         entry.mesh.setDimensions({ width, height, depth });
+        needsTextures = true;
       }
       entry.book = book;
       if (
@@ -368,6 +370,9 @@ export class ShelfBookcaseRenderer {
         entry.authorsKey = authorsKey;
         entry.pageCount = book.pageCount;
         entry.publishedYear = book.publishedYear;
+        needsTextures = true;
+      }
+      if (needsTextures) {
         this.applyBookTextures(entry, book);
       }
     }

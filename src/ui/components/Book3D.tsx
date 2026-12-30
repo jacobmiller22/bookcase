@@ -9,8 +9,10 @@ import {
 import { BookCoverPoster } from './BookCoverPoster';
 import {
   computeBookSpineDepth,
+  computeHeroBookDimensions,
   formatSpineAuthor,
   useBook3DPalette,
+  useCoverAspectRatio,
 } from './book3dAppearance';
 import {
   BOOK_3D_POSE_ANGLES,
@@ -171,12 +173,19 @@ export const Book3D: React.FC<Book3DProps> = ({
   const edgeFactor = Math.abs(Math.sin(rad));
   const tiltX = Math.max(0, 2.5 * (1 - edgeFactor));
 
-  const W = width;
-  const H = height ?? Math.round(W * 1.5);
-  const D = computeBookSpineDepth(pageCount, W, title);
+  const { resolvedUrl } = useResolvedCoverUrl(coverUrl);
+  const coverAspectRatio = useCoverAspectRatio(
+    height === undefined ? resolvedUrl : null,
+  );
+  const heroDims =
+    height === undefined
+      ? computeHeroBookDimensions(width, coverAspectRatio)
+      : { width, height };
+  const W = heroDims.width;
+  const H = heroDims.height;
+  const D = computeBookSpineDepth(pageCount, width, title);
   const pageD = Math.max(8, D - 4);
 
-  const { resolvedUrl } = useResolvedCoverUrl(coverUrl);
   const palette = useBook3DPalette(resolvedUrl, title);
   const spineAuthor = formatSpineAuthor(authors);
 

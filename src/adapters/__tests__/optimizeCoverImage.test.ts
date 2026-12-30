@@ -28,6 +28,14 @@ describe('computeTargetDimensions', () => {
       resized: false,
     });
   });
+
+  it('defaults to 800x1200 maximum bounds', () => {
+    expect(computeTargetDimensions(1600, 2400)).toEqual({
+      width: 800,
+      height: 1200,
+      resized: true,
+    });
+  });
 });
 
 describe('optimizeCoverImage', () => {
@@ -95,10 +103,10 @@ describe('optimizeCoverImage', () => {
     expect(result).not.toBeNull();
     expect(result?.type).toBe('image/webp');
     expect(result?.size).toBe(250);
-    expect(drawImageMock).toHaveBeenCalledWith(expect.anything(), 0, 0, 512, 768);
+    expect(drawImageMock).toHaveBeenCalledWith(expect.anything(), 0, 0, 800, 1200);
     expect(convertToBlobMock).toHaveBeenCalledWith({
       type: 'image/webp',
-      quality: 0.86,
+      quality: 0.9,
     });
     expect(closeMock).toHaveBeenCalledOnce();
   });

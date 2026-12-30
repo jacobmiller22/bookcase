@@ -282,7 +282,7 @@ export class HeroBookRenderer {
     this.lastBookKey = nextKey;
 
     const maxAnisotropy = Math.min(
-      8,
+      16,
       this.renderer.capabilities.getMaxAnisotropy(),
     );
 

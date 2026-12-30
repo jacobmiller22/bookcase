@@ -6,13 +6,17 @@ import {
   isWebGL2Supported,
   prefersReducedMotion,
 } from '../webglSupport';
-import { deriveFallbackBookPalette } from '../../components/book3dAppearance';
+import {
+  clearCoverAspectRatioCache,
+  deriveFallbackBookPalette,
+  getCachedCoverAspectRatio,
+} from '../../components/book3dAppearance';
 
 describe('webglSupport', () => {
   it('safely reports WebGL2 support as false in jsdom and clamps DPR', () => {
     expect(isWebGL2Supported()).toBe(false);
     expect(getClampedDevicePixelRatio()).toBeGreaterThanOrEqual(1);
-    expect(getClampedDevicePixelRatio()).toBeLessThanOrEqual(2.5);
+    expect(getClampedDevicePixelRatio()).toBeLessThanOrEqual(3);
     expect(typeof prefersReducedMotion()).toBe('boolean');
   });
 });
@@ -22,6 +26,7 @@ describe('BookTextureCache', () => {
 
   afterEach(() => {
     globalThis.Image = originalImage;
+    clearCoverAspectRatioCache();
     vi.restoreAllMocks();
   });
 
@@ -46,9 +51,13 @@ describe('BookTextureCache', () => {
 
     expect(bundle.coverLoaded).toBe(false);
     expect(bundle.coverMap.colorSpace).toBe(THREE.SRGBColorSpace);
-    expect(bundle.coverMap.anisotropy).toBe(8);
-    expect(bundle.spineColorMap.image.width).toBe(108);
-    expect(bundle.spineColorMap.image.height).toBe(540);
+    expect(bundle.coverMap.anisotropy).toBe(16);
+    expect((bundle.coverMap.image as HTMLCanvasElement).width).toBe(640);
+    expect((bundle.coverMap.image as HTMLCanvasElement).height).toBe(960);
+    expect((bundle.backCoverMap.image as HTMLCanvasElement).width).toBe(640);
+    expect((bundle.backCoverMap.image as HTMLCanvasElement).height).toBe(960);
+    expect(bundle.spineColorMap.image.width).toBe(216);
+    expect(bundle.spineColorMap.image.height).toBe(1080);
     expect(bundle.spineMetalnessMap.colorSpace).toBe(THREE.NoColorSpace);
     expect(bundle.backCoverMap.colorSpace).toBe(THREE.SRGBColorSpace);
 
@@ -126,7 +135,8 @@ describe('BookTextureCache', () => {
     expect(updatedBundle.coverMap.colorSpace).toBe(THREE.SRGBColorSpace);
     expect(updatedBundle.coverMap.minFilter).toBe(THREE.LinearMipmapLinearFilter);
     expect(updatedBundle.coverMap.magFilter).toBe(THREE.LinearFilter);
-    expect(updatedBundle.coverMap.anisotropy).toBe(8);
+    expect(updatedBundle.coverMap.anisotropy).toBe(12);
+    expect((updatedBundle.coverMap.image as HTMLCanvasElement).width).toBeGreaterThanOrEqual(768);
 
     cache.dispose();
   });
@@ -192,14 +202,156 @@ describe('BookTextureCache', () => {
     );
 
     expect(pixelBundle).not.toBe(academiaBundle);
-    expect((pixelBundle.coverMap.image as HTMLCanvasElement).width).toBe(256);
-    expect((pixelBundle.coverMap.image as HTMLCanvasElement).height).toBe(384);
-    expect(pixelBundle.spineColorMap.image.width).toBe(96);
-    expect(pixelBundle.spineColorMap.image.height).toBe(540);
+    expect((pixelBundle.coverMap.image as HTMLCanvasElement).width).toBe(640);
+    expect((pixelBundle.coverMap.image as HTMLCanvasElement).height).toBe(960);
+    expect(pixelBundle.spineColorMap.image.width).toBe(192);
+    expect(pixelBundle.spineColorMap.image.height).toBe(1080);
     expect(pixelBundle.coverMap.minFilter).toBe(THREE.LinearMipmapLinearFilter);
     expect(pixelBundle.coverMap.magFilter).toBe(THREE.LinearFilter);
     expect(pixelBundle.coverMap.generateMipmaps).toBe(true);
     expect(pixelBundle.coverMap.anisotropy).toBe(8);
+
+    cache.dispose();
+  });
+
+  it('preserves square aspect ratio at high resolution for fallback and back-cover text canvases', () => {
+    const cache = new BookTextureCache(4);
+    const squareBundle = cache.acquire(
+      {
+        title: 'Square Monograph',
+        authors: ['Artist'],
+        publishedYear: 2024,
+        pageCount: 240,
+        resolvedCoverUrl: null,
+        palette: deriveFallbackBookPalette('Square Monograph'),
+        width: 120,
+        height: 120,
+        depth: 24,
+        tone: 'dark',
+      },
+      16,
+      () => {},
+    );
+
+    expect((squareBundle.coverMap.image as HTMLCanvasElement).width).toBe(640);
+    expect((squareBundle.coverMap.image as HTMLCanvasElement).height).toBe(640);
+    expect((squareBundle.backCoverMap.image as HTMLCanvasElement).width).toBe(640);
+    expect((squareBundle.backCoverMap.image as HTMLCanvasElement).height).toBe(640);
+
+    cache.dispose();
+  });
+
+  it('draws full uncropped cover within 2% aspect tolerance and records natural dimensions', () => {
+    const drawImageCalls: number[][] = [];
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      function (this: HTMLCanvasElement, contextId: string) {
+        if (contextId === '2d') {
+          return {
+            fillStyle: '',
+            strokeStyle: '',
+            globalAlpha: 1,
+            lineWidth: 1,
+            font: '',
+            textAlign: 'left',
+            textBaseline: 'top',
+            imageSmoothingEnabled: true,
+            imageSmoothingQuality: 'high',
+            fillRect: vi.fn(),
+            strokeRect: vi.fn(),
+            fillText: vi.fn(),
+            measureText: vi.fn(() => ({ width: 20 })),
+            createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+            save: vi.fn(),
+            restore: vi.fn(),
+            translate: vi.fn(),
+            rotate: vi.fn(),
+            drawImage: vi.fn((_img: unknown, ...args: number[]) => {
+              drawImageCalls.push(args);
+            }),
+          } as unknown as CanvasRenderingContext2D;
+        }
+        return origGetContext.call(this, contextId as '2d');
+      },
+    );
+
+    const instances: Array<{
+      crossOrigin: string;
+      src: string;
+      onload: (() => void) | null;
+      onerror: (() => void) | null;
+      naturalWidth: number;
+      naturalHeight: number;
+      width: number;
+      height: number;
+    }> = [];
+
+    class MockImage {
+      crossOrigin = '';
+      src = '';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      naturalWidth = 400;
+      naturalHeight = 405; // ~1.2% off 1:1 square
+      width = 400;
+      height = 405;
+      constructor() {
+        instances.push(this);
+      }
+    }
+
+    globalThis.Image = MockImage as unknown as typeof Image;
+
+    const cache = new BookTextureCache(8);
+    cache.acquire(
+      {
+        title: 'Square Art',
+        authors: ['Artist'],
+        resolvedCoverUrl: 'blob:http://localhost/square-art',
+        palette: deriveFallbackBookPalette('Square Art'),
+        width: 120,
+        height: 120,
+        depth: 24,
+        tone: 'dark',
+      },
+      8,
+      () => {},
+    );
+
+    instances[0]?.onload?.();
+
+    expect(drawImageCalls).toHaveLength(1);
+    // Full source image drawn without trimming: sx=0, sy=0, cropW=400, cropH=405
+    expect(drawImageCalls[0]?.slice(0, 4)).toEqual([0, 0, 400, 405]);
+    expect(
+      getCachedCoverAspectRatio('blob:http://localhost/square-art'),
+    ).toBeCloseTo(400 / 405, 5);
+
+    // Now test a mismatched aspect (>2%) triggers center-crop
+    drawImageCalls.length = 0;
+    cache.acquire(
+      {
+        title: 'Mismatched',
+        authors: ['Artist'],
+        resolvedCoverUrl: 'blob:http://localhost/wide-art',
+        palette: deriveFallbackBookPalette('Mismatched'),
+        width: 100,
+        height: 150,
+        depth: 24,
+        tone: 'dark',
+      },
+      8,
+      () => {},
+    );
+    instances[1]!.naturalWidth = 500;
+    instances[1]!.naturalHeight = 500;
+    instances[1]!.width = 500;
+    instances[1]!.height = 500;
+    instances[1]?.onload?.();
+
+    expect(drawImageCalls).toHaveLength(1);
+    expect(drawImageCalls[0]?.[0]).toBeGreaterThan(0);
+    expect(drawImageCalls[0]?.[2]).toBeLessThan(500);
 
     cache.dispose();
   });

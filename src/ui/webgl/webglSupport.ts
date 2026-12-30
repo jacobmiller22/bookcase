@@ -29,9 +29,9 @@ export function isWebGL2Supported(): boolean {
 }
 
 /**
- * Returns the device pixel ratio clamped to [1, maxDpr] (default maxDpr = 2.5).
+ * Returns the device pixel ratio clamped to [1, maxDpr] (default maxDpr = 3).
  */
-export function getClampedDevicePixelRatio(maxDpr = 2.5): number {
+export function getClampedDevicePixelRatio(maxDpr = 3): number {
   if (typeof window === 'undefined') {
     return 1;
   }

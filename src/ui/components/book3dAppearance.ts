@@ -1,5 +1,51 @@
 import { useEffect, useState } from 'react';
 
+export const DEFAULT_BOOK_ASPECT_RATIO = 2 / 3;
+export const MIN_BOOK_ASPECT_RATIO = 0.5;
+export const MAX_BOOK_ASPECT_RATIO = 1.25;
+export const COVER_ASPECT_CROP_TOLERANCE = 0.02;
+
+export function clampBookAspectRatio(aspectRatio: number): number {
+  return Math.min(
+    MAX_BOOK_ASPECT_RATIO,
+    Math.max(MIN_BOOK_ASPECT_RATIO, aspectRatio),
+  );
+}
+
+export function computeHeroBookDimensions(
+  baseWidth: number,
+  coverAspectRatio: number | null | undefined,
+): { readonly width: number; readonly height: number } {
+  const safeBaseWidth = Math.max(24, Math.round(baseWidth));
+  const defaultHeight = Math.round(safeBaseWidth / DEFAULT_BOOK_ASPECT_RATIO);
+
+  if (
+    typeof coverAspectRatio !== 'number' ||
+    !Number.isFinite(coverAspectRatio) ||
+    coverAspectRatio <= 0
+  ) {
+    return { width: safeBaseWidth, height: defaultHeight };
+  }
+
+  const ratio = clampBookAspectRatio(coverAspectRatio);
+  const targetArea = safeBaseWidth * defaultHeight;
+  let width = Math.sqrt(targetArea * ratio);
+  let height = Math.sqrt(targetArea / ratio);
+
+  const scaleDown = Math.min(
+    1,
+    (safeBaseWidth * 1.22) / width,
+    (defaultHeight * 1.12) / height,
+  );
+  width *= scaleDown;
+  height *= scaleDown;
+
+  return {
+    width: Math.max(24, Math.round(width)),
+    height: Math.max(36, Math.round(height)),
+  };
+}
+
 export interface FallbackBookPalette {
   readonly gradientClass: string;
   readonly spineBg: string;
@@ -344,6 +390,83 @@ export function extractPaletteFromImageData(
 const SAMPLE_WIDTH = 24;
 const SAMPLE_HEIGHT = 36;
 const paletteCache = new Map<string, Book3DPalette>();
+const coverAspectRatioCache = new Map<string, number>();
+const inFlightAspectRatios = new Map<string, Promise<number | null>>();
+
+export function recordCoverImageDimensions(
+  imageUrl: string,
+  width: number,
+  height: number,
+): number | null {
+  const trimmed = imageUrl.trim();
+  if (
+    !trimmed ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 1 ||
+    height <= 1
+  ) {
+    return null;
+  }
+  const ratio = width / height;
+  coverAspectRatioCache.set(trimmed, ratio);
+  return ratio;
+}
+
+export function getCachedCoverAspectRatio(imageUrl: string): number | null {
+  const trimmed = imageUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  return coverAspectRatioCache.get(trimmed) ?? null;
+}
+
+export function clearCoverAspectRatioCache(): void {
+  coverAspectRatioCache.clear();
+  inFlightAspectRatios.clear();
+}
+
+export async function measureCoverAspectRatio(
+  imageUrl: string,
+): Promise<number | null> {
+  const trimmed = imageUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const cached = coverAspectRatioCache.get(trimmed);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const existingPromise = inFlightAspectRatios.get(trimmed);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  if (typeof Image === 'undefined') {
+    return null;
+  }
+
+  const promise = new Promise<number | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      resolve(recordCoverImageDimensions(trimmed, w, h));
+    };
+    img.onerror = () => {
+      resolve(null);
+    };
+    img.src = trimmed;
+  }).finally(() => {
+    inFlightAspectRatios.delete(trimmed);
+  });
+
+  inFlightAspectRatios.set(trimmed, promise);
+  return promise;
+}
 
 export function clearBook3DPaletteCache(): void {
   paletteCache.clear();
@@ -370,6 +493,12 @@ export async function sampleCoverPaletteFromUrl(
       el.onerror = () => reject(new Error('Failed to load cover image'));
       el.src = imageUrl;
     });
+
+    recordCoverImageDimensions(
+      imageUrl,
+      img.naturalWidth || img.width,
+      img.naturalHeight || img.height,
+    );
 
     const canvas = document.createElement('canvas');
     canvas.width = SAMPLE_WIDTH;
@@ -432,6 +561,43 @@ export function useBook3DPalette(
   }
 
   return deriveFallbackBookPalette(title);
+}
+
+interface AsyncCoverAspectState {
+  readonly sourceUrl: string;
+  readonly ratio: number | null;
+}
+
+export function useCoverAspectRatio(resolvedUrl: string | null): number | null {
+  const cached = resolvedUrl ? getCachedCoverAspectRatio(resolvedUrl) : null;
+  const [measured, setMeasured] = useState<AsyncCoverAspectState | null>(null);
+
+  useEffect(() => {
+    if (!resolvedUrl || cached !== null) {
+      return;
+    }
+
+    let cancelled = false;
+    void measureCoverAspectRatio(resolvedUrl).then((ratio) => {
+      if (!cancelled) {
+        setMeasured({ sourceUrl: resolvedUrl, ratio });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedUrl, cached]);
+
+  if (cached !== null) {
+    return cached;
+  }
+
+  if (resolvedUrl && measured && measured.sourceUrl === resolvedUrl) {
+    return measured.ratio;
+  }
+
+  return null;
 }
 
 export function formatSpineAuthor(authors: readonly string[]): string | null {

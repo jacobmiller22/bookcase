@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook } from '../../domain/models';
-import { useThemeId } from '../../composition/AppContext';
+import { useCoverCache, useThemeId } from '../../composition/AppContext';
 import { useShelfWebGL } from '../webgl/ShelfWebGLContext';
 import { Book3D } from './Book3D';
+import {
+  getCachedCoverAspectRatio,
+  measureCoverAspectRatio,
+} from './book3dAppearance';
 import type { BookcaseShelfRow } from './libraryShelfModel';
 import {
   SHELF_BOOK_COVER_WIDTH,
@@ -67,6 +71,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
 }) => {
   const themeId = useThemeId();
   const isPixelRpg = themeId === 'pixel-rpg';
+  const coverCache = useCoverCache();
   const shelfWebGL = useShelfWebGL();
   const isWebGLActive = shelfWebGL.isWebGLActive;
   const books = row.books;
@@ -75,6 +80,9 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   const [scrollIndex, setScrollIndex] = useState<number>(0);
   const [dragVelocity, setDragVelocity] = useState<number>(0);
   const [webglSelectedIndex, setWebglSelectedIndex] = useState<number>(0);
+  const [measuredRatios, setMeasuredRatios] = useState<
+    ReadonlyMap<string, number>
+  >(() => new Map());
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const slotsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -124,9 +132,84 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     onSelectedBookChange(row.id, selectedBook, selectedIndex);
   }, [row.id, selectedBook, selectedIndex, onSelectedBookChange]);
 
+  const windowStart = Math.max(0, selectedIndex - SHELF_VISIBLE_WINDOW);
+  const windowEnd = Math.min(maxIndex, selectedIndex + SHELF_VISIBLE_WINDOW);
+
+  useEffect(() => {
+    if (books.length === 0) return;
+    let cancelled = false;
+    const visibleBooks = books.slice(windowStart, windowEnd + 1);
+
+    for (const book of visibleBooks) {
+      if (!book.coverUrl) continue;
+      const cachedUrl = coverCache.getCachedUrl(book.coverUrl);
+      if (cachedUrl) {
+        const cachedRatio = getCachedCoverAspectRatio(cachedUrl);
+        if (cachedRatio !== null) {
+          setMeasuredRatios((prev) =>
+            prev.get(book.id) === cachedRatio
+              ? prev
+              : new Map(prev).set(book.id, cachedRatio),
+          );
+          continue;
+        }
+        void measureCoverAspectRatio(cachedUrl).then((ratio) => {
+          if (cancelled || ratio === null) return;
+          setMeasuredRatios((prev) =>
+            prev.get(book.id) === ratio
+              ? prev
+              : new Map(prev).set(book.id, ratio),
+          );
+        });
+        continue;
+      }
+
+      const targetUrl = book.coverUrl;
+      void coverCache.resolveCoverUrl(targetUrl).then((resolved) => {
+        if (cancelled || !resolved) return;
+        const existing = getCachedCoverAspectRatio(resolved);
+        if (existing !== null) {
+          setMeasuredRatios((prev) =>
+            prev.get(book.id) === existing
+              ? prev
+              : new Map(prev).set(book.id, existing),
+          );
+          return;
+        }
+        return measureCoverAspectRatio(resolved).then((ratio) => {
+          if (cancelled || ratio === null) return;
+          setMeasuredRatios((prev) =>
+            prev.get(book.id) === ratio
+              ? prev
+              : new Map(prev).set(book.id, ratio),
+          );
+        });
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [books, coverCache, windowStart, windowEnd]);
+
+  const coverAspectRatios = useMemo(() => {
+    const map = new Map<string, number>(measuredRatios);
+    for (const book of books) {
+      if (!book.coverUrl || map.has(book.id)) continue;
+      const cachedUrl = coverCache.getCachedUrl(book.coverUrl);
+      if (!cachedUrl) continue;
+      const ratio = getCachedCoverAspectRatio(cachedUrl);
+      if (ratio !== null) {
+        map.set(book.id, ratio);
+      }
+    }
+    return map;
+  }, [books, coverCache, measuredRatios]);
+
   const metrics = useMemo(
-    () => buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH),
-    [books],
+    () =>
+      buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH, coverAspectRatios),
+    [books, coverAspectRatios],
   );
 
   const syncWebGLSlotAttributes = useCallback(() => {
@@ -188,7 +271,11 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   );
 
   useEffect(() => {
-    if (!isWebGLActive || books.length === 0) return;
+    if (!isWebGLActive) return;
+    if (books.length === 0) {
+      shelfWebGL.unregisterRow(row.id);
+      return;
+    }
     shelfWebGL.registerRow({
       rowId: row.id,
       stageRef,
@@ -197,10 +284,14 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
       scrollIndexRef,
       dragVelocityRef,
     });
+  }, [isWebGLActive, shelfWebGL, row.id, books, metrics]);
+
+  useEffect(() => {
+    if (!isWebGLActive) return;
     return () => {
       shelfWebGL.unregisterRow(row.id);
     };
-  }, [isWebGLActive, shelfWebGL, row.id, books, metrics]);
+  }, [isWebGLActive, shelfWebGL, row.id]);
 
   useEffect(() => {
     if (isWebGLActive) {
@@ -317,9 +408,6 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
       </div>
     );
   }
-
-  const windowStart = Math.max(0, selectedIndex - SHELF_VISIBLE_WINDOW);
-  const windowEnd = Math.min(maxIndex, selectedIndex + SHELF_VISIBLE_WINDOW);
 
   const activateIfNeeded = () => {
     if (!isActiveRow && selectedBook) {

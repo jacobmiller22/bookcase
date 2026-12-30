@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { LibraryBook } from '../../../domain/models';
 import {
   SHELF_BOOK_COVER_WIDTH,
+  SHELF_BOOK_MAX_COVER_WIDTH,
+  SHELF_BOOK_MAX_HEIGHT,
+  SHELF_BOOK_MIN_COVER_WIDTH,
+  SHELF_BOOK_MIN_HEIGHT,
   applyOverscrollResistance,
   buildShelfBookMetrics,
+  computeShelfBookDimensions,
   computeShelfBookHeight,
   computeShelfBookTransform,
   createShelfSpringState,
@@ -123,5 +128,84 @@ describe('shelfCarouselPhysics', () => {
     expect(spring.done).toBe(true);
     expect(spring.position).toBe(3);
     expect(spring.velocity).toBe(0);
+  });
+
+  it('scales shelf book dimensions from cover aspect ratios while keeping spineWidth and restCenter stable', () => {
+    const books = [
+      makeBook('narrow', 'Narrow Edition', 280),
+      makeBook('standard', 'Standard Edition', 320),
+      makeBook('wide', 'Wide Edition', 360),
+      makeBook('square', 'Square Art Book', 200),
+      makeBook('landscape', 'Landscape Album', 180),
+    ];
+
+    const baselineMetrics = buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH);
+
+    const ratios = new Map<string, number>([
+      ['narrow', 0.58],
+      ['standard', 0.65],
+      ['wide', 0.78],
+      ['square', 1.0],
+      ['landscape', 1.25],
+    ]);
+
+    const scaledMetrics = buildShelfBookMetrics(
+      books,
+      SHELF_BOOK_COVER_WIDTH,
+      ratios,
+    );
+
+    for (let i = 0; i < books.length; i += 1) {
+      const m = scaledMetrics[i]!;
+      const b = baselineMetrics[i]!;
+      expect(m.spineWidth).toBe(b.spineWidth);
+      expect(m.restCenter).toBe(b.restCenter);
+      expect(m.coverWidth).toBeGreaterThanOrEqual(SHELF_BOOK_MIN_COVER_WIDTH);
+      expect(m.coverWidth).toBeLessThanOrEqual(SHELF_BOOK_MAX_COVER_WIDTH);
+      expect(m.height).toBeGreaterThanOrEqual(SHELF_BOOK_MIN_HEIGHT);
+      expect(m.height).toBeLessThanOrEqual(SHELF_BOOK_MAX_HEIGHT);
+
+      const expectedRatio = ratios.get(books[i]!.id)!;
+      const actualRatio = m.coverWidth / m.height;
+      expect(Math.abs(actualRatio - expectedRatio) / expectedRatio).toBeLessThanOrEqual(
+        0.02,
+      );
+    }
+
+    // Books vary organically in width/height rather than sharing identical dimensions
+    expect(scaledMetrics[0]!.coverWidth).toBeLessThan(
+      scaledMetrics[2]!.coverWidth,
+    );
+    expect(scaledMetrics[3]!.coverWidth).toBeCloseTo(
+      scaledMetrics[3]!.height,
+      -1,
+    );
+
+    // Null/invalid aspect ratio falls back to default coverWidth
+    expect(computeShelfBookDimensions(300, 'Fallback', null)).toEqual({
+      coverWidth: SHELF_BOOK_COVER_WIDTH,
+      height: computeShelfBookHeight(300, 'Fallback'),
+    });
+  });
+
+  it('parts narrow neighbors clear of a wider active book', () => {
+    const books = [
+      makeBook('narrow', 'Narrow Neighbor', 220),
+      makeBook('wide', 'Wide Active Book', 320),
+      makeBook('right', 'Right Neighbor', 240),
+    ];
+    const ratios = new Map<string, number>([
+      ['narrow', 0.5],
+      ['wide', 1.25],
+      ['right', 0.55],
+    ]);
+
+    const metrics = buildShelfBookMetrics(books, SHELF_BOOK_COVER_WIDTH, ratios);
+    expect(metrics[1]!.coverWidth).toBeGreaterThan(metrics[0]!.coverWidth);
+
+    const leftNeighbor = computeShelfBookTransform(0, 1, metrics, 0);
+    expect(
+      Math.abs(leftNeighbor.x) - metrics[0]!.spineWidth / 2,
+    ).toBeGreaterThan(metrics[1]!.coverWidth / 2);
   });
 });

@@ -1,6 +1,6 @@
-export const COVER_MAX_WIDTH = 512;
-export const COVER_MAX_HEIGHT = 768;
-export const COVER_ENCODE_QUALITY = 0.86;
+export const COVER_MAX_WIDTH = 800;
+export const COVER_MAX_HEIGHT = 1200;
+export const COVER_ENCODE_QUALITY = 0.9;
 
 export type CoverImageOptimizer = (rawBlob: Blob) => Promise<Blob | null>;
 
@@ -123,7 +123,7 @@ async function encodeCanvas(
 
 /**
  * Downscales and re-encodes a fetched cover image on the client so only a
- * compact thumbnail (max 512x768) is persisted in browser Cache Storage.
+ * compact thumbnail (max 800x1200) is persisted in browser Cache Storage.
  *
  * Returns null for empty, undecodable, or 1x1 placeholder images.
  */

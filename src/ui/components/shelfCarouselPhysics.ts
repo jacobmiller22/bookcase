@@ -1,7 +1,14 @@
 import type { LibraryBook } from '../../domain/models';
-import { computeBookSpineDepth } from './book3dAppearance';
+import {
+  clampBookAspectRatio,
+  computeBookSpineDepth,
+} from './book3dAppearance';
 
 export const SHELF_BOOK_COVER_WIDTH = 104;
+export const SHELF_BOOK_MIN_COVER_WIDTH = 74;
+export const SHELF_BOOK_MAX_COVER_WIDTH = 132;
+export const SHELF_BOOK_MIN_HEIGHT = 96;
+export const SHELF_BOOK_MAX_HEIGHT = 162;
 export const SHELF_SPINE_GAP = 4;
 export const SHELF_FOCUS_RADIUS = 0.85;
 export const SHELF_PX_PER_BOOK = 66;
@@ -81,9 +88,59 @@ export function computeShelfBookHeight(
   return clamp(base + pageDelta, 136, 162);
 }
 
+export function computeShelfBookDimensions(
+  pageCount: number | null | undefined,
+  title: string,
+  coverAspectRatio?: number | null,
+  defaultCoverWidth = SHELF_BOOK_COVER_WIDTH,
+): { readonly coverWidth: number; readonly height: number } {
+  const baseHeight = computeShelfBookHeight(pageCount, title);
+  if (
+    typeof coverAspectRatio !== 'number' ||
+    !Number.isFinite(coverAspectRatio) ||
+    coverAspectRatio <= 0
+  ) {
+    return { coverWidth: defaultCoverWidth, height: baseHeight };
+  }
+
+  const ratio = clampBookAspectRatio(coverAspectRatio);
+  let height = baseHeight;
+  let coverWidth = height * ratio;
+
+  if (coverWidth > SHELF_BOOK_MAX_COVER_WIDTH) {
+    coverWidth = SHELF_BOOK_MAX_COVER_WIDTH;
+    height = coverWidth / ratio;
+  } else if (coverWidth < SHELF_BOOK_MIN_COVER_WIDTH) {
+    coverWidth = SHELF_BOOK_MIN_COVER_WIDTH;
+    height = coverWidth / ratio;
+  }
+
+  if (height > SHELF_BOOK_MAX_HEIGHT) {
+    height = SHELF_BOOK_MAX_HEIGHT;
+    coverWidth = height * ratio;
+  } else if (height < SHELF_BOOK_MIN_HEIGHT) {
+    height = SHELF_BOOK_MIN_HEIGHT;
+    coverWidth = height * ratio;
+  }
+
+  return {
+    coverWidth: clamp(
+      Math.round(coverWidth),
+      SHELF_BOOK_MIN_COVER_WIDTH,
+      SHELF_BOOK_MAX_COVER_WIDTH,
+    ),
+    height: clamp(
+      Math.round(height),
+      SHELF_BOOK_MIN_HEIGHT,
+      SHELF_BOOK_MAX_HEIGHT,
+    ),
+  };
+}
+
 export function buildShelfBookMetrics(
   books: readonly LibraryBook[],
   coverWidth = SHELF_BOOK_COVER_WIDTH,
+  coverAspectRatios?: ReadonlyMap<string, number>,
 ): readonly ShelfBookMetric[] {
   const metrics: ShelfBookMetric[] = [];
   let prevCenter = 0;
@@ -96,13 +153,18 @@ export function buildShelfBookMetrics(
       coverWidth,
       book.title,
     );
-    const height = computeShelfBookHeight(book.pageCount, book.title);
+    const { coverWidth: bookCoverWidth, height } = computeShelfBookDimensions(
+      book.pageCount,
+      book.title,
+      coverAspectRatios?.get(book.id),
+      coverWidth,
+    );
     const restCenter =
       i === 0 ? 0 : prevCenter + (prevSpine + spineWidth) / 2 + SHELF_SPINE_GAP;
 
     metrics.push({
       bookId: book.id,
-      coverWidth,
+      coverWidth: bookCoverWidth,
       height,
       spineWidth,
       restCenter,
@@ -159,6 +221,20 @@ function getActiveSpineWidthAtIndex(
   const frac = clamped - lo;
   const a = metrics[lo]?.spineWidth ?? 28;
   const b = metrics[hi]?.spineWidth ?? a;
+  return a + (b - a) * frac;
+}
+
+function getActiveCoverWidthAtIndex(
+  scrollIndex: number,
+  metrics: readonly ShelfBookMetric[],
+): number {
+  if (metrics.length === 0) return SHELF_BOOK_COVER_WIDTH;
+  const clamped = clamp(scrollIndex, 0, metrics.length - 1);
+  const lo = Math.floor(clamped);
+  const hi = Math.min(metrics.length - 1, lo + 1);
+  const frac = clamped - lo;
+  const a = metrics[lo]?.coverWidth ?? SHELF_BOOK_COVER_WIDTH;
+  const b = metrics[hi]?.coverWidth ?? a;
   return a + (b - a) * frac;
 }
 
@@ -224,7 +300,8 @@ export function computeShelfBookTransform(
   const rawDeltaX = metric.restCenter - cameraX;
 
   const activeSpineWidth = getActiveSpineWidthAtIndex(scrollIndex, metrics);
-  const extraHalf = (metric.coverWidth - activeSpineWidth) / 2 + 12;
+  const activeCoverWidth = getActiveCoverWidthAtIndex(scrollIndex, metrics);
+  const extraHalf = (activeCoverWidth - activeSpineWidth) / 2 + 12;
   const partingOffsetX = Math.tanh(indexDelta * 2.4) * extraHalf;
 
   const x = rawDeltaX + partingOffsetX;

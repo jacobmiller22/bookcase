@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearCoverAspectRatioCache,
   computeBookSpineDepth,
+  computeHeroBookDimensions,
   extractPaletteFromImageData,
   formatSpineAuthor,
+  getCachedCoverAspectRatio,
+  measureCoverAspectRatio,
+  recordCoverImageDimensions,
 } from '../book3dAppearance';
 
 function createPixelBuffer(
@@ -117,5 +122,115 @@ describe('formatSpineAuthor', () => {
 
   it('shortens long author names to surname', () => {
     expect(formatSpineAuthor(['Gabriel Garcia Marquez'])).toBe('Marquez');
+  });
+});
+
+describe('computeHeroBookDimensions', () => {
+  it('returns default 2:3 dimensions when aspect ratio is null or invalid', () => {
+    expect(computeHeroBookDimensions(144, null)).toEqual({
+      width: 144,
+      height: 216,
+    });
+    expect(computeHeroBookDimensions(96, undefined)).toEqual({
+      width: 96,
+      height: 144,
+    });
+    expect(computeHeroBookDimensions(96, 0)).toEqual({
+      width: 96,
+      height: 144,
+    });
+    expect(computeHeroBookDimensions(96, Number.NaN)).toEqual({
+      width: 96,
+      height: 144,
+    });
+  });
+
+  it('scales width and height to match portrait, wide, square, and landscape covers', () => {
+    const portrait = computeHeroBookDimensions(144, 0.65);
+    expect(portrait.width / portrait.height).toBeCloseTo(0.65, 1);
+
+    const wide = computeHeroBookDimensions(144, 0.78);
+    expect(wide.width / wide.height).toBeCloseTo(0.78, 1);
+    expect(wide.width).toBeGreaterThan(portrait.width);
+
+    const square = computeHeroBookDimensions(144, 1.0);
+    expect(square.width / square.height).toBeCloseTo(1.0, 1);
+    expect(square.width).toBeLessThanOrEqual(Math.round(144 * 1.22));
+
+    const landscape = computeHeroBookDimensions(144, 1.25);
+    expect(landscape.width / landscape.height).toBeCloseTo(1.25, 1);
+    expect(landscape.width).toBeGreaterThan(landscape.height);
+  });
+
+  it('clamps extreme aspect ratios to [0.5, 1.25]', () => {
+    const ultraTall = computeHeroBookDimensions(144, 0.2);
+    expect(ultraTall.width / ultraTall.height).toBeCloseTo(0.5, 1);
+
+    const ultraWide = computeHeroBookDimensions(144, 3.0);
+    expect(ultraWide.width / ultraWide.height).toBeCloseTo(1.25, 1);
+  });
+});
+
+describe('cover aspect ratio cache', () => {
+  const originalImage = globalThis.Image;
+
+  afterEach(() => {
+    clearCoverAspectRatioCache();
+    globalThis.Image = originalImage;
+    vi.restoreAllMocks();
+  });
+
+  it('records, retrieves, and clears cover aspect ratios', () => {
+    expect(recordCoverImageDimensions('', 200, 300)).toBeNull();
+    expect(recordCoverImageDimensions('blob:invalid', 1, 1)).toBeNull();
+    expect(recordCoverImageDimensions('blob:valid', 300, 400)).toBeCloseTo(
+      0.75,
+      5,
+    );
+    expect(getCachedCoverAspectRatio('blob:valid')).toBeCloseTo(0.75, 5);
+
+    clearCoverAspectRatioCache();
+    expect(getCachedCoverAspectRatio('blob:valid')).toBeNull();
+  });
+
+  it('measures cover aspect ratio via Image and deduplicates concurrent requests', async () => {
+    const instances: Array<{
+      crossOrigin: string;
+      src: string;
+      naturalWidth: number;
+      naturalHeight: number;
+      onload: (() => void) | null;
+      onerror: (() => void) | null;
+    }> = [];
+
+    class MockImage {
+      crossOrigin = '';
+      src = '';
+      naturalWidth = 400;
+      naturalHeight = 500;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        instances.push(this);
+      }
+    }
+
+    globalThis.Image = MockImage as unknown as typeof Image;
+
+    const p1 = measureCoverAspectRatio('blob:cover-1');
+    const p2 = measureCoverAspectRatio('blob:cover-1');
+    expect(instances).toHaveLength(1);
+    expect(instances[0]?.crossOrigin).toBe('anonymous');
+
+    instances[0]?.onload?.();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toBeCloseTo(0.8, 5);
+    expect(r2).toBeCloseTo(0.8, 5);
+    expect(getCachedCoverAspectRatio('blob:cover-1')).toBeCloseTo(0.8, 5);
+
+    // Subsequent call returns cached value without creating another Image
+    const r3 = await measureCoverAspectRatio('blob:cover-1');
+    expect(r3).toBeCloseTo(0.8, 5);
+    expect(instances).toHaveLength(1);
   });
 });

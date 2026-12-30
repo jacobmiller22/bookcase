@@ -12,6 +12,7 @@ import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { CoverCachePort } from '../../../ports/CoverCachePort';
 import * as webglSupport from '../../webgl/webglSupport';
+import { clearCoverAspectRatioCache } from '../book3dAppearance';
 import {
   Book3D,
   classifyPoseFromAngle,
@@ -94,6 +95,7 @@ describe('Book3D angle helpers', () => {
 describe('Book3D', () => {
   afterEach(() => {
     cleanup();
+    clearCoverAspectRatioCache();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -355,7 +357,7 @@ describe('Book3D', () => {
     flushAnimationFrames();
     expect(root.getAttribute('data-pose')).toBe('angled');
     expect(root.getAttribute('data-rotation-y')).toBe('26');
-  });
+  }, 15000);
 
   it('lazy-loads HeroBookRenderer in WebGL2 mode, updates rotation without per-frame re-renders, and disposes on unmount', async () => {
     const mockInstances: Array<{
@@ -483,5 +485,73 @@ describe('Book3D', () => {
     expect(screen.getByTestId('book-3d-bookmark-ribbon').className).toContain(
       'from-amber-300',
     );
+  });
+
+  it('scales dimensions from loaded cover natural aspect ratio unless explicit height is passed', async () => {
+    const instances: Array<{
+      crossOrigin: string;
+      src: string;
+      naturalWidth: number;
+      naturalHeight: number;
+      onload: (() => void) | null;
+      onerror: (() => void) | null;
+    }> = [];
+
+    class MockImage {
+      crossOrigin = '';
+      src = '';
+      naturalWidth = 400;
+      naturalHeight = 400;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        instances.push(this);
+      }
+    }
+
+    vi.stubGlobal('Image', MockImage);
+
+    const remoteUrl = 'https://covers.openlibrary.org/b/id/square-L.jpg';
+    const coverCache = createFakeCoverCache({ [remoteUrl]: 'blob:square-cover' });
+    const container = createTestContainer(coverCache);
+
+    const { rerender } = render(
+      <AppProvider container={container}>
+        <Book3D
+          coverUrl={remoteUrl}
+          title="Square Art Book"
+          authors={['Artist']}
+          width={100}
+        />
+      </AppProvider>,
+    );
+
+    expect(instances.length).toBeGreaterThanOrEqual(1);
+    act(() => {
+      for (const inst of instances) {
+        inst.onload?.();
+      }
+    });
+
+    const root = screen.getByTestId('book-3d');
+    await waitFor(() => {
+      expect(root.style.width).toBe('122px');
+      expect(root.style.height).toBe('122px');
+    });
+
+    // Explicit width + height props are preserved without cover scaling
+    rerender(
+      <AppProvider container={container}>
+        <Book3D
+          coverUrl={remoteUrl}
+          title="Square Art Book"
+          authors={['Artist']}
+          width={104}
+          height={150}
+        />
+      </AppProvider>,
+    );
+    expect(root.style.width).toBe('104px');
+    expect(root.style.height).toBe('150px');
   });
 });

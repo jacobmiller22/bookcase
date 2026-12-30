@@ -4,7 +4,8 @@ import {
   type CoverImageOptimizer,
 } from './optimizeCoverImage';
 
-export const COVER_CACHE_NAME = 'bookcase-covers-v1';
+export const COVER_CACHE_NAME = 'bookcase-covers-v2';
+const LEGACY_COVER_CACHE_NAMES: readonly string[] = ['bookcase-covers-v1'];
 export const DEFAULT_MAX_CACHED_COVERS = 500;
 export const DEFAULT_PREFETCH_CONCURRENCY = 3;
 
@@ -31,6 +32,7 @@ export class BrowserCoverCacheAdapter implements CoverCachePort {
 
   private readonly memoryUrls = new Map<string, string>();
   private readonly inFlight = new Map<string, Promise<string | null>>();
+  private legacyCleanupPromise: Promise<void> | null = null;
 
   constructor(options?: BrowserCoverCacheOptions) {
     this.cacheStorage =
@@ -135,6 +137,13 @@ export class BrowserCoverCacheAdapter implements CoverCachePort {
     this.inFlight.clear();
 
     if (this.cacheStorage) {
+      for (const legacyName of LEGACY_COVER_CACHE_NAMES) {
+        try {
+          await this.cacheStorage.delete(legacyName);
+        } catch {
+          // Ignore legacy Cache Storage deletion failures.
+        }
+      }
       try {
         await this.cacheStorage.delete(this.cacheName);
       } catch {
@@ -143,8 +152,28 @@ export class BrowserCoverCacheAdapter implements CoverCachePort {
     }
   }
 
+  private cleanupLegacyCaches(): Promise<void> {
+    if (!this.cacheStorage) {
+      return Promise.resolve();
+    }
+    if (!this.legacyCleanupPromise) {
+      const storage = this.cacheStorage;
+      this.legacyCleanupPromise = (async () => {
+        for (const legacyName of LEGACY_COVER_CACHE_NAMES) {
+          try {
+            await storage.delete(legacyName);
+          } catch {
+            // Ignore legacy Cache Storage deletion failures.
+          }
+        }
+      })();
+    }
+    return this.legacyCleanupPromise;
+  }
+
   private async loadAndOptimize(remoteUrl: string): Promise<string | null> {
     try {
+      await this.cleanupLegacyCaches();
       const cache = this.cacheStorage
         ? await this.cacheStorage.open(this.cacheName)
         : null;
