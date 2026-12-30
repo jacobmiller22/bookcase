@@ -144,7 +144,9 @@ usersRoutes.get('/:handle/library', async (c) => {
     throw new ApiError(403, 'PRIVATE_PROFILE', 'This profile is private');
   }
 
-  const snapshot = await getCloudLibraryForUser(c.env.DB, targetUser.id);
+  const snapshot = await getCloudLibraryForUser(c.env.DB, targetUser.id, undefined, {
+    coversBaseUrl: c.env.COVERS_BASE_URL,
+  });
   const library = snapshot.exists && !snapshot.unchanged ? snapshot.library : null;
   const readingStats = library ? getReadingStats(library) : EMPTY_READING_STATS;
 
@@ -202,6 +204,7 @@ usersRoutes.get('/:handle/posts', async (c) => {
     followStatus,
     cursor,
     limit,
+    coversBaseUrl: c.env.COVERS_BASE_URL,
   });
 
   return c.json({ data: page }, 200);

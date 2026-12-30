@@ -41,6 +41,8 @@ const config = defineConfig(({ isPreview, mode }) => {
             ? { id: '6712b26d6a35491daef530ec8a513bf5' }
             : { id: 'ea80dc4002134094abe71e6812124f42' },
         ),
+        COVERS: bindings.r2({ name: 'bookcase-covers' }),
+        COVERS_BASE_URL: bindings.text('https://covers.bookcase.jacobmiller22.com'),
         ALLOW_DEV_AUTH: bindings.text(allowDevAuth ? 'true' : 'false'),
         APP_ORIGIN: bindings.text(
           allowDevAuth ? '' : 'https://bookcase.jacobmiller22.com',

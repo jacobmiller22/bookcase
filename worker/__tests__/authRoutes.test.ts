@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../env';
 import { app } from '../index';
+import { createR2Double } from '../test/r2Double';
 
 const MIGRATION_PATH = resolve(process.cwd(), 'migrations/0001_initial_online_mode.sql');
 const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
@@ -73,6 +74,8 @@ function createTestEnv(overrides?: Partial<Env>): Env {
   return {
     DB: createSqliteD1(),
     KV: createKvDouble(),
+    COVERS: createR2Double(),
+    COVERS_BASE_URL: 'https://covers.bookcase.jacobmiller22.com',
     ALLOW_DEV_AUTH: 'true',
     APP_ORIGIN: 'https://bookcase.jacobmiller22.com',
     ...overrides,

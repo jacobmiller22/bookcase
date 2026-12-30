@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
@@ -6,15 +6,21 @@ import { describe, expect, it } from 'vitest';
 import { app } from '../index';
 import type { AppBindings, Env } from '../env';
 import { ApiError, apiErrorHandler, csrfOriginGuard } from '../middleware';
+import { createR2Double } from '../test/r2Double';
 
-const MIGRATION_PATH = resolve(process.cwd(), 'migrations/0001_initial_online_mode.sql');
-const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
+const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations');
+const migrationSqls = readdirSync(MIGRATIONS_DIR)
+  .filter((name) => name.endsWith('.sql'))
+  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  .map((file) => readFileSync(resolve(MIGRATIONS_DIR, file), 'utf8'));
 
 function createSqliteD1(options?: { applyMigration?: boolean; failQuery?: boolean }): D1Database {
   const sqlite = new DatabaseSync(':memory:');
   if (options?.applyMigration ?? true) {
     sqlite.exec('PRAGMA foreign_keys = ON;');
-    sqlite.exec(migrationSql);
+    for (const sql of migrationSqls) {
+      sqlite.exec(sql);
+    }
   }
 
   return {
@@ -67,6 +73,8 @@ function createTestEnv(overrides?: Partial<Env>): Env {
   return {
     DB: createSqliteD1(),
     KV: createKvDouble(),
+    COVERS: createR2Double(),
+    COVERS_BASE_URL: 'https://covers.bookcase.jacobmiller22.com',
     ALLOW_DEV_AUTH: 'true',
     APP_ORIGIN: 'https://bookcase.jacobmiller22.com',
     ...overrides,
@@ -74,7 +82,7 @@ function createTestEnv(overrides?: Partial<Env>): Env {
 }
 
 describe('GET /api/health', () => {
-  it('returns 200 with db and kv ok when healthy and allowDevAuth=true', async () => {
+  it('returns 200 with db, kv, and r2 ok when healthy and allowDevAuth=true', async () => {
     const env = createTestEnv({ ALLOW_DEV_AUTH: 'true' });
     const res = await app.request('https://bookcase.jacobmiller22.com/api/health', {}, env);
 
@@ -86,6 +94,7 @@ describe('GET /api/health', () => {
         status: 'ok',
         db: 'ok',
         kv: 'ok',
+        r2: 'ok',
         allowDevAuth: true,
       },
     });
@@ -101,6 +110,7 @@ describe('GET /api/health', () => {
         status: 'ok',
         db: 'ok',
         kv: 'ok',
+        r2: 'ok',
         allowDevAuth: false,
       },
     });
@@ -141,12 +151,29 @@ describe('GET /api/health', () => {
     expect(res.status).toBe(503);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     const body = (await res.json()) as {
-      error: { code: string; details: { db: string; kv: string; kvError?: string } };
+      error: { code: string; details: { db: string; kv: string; r2: string; kvError?: string } };
     };
     expect(body.error.code).toBe('SERVICE_UNAVAILABLE');
     expect(body.error.details.db).toBe('ok');
     expect(body.error.details.kv).toBe('error');
+    expect(body.error.details.r2).toBe('ok');
     expect(body.error.details.kvError).toContain('KV unavailable');
+  });
+
+  it('returns 503 SERVICE_UNAVAILABLE when R2 fails', async () => {
+    const env = createTestEnv({ COVERS: createR2Double({ failHead: true }) });
+    const res = await app.request('https://bookcase.jacobmiller22.com/api/health', {}, env);
+
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const body = (await res.json()) as {
+      error: { code: string; details: { db: string; kv: string; r2: string; r2Error?: string } };
+    };
+    expect(body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(body.error.details.db).toBe('ok');
+    expect(body.error.details.kv).toBe('ok');
+    expect(body.error.details.r2).toBe('error');
+    expect(body.error.details.r2Error).toContain('R2 unavailable');
   });
 });
 

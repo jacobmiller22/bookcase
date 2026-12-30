@@ -1,5 +1,13 @@
 export { checkDatabaseHealth } from './health';
 export {
+  buildFtsPrefixQuery,
+  getCatalogBookByIsbn,
+  getCatalogBooksByIsbns,
+  searchCatalogBooksFts,
+  upsertCatalogBook,
+} from './catalog';
+export type { UpsertCatalogBookInput } from './catalog';
+export {
   acceptAllPendingFollowRequests,
   acceptFollowRequest,
   followUser,
@@ -87,6 +95,10 @@ export {
 } from './types';
 export type {
   BookCaseRow,
+  CatalogBookRow,
+  CatalogBookSource,
+  CatalogBookStatus,
+  CatalogCoverStatus,
   CoreSchemaTable,
   DatabaseHealthResult,
   FollowRow,

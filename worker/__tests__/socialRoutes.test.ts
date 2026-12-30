@@ -11,6 +11,7 @@ import type {
 import { createEmptyTombstones } from '../../src/domain/sync';
 import type { Env } from '../env';
 import { app } from '../index';
+import { createR2Double } from '../test/r2Double';
 import { createTestSqliteD1 } from '../test/sqliteD1';
 
 function createKvDouble(): KVNamespace {
@@ -133,6 +134,8 @@ describe('Social & Follow Graph routes (/api/users/*, /api/me/*)', () => {
     return {
       DB: db,
       KV: createKvDouble(),
+      COVERS: createR2Double(),
+      COVERS_BASE_URL: 'https://covers.bookcase.jacobmiller22.com',
       ALLOW_DEV_AUTH: 'true',
       APP_ORIGIN: 'https://bookcase.jacobmiller22.com',
     };

@@ -27,3 +27,18 @@ output "kv_preview_id" {
   description = "Preview Workers KV namespace ID (bookcase-preview)."
   value       = cloudflare_workers_kv_namespace.bookcase_preview.id
 }
+
+output "r2_covers_bucket_name" {
+  description = "Shared R2 bucket name for canonical book cover caching."
+  value       = cloudflare_r2_bucket.bookcase_covers.name
+}
+
+output "r2_covers_custom_domain" {
+  description = "Public CDN custom domain attached to the shared R2 covers bucket."
+  value       = cloudflare_r2_custom_domain.bookcase_covers.domain
+}
+
+output "r2_covers_slim_bucket_name" {
+  description = "Ephemeral slim-copy R2 bucket name when enable_covers_slim_copy is true."
+  value       = var.enable_covers_slim_copy ? cloudflare_r2_bucket.bookcase_covers_slim[0].name : null
+}

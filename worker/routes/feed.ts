@@ -32,6 +32,7 @@ feedRoutes.get('/', async (c) => {
     viewerId: currentUser.id,
     cursor,
     limit,
+    coversBaseUrl: c.env.COVERS_BASE_URL,
   });
 
   return c.json({ data: page }, 200);

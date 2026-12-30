@@ -11,83 +11,76 @@ const ISBN_1 = '9780143127741';
 const ISBN_2 = '9780134685991';
 
 async function stubOpenLibraryRoutes(page: Page) {
-  await page.route('https://openlibrary.org/**', async (route) => {
+  await page.route('**/api/catalog/isbn/**', async (route) => {
     const url = new URL(route.request().url());
+    const isbn = url.pathname.split('/').pop() ?? '';
 
-    if (url.pathname === '/api/books') {
-      const bibkeys = url.searchParams.get('bibkeys') ?? '';
-      if (bibkeys.includes(ISBN_1)) {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            [`ISBN:${ISBN_1}`]: {
+    if (isbn === ISBN_1) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            status: 'found',
+            book: {
+              isbn13: ISBN_1,
+              isbn10: '1449373321',
               title: 'Designing Data-Intensive Applications',
-              authors: [{ name: 'Martin Kleppmann' }],
-              publish_date: '2017',
-              number_of_pages: 616,
-              identifiers: {
-                isbn_10: ['1449373321'],
-                isbn_13: [ISBN_1],
-              },
+              authors: ['Martin Kleppmann'],
+              coverUrl: null,
+              publishedYear: 2017,
+              pageCount: 616,
+              source: 'open-library',
             },
-          }),
-        });
-        return;
-      }
-
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({}),
+          },
+        }),
       });
       return;
     }
 
-    if (url.pathname === '/search.json') {
-      const q = (url.searchParams.get('q') ?? '').toLowerCase();
-      if (q.includes('effective')) {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            docs: [
-              {
-                title: 'Effective Java',
-                author_name: ['Joshua Bloch'],
-                isbn: [ISBN_2],
-                first_publish_year: 2018,
-              },
-            ],
-          }),
-        });
-        return;
-      }
-
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ docs: [] }),
-      });
-      return;
-    }
-
-    await route.fulfill({ status: 404, body: '' });
-  });
-
-  await page.route('https://isbn.io/**', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ edition: null }),
+      body: JSON.stringify({
+        data: { status: 'not_found' },
+      }),
     });
   });
 
-  await page.route('https://www.google.com/books/feeds/**', async (route) => {
+  await page.route('**/api/catalog/search**', async (route) => {
+    const url = new URL(route.request().url());
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    if (q.includes('effective')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            status: 'ok',
+            books: [
+              {
+                isbn13: ISBN_2,
+                isbn10: '0134685997',
+                title: 'Effective Java',
+                authors: ['Joshua Bloch'],
+                coverUrl: null,
+                publishedYear: 2018,
+                pageCount: null,
+                source: 'open-library',
+              },
+            ],
+          },
+        }),
+      });
+      return;
+    }
+
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ feed: {} }),
+      body: JSON.stringify({
+        data: { status: 'ok', books: [] },
+      }),
     });
   });
 }
@@ -681,25 +674,26 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     });
     const largePngBuffer = Buffer.from(largePngBase64, 'base64');
 
-    await page.route('https://openlibrary.org/**', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/api/books') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            [`ISBN:${ISBN_1}`]: {
+    await page.route('**/api/catalog/isbn/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            status: 'found',
+            book: {
+              isbn13: ISBN_1,
+              isbn10: null,
               title: 'Cover Cache Test Book',
-              authors: [{ name: 'Test Author' }],
-              cover: { large: coverUrl },
-              publish_date: '2024',
-              identifiers: { isbn_13: [ISBN_1] },
+              authors: ['Test Author'],
+              coverUrl,
+              publishedYear: 2024,
+              pageCount: null,
+              source: 'open-library',
             },
-          }),
-        });
-        return;
-      }
-      await route.fulfill({ status: 404, body: '' });
+          },
+        }),
+      });
     });
 
     await page.route('https://covers.openlibrary.org/**', async (route) => {
@@ -2487,27 +2481,50 @@ test.describe('Theme Switching E2E', () => {
 
     await stubOpenLibraryRoutes(page);
 
-    await page.route('https://isbn.io/**', async (route) => {
+    await page.route('**/api/catalog/isbn/**', async (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname === `/${ISBN_IO_ONLY}.json`) {
+      const isbn = url.pathname.split('/').pop() ?? '';
+
+      if (isbn === ISBN_IO_ONLY) {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            isbn13: ISBN_IO_ONLY,
-            isbn10: '1335003231',
-            edition: {
-              title: 'Life Out of Order (Deluxe Limited Edition)',
-              contributors: [
-                {
-                  name: 'Audrey Niffenegger',
-                  role: 'A01',
-                  role_name: 'Author',
-                },
-              ],
-              published: '2026',
-              pages: 560,
-              cover: null,
+            data: {
+              status: 'found',
+              book: {
+                isbn13: ISBN_IO_ONLY,
+                isbn10: '1335003231',
+                title: 'Life Out of Order (Deluxe Limited Edition)',
+                authors: ['Audrey Niffenegger'],
+                coverUrl: null,
+                publishedYear: 2026,
+                pageCount: 560,
+                source: 'isbn-io',
+              },
+            },
+          }),
+        });
+        return;
+      }
+
+      if (isbn === GOOGLE_ONLY) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data: {
+              status: 'found',
+              book: {
+                isbn13: GOOGLE_ONLY,
+                isbn10: null,
+                title: 'Google Fallback Book',
+                authors: ['Fallback Author'],
+                coverUrl: null,
+                publishedYear: 2025,
+                pageCount: 320,
+                source: 'google-books',
+              },
             },
           }),
         });
@@ -2517,38 +2534,9 @@ test.describe('Theme Switching E2E', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ edition: null }),
-      });
-    });
-
-    await page.route('https://www.google.com/books/feeds/**', async (route) => {
-      const url = new URL(route.request().url());
-      const q = url.searchParams.get('q') ?? '';
-      if (q.includes(GOOGLE_ONLY)) {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            feed: {
-              entry: [
-                {
-                  title: { $t: 'Google Fallback Book' },
-                  dc$creator: [{ $t: 'Fallback Author' }],
-                  dc$date: [{ $t: '2025' }],
-                  dc$format: [{ $t: '320 pages' }],
-                  dc$identifier: [{ $t: `ISBN:${GOOGLE_ONLY}` }],
-                },
-              ],
-            },
-          }),
-        });
-        return;
-      }
-
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ feed: {} }),
+        body: JSON.stringify({
+          data: { status: 'not_found' },
+        }),
       });
     });
 

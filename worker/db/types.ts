@@ -35,8 +35,39 @@ export const CORE_SCHEMA_TABLES = [
   'library_books',
   'follows',
   'posts',
+  'catalog_books',
 ] as const;
 export type CoreSchemaTable = (typeof CORE_SCHEMA_TABLES)[number];
+
+export type CatalogBookStatus = 'found' | 'not_found';
+export type CatalogCoverStatus = 'stored' | 'missing' | 'pending';
+export type CatalogBookSource =
+  | 'open-library'
+  | 'isbn-io'
+  | 'google-books'
+  | 'merged'
+  | 'none';
+
+export interface CatalogBookRow {
+  readonly isbn13: string;
+  readonly isbn10: string | null;
+  readonly status: CatalogBookStatus;
+  readonly title: string | null;
+  readonly authors_json: string;
+  readonly authors_text: string;
+  readonly published_year: number | null;
+  readonly page_count: number | null;
+  readonly cover_r2_key: string | null;
+  readonly cover_source_url: string | null;
+  readonly cover_content_type: string | null;
+  readonly cover_bytes: number | null;
+  readonly cover_status: CatalogCoverStatus;
+  readonly source: CatalogBookSource;
+  readonly schema_version: number;
+  readonly fetched_at: string;
+  readonly expires_at: string;
+  readonly updated_at: string;
+}
 
 export interface UserRow {
   readonly id: string;

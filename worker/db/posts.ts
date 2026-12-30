@@ -10,6 +10,8 @@ import {
 } from '../../src/domain/posts';
 import type { FollowRelationship } from '../../src/domain/social';
 import type { FollowStatus, PostRow, UserVisibility } from './types';
+import { getCatalogBooksByIsbns } from './catalog';
+import { buildCoverCdnUrl, isLegacyThirdPartyCoverUrl } from '../catalog/covers';
 
 export interface FeedCursor {
   readonly createdAt: string;
@@ -42,6 +44,7 @@ export interface ListFeedPostsInput {
   readonly viewerId: string;
   readonly cursor?: FeedCursor | null;
   readonly limit?: number;
+  readonly coversBaseUrl?: string;
 }
 
 export interface ListUserPostsInput {
@@ -50,6 +53,7 @@ export interface ListUserPostsInput {
   readonly followStatus: FollowStatus | 'none';
   readonly cursor?: FeedCursor | null;
   readonly limit?: number;
+  readonly coversBaseUrl?: string;
 }
 
 type PostJoinedAuthorRow = PostRow & {
@@ -321,6 +325,50 @@ export async function softDeletePost(
   return { ok: true };
 }
 
+async function upgradePostCovers(
+  db: D1Database,
+  posts: ActivityPost[],
+  coversBaseUrl: string | undefined,
+): Promise<ActivityPost[]> {
+  if (!coversBaseUrl || posts.length === 0) {
+    return posts;
+  }
+  const isbnsToCheck = posts
+    .filter(
+      (p) =>
+        p.book.isbn13 &&
+        (!p.book.coverUrl || isLegacyThirdPartyCoverUrl(p.book.coverUrl)),
+    )
+    .map((p) => p.book.isbn13!);
+
+  if (isbnsToCheck.length === 0) {
+    return posts;
+  }
+
+  const catalogByIsbn = await getCatalogBooksByIsbns(db, isbnsToCheck).catch(() => null);
+  if (!catalogByIsbn || catalogByIsbn.size === 0) {
+    return posts;
+  }
+
+  return posts.map((post) => {
+    const isbn13 = post.book.isbn13;
+    if (!isbn13 || (post.book.coverUrl && !isLegacyThirdPartyCoverUrl(post.book.coverUrl))) {
+      return post;
+    }
+    const cached = catalogByIsbn.get(isbn13);
+    if (!cached?.cover_r2_key) {
+      return post;
+    }
+    return {
+      ...post,
+      book: {
+        ...post.book,
+        coverUrl: buildCoverCdnUrl(coversBaseUrl, cached.cover_r2_key),
+      },
+    };
+  });
+}
+
 export async function listFeedPosts(
   db: D1Database,
   params: ListFeedPostsInput,
@@ -381,7 +429,8 @@ export async function listFeedPosts(
   const rows = result.results ?? [];
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const posts = pageRows.map((row) => mapJoinedRowToActivityPost(row, params.viewerId));
+  const rawPosts = pageRows.map((row) => mapJoinedRowToActivityPost(row, params.viewerId));
+  const posts = await upgradePostCovers(db, rawPosts, params.coversBaseUrl);
   const lastPost = posts[posts.length - 1];
 
   return {
@@ -447,7 +496,8 @@ export async function listUserPosts(
   const rows = result.results ?? [];
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const posts = pageRows.map((row) => mapJoinedRowToActivityPost(row, params.viewerId));
+  const rawPosts = pageRows.map((row) => mapJoinedRowToActivityPost(row, params.viewerId));
+  const posts = await upgradePostCovers(db, rawPosts, params.coversBaseUrl);
   const lastPost = posts[posts.length - 1];
 
   return {

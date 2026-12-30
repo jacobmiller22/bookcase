@@ -3,10 +3,7 @@ import { HttpCloudLibrarySyncAdapter } from '../adapters/api/HttpCloudLibrarySyn
 import { HttpPostsAdapter } from '../adapters/api/HttpPostsAdapter';
 import { HttpSocialAdapter } from '../adapters/api/HttpSocialAdapter';
 import { BrowserCoverCacheAdapter } from '../adapters/cache/BrowserCoverCacheAdapter';
-import { CompositeBookCatalogAdapter } from '../adapters/catalog/CompositeBookCatalogAdapter';
-import { GoogleBooksCatalogAdapter } from '../adapters/catalog/GoogleBooksCatalogAdapter';
-import { IsbnIoCatalogAdapter } from '../adapters/catalog/IsbnIoCatalogAdapter';
-import { OpenLibraryCatalogAdapter } from '../adapters/catalog/OpenLibraryCatalogAdapter';
+import { HttpBookCatalogAdapter } from '../adapters/catalog/HttpBookCatalogAdapter';
 import { WasmBarcodeScannerAdapter } from '../adapters/scanner/WasmBarcodeScannerAdapter';
 import { LocalStorageLibraryRepository } from '../adapters/storage/LocalStorageLibraryRepository';
 import { LocalStorageSyncStateAdapter } from '../adapters/storage/LocalStorageSyncStateAdapter';
@@ -65,11 +62,7 @@ function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
 export function createAppContainer(options?: CreateAppContainerOptions): AppContainer {
   const isPreview = options?.isPreview ?? isPreviewEnvironment();
   const repository = new LocalStorageLibraryRepository();
-  const catalog = new CompositeBookCatalogAdapter([
-    new OpenLibraryCatalogAdapter(),
-    new IsbnIoCatalogAdapter(),
-    new GoogleBooksCatalogAdapter(),
-  ]);
+  const catalog = new HttpBookCatalogAdapter();
   const barcodeScanner = new WasmBarcodeScannerAdapter();
   const clock = new SystemClockAdapter();
   const idGenerator = new CryptoIdGeneratorAdapter();

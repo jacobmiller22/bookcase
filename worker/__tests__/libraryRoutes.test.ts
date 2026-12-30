@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Library } from '../../src/domain/models';
 import { createEmptyTombstones } from '../../src/domain/sync';
+import { upsertCatalogBook } from '../db/catalog';
 import type { Env } from '../env';
 import { app } from '../index';
+import { createR2Double } from '../test/r2Double';
 import { createTestSqliteD1 } from '../test/sqliteD1';
 
 function createKvDouble(): KVNamespace {
@@ -110,6 +112,8 @@ describe('Cloud Library Sync routes (/api/me/library)', () => {
     return {
       DB: db,
       KV: createKvDouble(),
+      COVERS: createR2Double(),
+      COVERS_BASE_URL: 'https://covers.bookcase.jacobmiller22.com',
       ALLOW_DEV_AUTH: 'true',
       APP_ORIGIN: 'https://bookcase.jacobmiller22.com',
     };
@@ -312,5 +316,62 @@ describe('Cloud Library Sync routes (/api/me/library)', () => {
     expect(await bobGet.json()).toEqual({
       data: { exists: false, revision: 0 },
     });
+  });
+
+  it('upgrades legacy third-party coverUrl on GET /api/me/library when catalog_books has cover_r2_key', async () => {
+    const env = setupEnv();
+    const alice = await loginAs(env, 'alice');
+
+    await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/me/library', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: alice.cookie,
+        },
+        body: JSON.stringify({
+          baseRevision: 0,
+          library: createSampleLibrary(alice.userId),
+          tombstones: createEmptyTombstones(),
+        }),
+      }),
+      env,
+    );
+
+    const now = '2026-12-30T12:00:00.000Z';
+    const expires = '2027-03-30T12:00:00.000Z';
+    await upsertCatalogBook(env.DB, {
+      isbn13: '9780441172719',
+      isbn10: '0441172717',
+      status: 'found',
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      publishedYear: 1965,
+      pageCount: 688,
+      coverR2Key: 'covers/v1/isbn/9780441172719',
+      coverSourceUrl: 'https://covers.openlibrary.org/b/isbn/9780441172719-M.jpg',
+      coverContentType: 'image/jpeg',
+      coverBytes: 4096,
+      coverStatus: 'stored',
+      source: 'open-library',
+      fetchedAt: now,
+      expiresAt: expires,
+      updatedAt: now,
+    });
+
+    const getRes = await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/me/library', {
+        headers: { Cookie: alice.cookie },
+      }),
+      env,
+    );
+    expect(getRes.status).toBe(200);
+    const body = (await getRes.json()) as {
+      data: { exists: true; library: Library };
+    };
+    expect(body.data.library.books[0]?.coverUrl).toBe(
+      'https://covers.bookcase.jacobmiller22.com/covers/v1/isbn/9780441172719',
+    );
   });
 });

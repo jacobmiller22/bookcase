@@ -11,7 +11,9 @@ import {
   type CloudLibrarySnapshot,
   type SyncTombstones,
 } from '../../src/domain/sync';
-import type { BookCaseRow, LibraryBookRow, LibraryRow, ShelfRow } from './types';
+import type { BookCaseRow, CatalogBookRow, LibraryBookRow, LibraryRow, ShelfRow } from './types';
+import { getCatalogBooksByIsbns } from './catalog';
+import { buildCoverCdnUrl, isLegacyThirdPartyCoverUrl } from '../catalog/covers';
 
 export type CloudLibraryRevisionInfo =
   | { readonly exists: false; readonly revision: 0 }
@@ -92,6 +94,7 @@ export async function getCloudLibraryForUser(
   db: D1Database,
   userId: string,
   sinceRevision?: number,
+  options?: { readonly coversBaseUrl?: string },
 ): Promise<CloudLibrarySnapshot> {
   const libRow = await db
     .prepare('SELECT * FROM libraries WHERE owner_id = ? LIMIT 1')
@@ -159,11 +162,36 @@ export async function getCloudLibraryForUser(
     });
   }
 
+  const activeBookRows = (bookRowsResult.results ?? []).filter((row) => row.deleted_at === null);
+  const coversBaseUrl = options?.coversBaseUrl;
+  let catalogByIsbn = new Map<string, CatalogBookRow>();
+  if (coversBaseUrl) {
+    const isbnsToCheck = activeBookRows
+      .filter((row) => row.isbn13 && (!row.cover_url || isLegacyThirdPartyCoverUrl(row.cover_url)))
+      .map((row) => row.isbn13!);
+    if (isbnsToCheck.length > 0) {
+      catalogByIsbn = await getCatalogBooksByIsbns(db, isbnsToCheck).catch(
+        () => new Map<string, CatalogBookRow>(),
+      );
+    }
+  }
+
   const books: LibraryBook[] = [];
   for (const row of bookRowsResult.results ?? []) {
     if (row.deleted_at !== null) {
       bookTombstones[row.id] = row.deleted_at;
       continue;
+    }
+    let coverUrl = row.cover_url;
+    if (
+      coversBaseUrl &&
+      row.isbn13 &&
+      (!coverUrl || isLegacyThirdPartyCoverUrl(coverUrl))
+    ) {
+      const cached = catalogByIsbn.get(row.isbn13);
+      if (cached?.cover_r2_key) {
+        coverUrl = buildCoverCdnUrl(coversBaseUrl, cached.cover_r2_key);
+      }
     }
     books.push({
       id: row.id,
@@ -171,7 +199,7 @@ export async function getCloudLibraryForUser(
       isbn10: row.isbn10,
       title: row.title,
       authors: parseAuthors(row.authors_json),
-      coverUrl: row.cover_url,
+      coverUrl,
       publishedYear: row.published_year,
       pageCount: row.page_count,
       placement:

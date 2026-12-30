@@ -7,6 +7,7 @@ import {
   noStoreApiCache,
 } from './middleware';
 import { authRoutes } from './routes/auth';
+import { catalogRoutes } from './routes/catalog';
 import { feedRoutes } from './routes/feed';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
@@ -16,6 +17,9 @@ import { usersRoutes } from './routes/users';
 export const app = new Hono<AppBindings>();
 
 app.onError(apiErrorHandler);
+
+// Public, anonymous, cacheable catalog endpoints (no session cookie or no-store middleware)
+app.route('/api/catalog', catalogRoutes);
 
 app.use('/api/*', noStoreApiCache);
 app.use('/api/*', attachSession);

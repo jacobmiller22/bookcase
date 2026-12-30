@@ -7,8 +7,10 @@ import type {
   PostBookSnapshot,
 } from '../../src/domain/posts';
 import { createEmptyTombstones } from '../../src/domain/sync';
+import { upsertCatalogBook } from '../db/catalog';
 import type { Env } from '../env';
 import { app } from '../index';
+import { createR2Double } from '../test/r2Double';
 import { createTestSqliteD1 } from '../test/sqliteD1';
 
 function createKvDouble(): KVNamespace {
@@ -112,6 +114,8 @@ describe('Activity Posts & Feed routes (/api/posts, /api/feed, /api/users/:handl
     return {
       DB: db,
       KV: createKvDouble(),
+      COVERS: createR2Double(),
+      COVERS_BASE_URL: 'https://covers.bookcase.jacobmiller22.com',
       ALLOW_DEV_AUTH: 'true',
       APP_ORIGIN: 'https://bookcase.jacobmiller22.com',
     };
@@ -451,5 +455,61 @@ describe('Activity Posts & Feed routes (/api/posts, /api/feed, /api/users/:handl
     const survivingPosts = ((await aliceFeedAfterDelete.json()) as { data: FeedPage }).data.posts;
     expect(survivingPosts).toHaveLength(3);
     expect(survivingPosts.find((p) => p.note === 'alice-inherit')?.book.title).toBe('Dune');
+  });
+
+  it('upgrades legacy third-party post.book.coverUrl on GET /api/feed when catalog_books has cover_r2_key', async () => {
+    const env = setupEnv();
+    const alice = await loginAs(env, 'alice');
+
+    await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/posts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: alice.cookie,
+        },
+        body: JSON.stringify({
+          type: 'book_started',
+          book: DUNE_SNAPSHOT,
+          payload: { type: 'book_started' },
+          note: 'Starting Dune',
+        }),
+      }),
+      env,
+    );
+
+    const now = '2026-12-30T12:00:00.000Z';
+    const expires = '2027-03-30T12:00:00.000Z';
+    await upsertCatalogBook(env.DB, {
+      isbn13: '9780441172719',
+      isbn10: '0441172717',
+      status: 'found',
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      publishedYear: 1965,
+      pageCount: 688,
+      coverR2Key: 'covers/v1/isbn/9780441172719',
+      coverSourceUrl: 'https://covers.openlibrary.org/b/isbn/9780441172719-M.jpg',
+      coverContentType: 'image/jpeg',
+      coverBytes: 4096,
+      coverStatus: 'stored',
+      source: 'open-library',
+      fetchedAt: now,
+      expiresAt: expires,
+      updatedAt: now,
+    });
+
+    const feedRes = await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/feed', {
+        headers: { Cookie: alice.cookie },
+      }),
+      env,
+    );
+    expect(feedRes.status).toBe(200);
+    const body = (await feedRes.json()) as { data: FeedPage };
+    expect(body.data.posts[0]?.book.coverUrl).toBe(
+      'https://covers.bookcase.jacobmiller22.com/covers/v1/isbn/9780441172719',
+    );
   });
 });

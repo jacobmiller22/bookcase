@@ -1,11 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { checkDatabaseHealth, CORE_SCHEMA_TABLES } from '../index';
 
-const MIGRATION_PATH = resolve(process.cwd(), 'migrations/0001_initial_online_mode.sql');
-const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
+const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations');
+const migrationSql = readdirSync(MIGRATIONS_DIR)
+  .filter((name) => name.endsWith('.sql'))
+  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  .map((file) => readFileSync(resolve(MIGRATIONS_DIR, file), 'utf8'))
+  .join('\n');
 
 /**
  * Minimal D1Database adapter backed by Node's built-in `node:sqlite` so tests
@@ -43,8 +47,8 @@ function createSqliteD1Adapter(sqlite: DatabaseSync): D1Database {
   } as unknown as D1Database;
 }
 
-describe('0001_initial_online_mode.sql & checkDatabaseHealth', () => {
-  it('applies the migration cleanly and creates all 9 normalized tables and indexes', () => {
+describe('migrations & checkDatabaseHealth', () => {
+  it('applies all migrations cleanly and creates all core tables and indexes', () => {
     const sqlite = new DatabaseSync(':memory:');
     sqlite.exec('PRAGMA foreign_keys = ON;');
     sqlite.exec(migrationSql);
@@ -78,6 +82,8 @@ describe('0001_initial_online_mode.sql & checkDatabaseHealth', () => {
         'idx_follows_follower_status',
         'idx_posts_author_feed',
         'idx_posts_session_coalesce',
+        'idx_catalog_books_isbn10',
+        'idx_catalog_books_expires',
       ]),
     );
 

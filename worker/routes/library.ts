@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { validateLibrarySnapshot } from '../../src/domain/libraryOperations';
 import { CURRENT_SCHEMA_VERSION } from '../../src/domain/models';
 import { createEmptyTombstones, type SyncTombstones } from '../../src/domain/sync';
+import { warmCatalogIsbns } from '../catalog/service';
 import { getCloudLibraryForUser, saveCloudLibraryForUser } from '../db';
 import type { AppBindings } from '../env';
 import { ApiError } from '../middleware';
@@ -60,7 +61,9 @@ libraryRoutes.get('/', async (c) => {
     sinceRevision = Number(sinceRaw);
   }
 
-  const snapshot = await getCloudLibraryForUser(c.env.DB, currentUser.id, sinceRevision);
+  const snapshot = await getCloudLibraryForUser(c.env.DB, currentUser.id, sinceRevision, {
+    coversBaseUrl: c.env.COVERS_BASE_URL,
+  });
   return c.json({ data: snapshot }, 200);
 });
 
@@ -141,6 +144,17 @@ libraryRoutes.put('/', async (c) => {
       },
       409,
     );
+  }
+
+  const warmPromise = warmCatalogIsbns(
+    c.env,
+    validatedLibrary.books.map((b) => b.isbn13),
+    10,
+  );
+  try {
+    c.executionCtx.waitUntil(warmPromise);
+  } catch {
+    void warmPromise;
   }
 
   return c.json(

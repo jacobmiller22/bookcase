@@ -1,7 +1,7 @@
 {
   "name": "bookcase",
   "private": true,
-  "version": "0.31.2",
+  "version": "0.32.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -16,7 +16,8 @@
     "cf:dev": "pnpm run build && cf dev",
     "cf:deploy": "pnpm run build && cf deploy",
     "cf:dry-run": "pnpm run build && cf deploy --dry-run",
-    "cf:preview": "pnpm run build && cf previews deploy"
+    "cf:preview": "pnpm run build && cf previews deploy",
+    "r2:slim-copy": "node scripts/r2-slim-copy.mjs"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^6.0.1",
