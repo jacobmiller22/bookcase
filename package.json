@@ -1,7 +1,7 @@
 {
   "name": "bookcase",
   "private": true,
-  "version": "0.32.0",
+  "version": "0.33.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -17,7 +17,13 @@
     "cf:deploy": "pnpm run build && cf deploy",
     "cf:dry-run": "pnpm run build && cf deploy --dry-run",
     "cf:preview": "pnpm run build && cf previews deploy",
-    "r2:slim-copy": "node scripts/r2-slim-copy.mjs"
+    "r2:slim-copy": "node scripts/r2-slim-copy.mjs",
+    "db:migrate:preview": "cf d1 migrations apply a26b9591-98ff-431c-9223-9a1d28492c5b --dir migrations",
+    "db:migrate:prod": "cf d1 migrations apply 8edbdf22-c9ef-4b0a-a38f-8448b554c592 --dir migrations",
+    "db:seed:bots:preview": "node --experimental-strip-types scripts/seed-bots.ts --target preview",
+    "db:clean:bots:preview": "node --experimental-strip-types scripts/seed-bots.ts --target preview --clean",
+    "db:seed:bots:prod": "node --experimental-strip-types scripts/seed-bots.ts --target prod --confirm-prod",
+    "db:clean:bots:prod": "node --experimental-strip-types scripts/seed-bots.ts --target prod --confirm-prod --clean"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^6.0.1",

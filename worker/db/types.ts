@@ -76,6 +76,7 @@ export interface UserRow {
   readonly avatar_url: string | null;
   readonly bio: string;
   readonly visibility: UserVisibility;
+  readonly is_bot: number;
   readonly onboarded_at: string | null;
   readonly created_at: string;
   readonly updated_at: string;

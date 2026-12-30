@@ -70,6 +70,7 @@ describe('migrations & checkDatabaseHealth', () => {
     expect(indexNames).toEqual(
       new Set([
         'idx_users_handle_lower',
+        'idx_users_is_bot',
         'idx_oauth_accounts_user',
         'idx_sessions_user',
         'idx_sessions_expires',

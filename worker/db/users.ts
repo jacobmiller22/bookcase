@@ -141,6 +141,7 @@ export async function findOrCreateOAuthUser(
     avatar_url: avatarUrl,
     bio: '',
     visibility: 'public',
+    is_bot: 0,
     onboarded_at: null,
     created_at: now,
     updated_at: now,
