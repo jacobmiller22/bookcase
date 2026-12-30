@@ -459,11 +459,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       <section className="space-y-1.5" data-testid="settings-danger-zone">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-danger)]">
+        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[#ef4444]/90">
           Danger Zone
         </h2>
-        <div className="theme-panel space-y-3 border-[var(--theme-danger)]/40 p-4">
-          <p className="text-xs text-[var(--theme-text-secondary)]">
+        <div
+          className="danger-zone-panel space-y-3 p-4"
+          data-testid="settings-danger-zone-panel"
+        >
+          <p className="text-xs text-red-100/80">
             Permanently delete all cases, shelves, and books in this library.
           </p>
 
@@ -475,29 +478,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setDangerPhrase('');
               }}
               data-testid="danger-delete-library-trigger"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 px-4 text-sm font-semibold text-[var(--theme-danger)] transition-colors hover:bg-[var(--theme-danger)]/20"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-red-500/45 bg-red-600/20 px-4 text-sm font-semibold text-red-200 transition-colors hover:bg-red-600/30 active:bg-red-600/35"
             >
               <Trash2 className="h-4 w-4" />
               Delete Entire Library
             </button>
           ) : (
             <div className="space-y-2.5">
-              <p className="text-xs text-[var(--theme-text-primary)]">
+              <p className="text-xs text-red-100/90">
                 This will permanently remove{' '}
-                <strong>
+                <strong className="font-semibold text-red-50">
                   {library.cases.length}{' '}
                   {library.cases.length === 1 ? 'case' : 'cases'}
                 </strong>{' '}
                 and{' '}
-                <strong>
+                <strong className="font-semibold text-red-50">
                   {library.books.length}{' '}
                   {library.books.length === 1 ? 'book' : 'books'}
                 </strong>
                 . Export a JSON backup first if you want a copy.
               </p>
-              <p className="text-xs text-[var(--theme-text-primary)]">
+              <p className="text-xs text-red-100/90">
                 Type{' '}
-                <code className="rounded bg-[var(--theme-danger)]/20 px-1.5 py-0.5 font-mono font-semibold text-[var(--theme-danger)]">
+                <code className="rounded border border-red-500/35 bg-red-950/60 px-1.5 py-0.5 font-mono font-semibold text-red-200">
                   {DELETE_LIBRARY_PHRASE}
                 </code>{' '}
                 to confirm:
@@ -508,7 +511,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) => setDangerPhrase(e.target.value)}
                 placeholder={DELETE_LIBRARY_PHRASE}
                 data-testid="danger-delete-phrase-input"
-                className="theme-input min-h-[44px] w-full border-[var(--theme-danger)]/50 px-3 text-sm focus:border-[var(--theme-danger)]"
+                className="min-h-[44px] w-full rounded-[var(--theme-radius-input)] border border-red-500/45 bg-black/35 px-3 text-sm text-red-50 placeholder:text-red-200/50 focus:border-red-400 focus:outline-none"
               />
               <div className="flex gap-2">
                 <button
@@ -518,7 +521,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setDangerPhrase('');
                   }}
                   data-testid="danger-delete-cancel-button"
-                  className="theme-button-secondary min-h-[44px] flex-1 px-3 text-sm font-semibold"
+                  className="min-h-[44px] flex-1 rounded-[var(--theme-radius-button)] border border-red-400/25 bg-black/25 px-3 text-sm font-semibold text-red-100/90 transition-colors hover:bg-black/40"
                 >
                   Cancel
                 </button>
@@ -527,7 +530,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   disabled={!canDeleteLibrary}
                   onClick={handleDeleteEntireLibrary}
                   data-testid="danger-delete-confirm-button"
-                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] bg-[var(--theme-danger)] px-3 text-sm font-semibold text-[var(--theme-text-inverse)] hover:opacity-90 disabled:opacity-40"
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] border border-red-400/60 bg-red-600/85 px-3 text-sm font-semibold text-white transition-colors hover:bg-red-600 disabled:opacity-40"
                 >
                   <Trash2 className="h-4 w-4" />
                   Delete All

@@ -1975,6 +1975,14 @@ test.describe('Theme Switching E2E', () => {
       'false',
     );
 
+    // Danger Zone panel uses fixed translucent red background & border under dark-academia
+    const dangerZonePanel = page.getByTestId('settings-danger-zone-panel');
+    await expect(dangerZonePanel).toHaveCSS('background-color', 'rgba(185, 28, 28, 0.2)');
+    await expect(dangerZonePanel).toHaveCSS('border-top-color', 'rgba(239, 68, 68, 0.6)');
+    await expect(dangerZonePanel).toHaveCSS('border-right-color', 'rgba(239, 68, 68, 0.6)');
+    await expect(dangerZonePanel).toHaveCSS('border-bottom-color', 'rgba(239, 68, 68, 0.6)');
+    await expect(dangerZonePanel).toHaveCSS('border-left-color', 'rgba(239, 68, 68, 0.6)');
+
     // 3. Switch to Pixel RPG and verify DOM, meta theme-color, and CSS tokens
     await page.getByTestId('theme-option-pixel-rpg').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
@@ -1996,6 +2004,13 @@ test.describe('Theme Switching E2E', () => {
       'background-color',
       'rgb(30, 22, 43)',
     );
+
+    // Danger Zone panel keeps fixed translucent red background & border under pixel-rpg
+    await expect(dangerZonePanel).toHaveCSS('background-color', 'rgba(185, 28, 28, 0.2)');
+    await expect(dangerZonePanel).toHaveCSS('border-top-color', 'rgba(239, 68, 68, 0.6)');
+    await expect(dangerZonePanel).toHaveCSS('border-right-color', 'rgba(239, 68, 68, 0.6)');
+    await expect(dangerZonePanel).toHaveCSS('border-bottom-color', 'rgba(239, 68, 68, 0.6)');
+    await expect(dangerZonePanel).toHaveCSS('border-left-color', 'rgba(239, 68, 68, 0.6)');
 
     // 4. Verify Pixel RPG applies across Sidebar, Library Shelf, Book Detail Sheet, and Scan tab
     await page.getByTestId('sidebar-toggle-button').click();

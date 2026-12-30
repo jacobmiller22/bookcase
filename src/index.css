@@ -177,6 +177,14 @@ body {
   box-shadow: var(--theme-shadow-panel);
 }
 
+.danger-zone-panel {
+  background-color: rgba(185, 28, 28, 0.2);
+  color: #fef2f2;
+  border: var(--theme-border-width) solid rgba(239, 68, 68, 0.6);
+  border-radius: var(--theme-radius-panel);
+  box-shadow: var(--theme-shadow-panel);
+}
+
 .theme-card {
   background-color: var(--theme-bg-elevated);
   color: var(--theme-text-primary);

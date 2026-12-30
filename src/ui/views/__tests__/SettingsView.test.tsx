@@ -362,4 +362,25 @@ describe('SettingsView', () => {
       screen.getByTestId('theme-option-dark-academia').getAttribute('aria-pressed'),
     ).toBe('true');
   });
+
+  it('renders Danger Zone with theme-independent danger-zone-panel class across themes', () => {
+    const { container } = createTestContainer({
+      checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })),
+    });
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    const panel = screen.getByTestId('settings-danger-zone-panel');
+    expect(panel.classList.contains('danger-zone-panel')).toBe(true);
+    expect(panel.classList.contains('theme-panel')).toBe(false);
+
+    fireEvent.click(screen.getByTestId('theme-option-pixel-rpg'));
+
+    expect(panel.classList.contains('danger-zone-panel')).toBe(true);
+    expect(panel.classList.contains('theme-panel')).toBe(false);
+  });
 });
