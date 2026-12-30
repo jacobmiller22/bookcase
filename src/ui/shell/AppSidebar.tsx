@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   Library as LibraryIcon,
+  MessageSquarePlus,
   ScanBarcode,
   Settings,
   Users,
@@ -24,6 +25,7 @@ interface AppSidebarProps {
   onNavigateScan: () => void;
   onNavigateSocial: () => void;
   onNavigateSettings: () => void;
+  onNavigateFeedback: () => void;
   onDragOffsetChange?: (offsetX: number | null) => void;
   openDragOffsetX?: number | null;
 }
@@ -36,6 +38,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onNavigateScan,
   onNavigateSocial,
   onNavigateSettings,
+  onNavigateFeedback,
   onDragOffsetChange,
   openDragOffsetX = null,
 }) => {
@@ -112,6 +115,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const isScanActive = activeView === 'scan';
   const isSocialActive = activeView === 'social';
   const isSettingsActive = activeView === 'settings';
+  const isFeedbackActive = activeView === 'feedback';
 
   const isDraggingOpen =
     !isOpen && openDragOffsetX !== null && openDragOffsetX > 0;
@@ -303,7 +307,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
           </section>
 
-          <section aria-label="Settings" className="mt-6 w-full">
+          <section aria-label="Settings and feedback" className="mt-6 w-full">
             <div className="theme-panel w-full overflow-hidden">
               <button
                 type="button"
@@ -332,6 +336,41 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   Settings
                 </span>
                 {isSettingsActive ? (
+                  renderActiveMarker()
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" />
+                )}
+              </button>
+
+              <div className="ml-14 border-t border-[var(--theme-border-subtle)]" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onNavigateFeedback();
+                }}
+                data-testid="sidebar-nav-feedback"
+                aria-current={isFeedbackActive ? 'page' : undefined}
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
+                  isFeedbackActive
+                    ? 'bg-[var(--theme-bg-elevated)]'
+                    : 'hover:bg-[var(--theme-bg-elevated)]/60'
+                }`}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-accent-primary)]">
+                  <MessageSquarePlus className="h-4 w-4" />
+                </span>
+                <span
+                  className={`type-item min-w-0 flex-1 truncate ${
+                    isFeedbackActive
+                      ? 'text-[var(--theme-text-primary)]'
+                      : 'font-medium text-[var(--theme-text-secondary)]'
+                  }`}
+                >
+                  Feedback
+                </span>
+                {isFeedbackActive ? (
                   renderActiveMarker()
                 ) : (
                   <ChevronRight className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" />

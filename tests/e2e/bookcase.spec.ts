@@ -2585,4 +2585,61 @@ test.describe('Theme Switching E2E', () => {
       `No catalog match found for ISBN ${ALL_MISS}. Enter details manually.`,
     );
   });
+
+  test('navigates to Feedback view from sidebar, validates input, and submits a local draft', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await navigateViaSidebar(page, 'sidebar-nav-feedback');
+    await expect(page.getByTestId('library-title')).toHaveText('Feedback');
+    await expect(page.getByTestId('feedback-view')).toBeVisible();
+
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+
+    // Reopen sidebar and confirm Feedback is marked current
+    await page.getByTestId('sidebar-toggle-button').click();
+    await expect(page.getByTestId('sidebar-nav-feedback')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await page.keyboard.press('Escape');
+
+    // Empty message triggers validation error
+    await page.getByTestId('feedback-submit-button').click();
+    await expect(page.getByTestId('feedback-error')).toBeVisible();
+
+    // Fill out a bug report draft and submit
+    await page.getByTestId('feedback-category-bug').click();
+    await page
+      .getByTestId('feedback-summary-input')
+      .fill('Shelf scroll stutter');
+    await page
+      .getByTestId('feedback-message-input')
+      .fill('Carousels feel slightly stiff when swiping quickly.');
+    await page.getByTestId('feedback-email-input').fill('reader@example.com');
+    await page.getByTestId('feedback-submit-button').click();
+
+    const confirmation = page.getByTestId('feedback-confirmation');
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText('Feedback Drafted');
+    await expect(confirmation).toContainText('Shelf scroll stutter');
+    await expect(confirmation).toContainText(
+      'Carousels feel slightly stiff when swiping quickly.',
+    );
+    await expect(confirmation).toContainText("Backend submission isn't wired up yet");
+
+    // Reset form via Send More Feedback, then submit a quick note and return to library
+    await page.getByTestId('feedback-send-another').click();
+    await expect(page.getByTestId('feedback-confirmation')).toHaveCount(0);
+    await expect(page.getByTestId('feedback-message-input')).toHaveValue('');
+
+    await page.getByTestId('feedback-message-input').fill('Love the themes!');
+    await page.getByTestId('feedback-submit-button').click();
+    await page.getByTestId('feedback-back-to-library').click();
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
+  });
 });

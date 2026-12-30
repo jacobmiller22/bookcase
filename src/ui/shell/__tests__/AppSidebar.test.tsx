@@ -119,13 +119,14 @@ describe('AppSidebar', () => {
     cleanup();
   });
 
-  it('renders discrete Library, Scan, Social, and Settings rows without Unorganized or Bookcases', () => {
+  it('renders discrete Library, Scan, Social, Settings, and Feedback rows without Unorganized or Bookcases', () => {
     const library = createTestLibrary();
     const onClose = vi.fn();
     const onNavigateLibrary = vi.fn();
     const onNavigateScan = vi.fn();
     const onNavigateSocial = vi.fn();
     const onNavigateSettings = vi.fn();
+    const onNavigateFeedback = vi.fn();
 
     render(
       <AppProvider container={createTestContainer(library)}>
@@ -137,6 +138,7 @@ describe('AppSidebar', () => {
           onNavigateScan={onNavigateScan}
           onNavigateSocial={onNavigateSocial}
           onNavigateSettings={onNavigateSettings}
+          onNavigateFeedback={onNavigateFeedback}
         />
       </AppProvider>,
     );
@@ -156,8 +158,14 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('sidebar-settings-button').textContent).toContain(
       'Settings',
     );
+    expect(screen.getByTestId('sidebar-nav-feedback').textContent).toContain(
+      'Feedback',
+    );
     expect(
       screen.getByTestId('sidebar-settings-button').getAttribute('aria-current'),
+    ).toBeNull();
+    expect(
+      screen.getByTestId('sidebar-nav-feedback').getAttribute('aria-current'),
     ).toBeNull();
 
     expect(sidebar.textContent).not.toContain('Unorganized');
@@ -179,9 +187,13 @@ describe('AppSidebar', () => {
     fireEvent.click(screen.getByTestId('sidebar-settings-button'));
     expect(onNavigateSettings).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(4);
+
+    fireEvent.click(screen.getByTestId('sidebar-nav-feedback'));
+    expect(onNavigateFeedback).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(5);
   });
 
-  it('marks Scan and Settings as current page when active', () => {
+  it('marks Scan, Settings, and Feedback as current page when active', () => {
     const library = createTestLibrary();
     const { rerender } = render(
       <AppProvider container={createTestContainer(library)}>
@@ -193,6 +205,7 @@ describe('AppSidebar', () => {
           onNavigateScan={vi.fn()}
           onNavigateSocial={vi.fn()}
           onNavigateSettings={vi.fn()}
+          onNavigateFeedback={vi.fn()}
         />
       </AppProvider>,
     );
@@ -214,6 +227,7 @@ describe('AppSidebar', () => {
           onNavigateScan={vi.fn()}
           onNavigateSocial={vi.fn()}
           onNavigateSettings={vi.fn()}
+          onNavigateFeedback={vi.fn()}
         />
       </AppProvider>,
     );
@@ -223,6 +237,28 @@ describe('AppSidebar', () => {
     ).toBe('page');
     expect(
       screen.getByTestId('sidebar-nav-scan').getAttribute('aria-current'),
+    ).toBeNull();
+
+    rerender(
+      <AppProvider container={createTestContainer(library)}>
+        <AppSidebar
+          isOpen={true}
+          activeView="feedback"
+          onClose={vi.fn()}
+          onNavigateLibrary={vi.fn()}
+          onNavigateScan={vi.fn()}
+          onNavigateSocial={vi.fn()}
+          onNavigateSettings={vi.fn()}
+          onNavigateFeedback={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(
+      screen.getByTestId('sidebar-nav-feedback').getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      screen.getByTestId('sidebar-settings-button').getAttribute('aria-current'),
     ).toBeNull();
   });
 
@@ -240,6 +276,7 @@ describe('AppSidebar', () => {
           onNavigateScan={vi.fn()}
           onNavigateSocial={vi.fn()}
           onNavigateSettings={vi.fn()}
+          onNavigateFeedback={vi.fn()}
         />
       </AppProvider>,
     );

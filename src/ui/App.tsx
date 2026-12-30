@@ -33,6 +33,7 @@ import {
   getSidebarWidthPx,
   useSwipeToOpenSidebar,
 } from './shell/useSidebarSwipeGesture';
+import { FeedbackView } from './views/FeedbackView';
 import { SettingsView } from './views/SettingsView';
 import { SocialView } from './views/SocialView';
 
@@ -132,6 +133,11 @@ export const App: React.FC = () => {
 
   const handleNavigateSettings = useCallback(() => {
     setActiveView('settings');
+    setSidebarOpen(false);
+  }, []);
+
+  const handleNavigateFeedback = useCallback(() => {
+    setActiveView('feedback');
     setSidebarOpen(false);
   }, []);
 
@@ -301,7 +307,9 @@ export const App: React.FC = () => {
               ? 'Social'
               : activeView === 'settings'
                 ? 'Settings'
-                : library.name}
+                : activeView === 'feedback'
+                  ? 'Feedback'
+                  : library.name}
           </h1>
           <button
             type="button"
@@ -402,6 +410,9 @@ export const App: React.FC = () => {
             }}
           />
         )}
+        {activeView === 'feedback' && (
+          <FeedbackView onBackToLibrary={() => setActiveView('library')} />
+        )}
       </main>
 
       {toast && (
@@ -449,6 +460,7 @@ export const App: React.FC = () => {
         onNavigateScan={handleNavigateScan}
         onNavigateSocial={handleNavigateSocial}
         onNavigateSettings={handleNavigateSettings}
+        onNavigateFeedback={handleNavigateFeedback}
         onDragOffsetChange={setSidebarDragOffsetX}
         openDragOffsetX={openDragOffsetX}
       />
