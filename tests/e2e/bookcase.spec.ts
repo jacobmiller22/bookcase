@@ -785,6 +785,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
   test('tracks reading status and unified slider + page progress in BookDetailSheet and persists across reload', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await stubOpenLibraryRoutes(page);
     await page.goto('/');
 
@@ -802,12 +803,13 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('book-detail-sheet')).toContainText('616 pages');
     await expect(page.getByTestId('reading-status-unread')).toHaveAttribute('aria-pressed', 'true');
 
-    // Switch to Reading -> defaults to 0%, pre-fills 616 total pages, no Save/Reset/Chapter buttons
+    // Switch to Reading -> defaults to 0%, pre-fills 616 total pages, no Save/Reset/Chapter/separate bar
     await page.getByTestId('reading-status-reading').click();
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('0%');
     await expect(page.getByTestId('progress-slider')).toHaveValue('0');
     await expect(page.getByTestId('progress-slider-value')).toHaveText('0%');
     await expect(page.getByTestId('progress-total-pages-input')).toHaveValue('616');
+    await expect(page.getByTestId('book-detail-reading').locator('.theme-xp-bar')).toHaveCount(0);
     await expect(page.getByTestId('progress-unit-chapter')).toHaveCount(0);
     await expect(page.getByTestId('save-progress-button')).toHaveCount(0);
     await expect(page.getByTestId('clear-progress-button')).toHaveCount(0);
@@ -829,14 +831,24 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 150 / 616 (24%)');
     await expect(page.getByTestId('progress-page-input')).toHaveValue('150');
 
-    // Tap Read -> preserves p. 150 / 616 (24%) without wiping page number
+    // Tap Read -> updates slider to 100%, keeps slider visible, and snaps page to 616 / 616
     await page.getByTestId('reading-status-read').click();
     await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 150 / 616 (24%)');
+    await expect(page.getByTestId('progress-slider')).toBeVisible();
+    await expect(page.getByTestId('progress-slider')).toHaveValue('100');
+    await expect(page.getByTestId('progress-slider-value')).toHaveText('100%');
+    await expect(page.getByTestId('progress-page-input')).toHaveValue('616');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 616 / 616 (100%)');
 
-    // Switch back to Reading -> still has 150 in input; type 308 -> auto-saves p. 308 / 616 (50%)
-    await page.getByTestId('reading-status-reading').click();
-    await expect(page.getByTestId('progress-page-input')).toHaveValue('150');
+    // Move slider down to 45% -> switches back to Reading at 45%, syncs page to 277
+    await page.getByTestId('progress-slider').fill('45');
+    await expect(page.getByTestId('reading-status-reading')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('progress-slider')).toHaveValue('45');
+    await expect(page.getByTestId('progress-slider-value')).toHaveText('45%');
+    await expect(page.getByTestId('progress-page-input')).toHaveValue('277');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('45%');
+
+    // Type page 308 -> auto-saves p. 308 / 616 (50%) and syncs slider to 50%
     await page.getByTestId('progress-page-input').fill('308');
     await expect(page.getByTestId('progress-slider')).toHaveValue('50');
     await expect(page.getByTestId('progress-slider-value')).toHaveText('50%');
@@ -850,16 +862,28 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('reading-status-dnf')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
 
-    // Mark Read -> still preserves p. 308 / 616 (50%)
+    // Mark Read -> snaps to p. 616 / 616 (100%) and keeps slider visible at 100
     await page.getByTestId('reading-status-read').click();
     await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 308 / 616 (50%)');
-
-    // Switch back to Reading and type final page 616 -> auto-completes to Read at p. 616 / 616 (100%)
-    await page.getByTestId('reading-status-reading').click();
-    await page.getByTestId('progress-page-input').fill('616');
-    await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('progress-slider')).toBeVisible();
+    await expect(page.getByTestId('progress-slider')).toHaveValue('100');
     await expect(page.getByTestId('reading-progress-summary')).toHaveText('p. 616 / 616 (100%)');
+
+    // Switch back to Reading and drag/move slider to 100 -> activates Read, keeps slider visible, persists across reload
+    await page.getByTestId('progress-slider').fill('40');
+    await expect(page.getByTestId('reading-status-reading')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('progress-slider').fill('100');
+    await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('progress-slider')).toBeVisible();
+    await expect(page.getByTestId('progress-slider')).toHaveValue('100');
+    await expect(page.getByTestId('reading-progress-summary')).toHaveText('100%');
+
+    await page.reload();
+    await openUnorganizedManage(page);
+    await page.getByTestId('unorganized-list').getByText('Designing Data-Intensive Applications').click();
+    await expect(page.getByTestId('reading-status-read')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('progress-slider')).toBeVisible();
+    await expect(page.getByTestId('progress-slider')).toHaveValue('100');
   });
 
   test('supports shelfless bookcases, direct book placement, optional shelves added later, and persistence', async ({

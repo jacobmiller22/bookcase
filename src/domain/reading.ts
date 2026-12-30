@@ -99,7 +99,13 @@ export function computeProgressPercentage(
   if (total === null || total <= 0) {
     return null;
   }
-  return Math.min(100, Math.round((progress.current / total) * 100));
+  if (progress.current <= 0) {
+    return 0;
+  }
+  if (progress.current >= total) {
+    return 100;
+  }
+  return Math.max(1, Math.min(99, Math.round((progress.current / total) * 100)));
 }
 
 export function formatReadingProgress(progress: ReadingProgress | null): string | null {
@@ -114,20 +120,25 @@ export function formatReadingProgress(progress: ReadingProgress | null): string 
     : `p. ${progress.current}`;
 }
 
-function snapProgressToComplete(progress: ReadingProgress | null): ReadingProgress | null {
-  if (!progress) {
-    return null;
-  }
-  if (progress.unit === 'percentage') {
+function snapProgressToComplete(
+  progress: ReadingProgress | null,
+  bookPageCount?: number | null,
+): ReadingProgress {
+  if (progress?.unit === 'page') {
+    const resolvedTotal = progress.total ?? bookPageCount ?? null;
+    if (resolvedTotal !== null) {
+      return { unit: 'page', current: resolvedTotal, total: resolvedTotal };
+    }
     return { unit: 'percentage', value: 100 };
   }
-  return progress;
+  return { unit: 'percentage', value: 100 };
 }
 
 export function transitionReadingStatus(
   current: ReadingState,
   nextStatus: ReadingStatus,
   now: string,
+  bookPageCount?: number | null,
 ): ReadingState {
   if (!isReadingStatus(nextStatus)) {
     throw new InvalidReadingProgressError(`Invalid reading status: ${String(nextStatus)}`);
@@ -156,7 +167,7 @@ export function transitionReadingStatus(
   if (nextStatus === 'read') {
     return {
       status: 'read',
-      progress: snapProgressToComplete(current.progress),
+      progress: snapProgressToComplete(current.progress, bookPageCount),
       startedAt: current.startedAt ?? now,
       finishedAt: current.status === 'read' ? (current.finishedAt ?? now) : now,
       updatedAt: now,

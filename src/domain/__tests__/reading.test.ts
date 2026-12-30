@@ -77,6 +77,14 @@ describe('reading domain helpers', () => {
     expect(formatReadingProgress({ unit: 'page', current: 160, total: null })).toBe(
       'p. 160',
     );
+
+    // Partial page progress clamps between 1% and 99% (never rounds down to 0% or up to 100%)
+    expect(computeProgressPercentage({ unit: 'page', current: 0, total: 496 })).toBe(0);
+    expect(computeProgressPercentage({ unit: 'page', current: 1, total: 496 })).toBe(1);
+    expect(computeProgressPercentage({ unit: 'page', current: 495, total: 496 })).toBe(99);
+    expect(computeProgressPercentage({ unit: 'page', current: 496, total: 496 })).toBe(100);
+    expect(computeProgressPercentage({ unit: 'page', current: 0, total: 1 })).toBe(0);
+    expect(computeProgressPercentage({ unit: 'page', current: 1, total: 1 })).toBe(100);
   });
 
   it('transitions statuses cleanly and preserves DNF progress or snaps Read progress', () => {
@@ -112,17 +120,39 @@ describe('reading domain helpers', () => {
       updatedAt: T3,
     });
 
-    // Read preserves stated page progress rather than wiping current page
+    // Read snaps page progress to total when total or bookPageCount is known
     const read = transitionReadingStatus(withPage, 'read', T3);
     expect(read).toEqual({
       status: 'read',
-      progress: { unit: 'page', current: 120, total: 300 },
+      progress: { unit: 'page', current: 300, total: 300 },
       startedAt: T1,
       finishedAt: T3,
       updatedAt: T3,
     });
 
-    // Read still snaps percentage progress to 100%
+    // Read snaps page progress with null total using bookPageCount when provided
+    const readWithBookPages = transitionReadingStatus(
+      { ...reading, progress: { unit: 'page', current: 50, total: null } },
+      'read',
+      T3,
+      300,
+    );
+    expect(readWithBookPages.progress).toEqual({ unit: 'page', current: 300, total: 300 });
+
+    // Read falls back to 100% when page progress has no known total
+    const readWithoutTotal = transitionReadingStatus(
+      { ...reading, progress: { unit: 'page', current: 50, total: null } },
+      'read',
+      T3,
+      null,
+    );
+    expect(readWithoutTotal.progress).toEqual({ unit: 'percentage', value: 100 });
+
+    // Read from unread (progress: null) sets 100%
+    const readFromUnread = transitionReadingStatus(initial, 'read', T3);
+    expect(readFromUnread.progress).toEqual({ unit: 'percentage', value: 100 });
+
+    // Read snaps percentage progress to 100%
     const readFromPct = transitionReadingStatus(
       { ...reading, progress: { unit: 'percentage', value: 40 } },
       'read',

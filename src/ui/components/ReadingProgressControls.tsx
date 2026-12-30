@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BookOpenCheck } from 'lucide-react';
-import { useLibraryService, useThemeId } from '../../composition/AppContext';
-import { getThemeVisuals } from '../themes/themeVisuals';
+import { useLibraryService } from '../../composition/AppContext';
 import { InvalidReadingProgressError } from '../../domain/errors';
 import {
   READING_STATUSES,
@@ -39,6 +38,30 @@ function parseOptionalInt(raw: string): number | null {
   return Number.parseInt(trimmed, 10);
 }
 
+function derivePreviewStatus(currentStatus: ReadingStatus, pct: number): ReadingStatus {
+  if (pct === 100) {
+    return 'read';
+  }
+  return currentStatus === 'dnf' ? 'dnf' : 'reading';
+}
+
+function computeSyncedPageText(pct: number, rawTotal: string): string | null {
+  const total = parseOptionalInt(rawTotal);
+  if (total === null || Number.isNaN(total) || total <= 0) {
+    return null;
+  }
+  if (pct === 0) {
+    return '0';
+  }
+  if (pct === 100) {
+    return String(total);
+  }
+  if (total === 1) {
+    return String(Math.round((pct / 100) * total));
+  }
+  return String(Math.max(1, Math.min(total - 1, Math.round((pct / 100) * total))));
+}
+
 function resolveInitialProgressState(book: LibraryBook) {
   const currentProgress = book.reading.progress;
   const currentPageCount = book.pageCount;
@@ -49,6 +72,13 @@ function resolveInitialProgressState(book: LibraryBook) {
   const totalPagesText = resolvedTotal !== null ? String(resolvedTotal) : '';
 
   if (!currentProgress) {
+    if (book.reading.status === 'read') {
+      return {
+        sliderValue: 100,
+        pageText: resolvedTotal !== null ? String(resolvedTotal) : '',
+        totalPagesText,
+      };
+    }
     return { sliderValue: 0, pageText: '', totalPagesText };
   }
 
@@ -70,8 +100,6 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
   onProgressCommitted,
 }) => {
   const libraryService = useLibraryService();
-  const themeId = useThemeId();
-  const { progressBarVariant } = getThemeVisuals(themeId);
 
   const [sliderValue, setSliderValue] = useState(
     () => resolveInitialProgressState(book).sliderValue,
@@ -83,18 +111,46 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
     () => resolveInitialProgressState(book).totalPagesText,
   );
   const [progressError, setProgressError] = useState<string | null>(null);
+  const [dragPreviewStatus, setDragPreviewStatus] = useState<ReadingStatus | null>(null);
+  const [dragSummaryText, setDragSummaryText] = useState<string | null>(null);
+
+  const sliderInputRef = useRef<HTMLInputElement | null>(null);
+  const sliderValueTextRef = useRef<HTMLSpanElement | null>(null);
+  const summaryTextRef = useRef<HTMLSpanElement | null>(null);
+  const pageInputRef = useRef<HTMLInputElement | null>(null);
   const isDraggingSliderRef = useRef(false);
-  const pendingSliderPctRef = useRef<number | null>(null);
+  const hasPendingSliderCommitRef = useRef(false);
+  const draftSliderPctRef = useRef<number>(resolveInitialProgressState(book).sliderValue);
+  const totalPagesTextRef = useRef(totalPagesText);
+  const bookIdRef = useRef(book.id);
+  const onProgressCommittedRef = useRef(onProgressCommitted);
 
   const bookId = book.id;
   const bookStatus = book.reading.status;
+  const displayedStatus: ReadingStatus = dragPreviewStatus ?? bookStatus;
+  const showProgressInputs =
+    alwaysShowProgressInputs ||
+    displayedStatus === 'reading' ||
+    displayedStatus === 'read' ||
+    displayedStatus === 'dnf';
 
   useEffect(() => {
-    isDraggingSliderRef.current = false;
-    pendingSliderPctRef.current = null;
+    totalPagesTextRef.current = totalPagesText;
+  }, [totalPagesText]);
+
+  useEffect(() => {
+    bookIdRef.current = bookId;
   }, [bookId]);
 
   useEffect(() => {
+    onProgressCommittedRef.current = onProgressCommitted;
+  }, [onProgressCommitted]);
+
+  useLayoutEffect(() => {
+    isDraggingSliderRef.current = false;
+    hasPendingSliderCommitRef.current = false;
+    setDragPreviewStatus(null);
+    setDragSummaryText(null);
     setProgressError(null);
     const currentBook = libraryService.getBookLocation(bookId)?.book ?? null;
     if (!currentBook) {
@@ -104,47 +160,145 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
     setTotalPagesText(next.totalPagesText);
     setSliderValue(next.sliderValue);
     setPageText(next.pageText);
+    draftSliderPctRef.current = next.sliderValue;
+    if (sliderInputRef.current) {
+      sliderInputRef.current.value = String(next.sliderValue);
+      sliderInputRef.current.setAttribute('aria-valuetext', `${next.sliderValue}%`);
+    }
   }, [bookId, bookStatus, libraryService]);
 
-  const commitSliderPercentage = (pct: number) => {
-    try {
-      libraryService.updateReadingProgress(book.id, { unit: 'percentage', value: pct });
-      onProgressCommitted?.();
-    } catch (error) {
-      if (error instanceof InvalidReadingProgressError) {
-        setProgressError(error.message);
-      } else {
-        setProgressError('Unable to save reading progress.');
-      }
+  useLayoutEffect(() => {
+    if (!isDraggingSliderRef.current && sliderInputRef.current) {
+      sliderInputRef.current.value = String(sliderValue);
+      sliderInputRef.current.setAttribute('aria-valuetext', `${sliderValue}%`);
     }
-  };
+    if (sliderValueTextRef.current) {
+      sliderValueTextRef.current.textContent = `${sliderValue}%`;
+    }
+  }, [sliderValue, showProgressInputs]);
+
+  const commitSliderPercentage = useCallback(
+    (pct: number) => {
+      try {
+        libraryService.updateReadingProgress(bookIdRef.current, {
+          unit: 'percentage',
+          value: pct,
+        });
+        onProgressCommittedRef.current?.();
+      } catch (error) {
+        if (error instanceof InvalidReadingProgressError) {
+          setProgressError(error.message);
+        } else {
+          setProgressError('Unable to save reading progress.');
+        }
+      }
+    },
+    [libraryService],
+  );
+
+  const flushPendingSliderCommit = useCallback(() => {
+    isDraggingSliderRef.current = false;
+    if (!hasPendingSliderCommitRef.current) {
+      return;
+    }
+    hasPendingSliderCommitRef.current = false;
+    const finalPct = draftSliderPctRef.current;
+    const finalPageText = computeSyncedPageText(finalPct, totalPagesTextRef.current);
+    setSliderValue(finalPct);
+    if (finalPageText !== null) {
+      setPageText(finalPageText);
+    }
+    setDragPreviewStatus(null);
+    setDragSummaryText(null);
+    setProgressError(null);
+    commitSliderPercentage(finalPct);
+  }, [commitSliderPercentage]);
+
+  useEffect(() => {
+    const el = sliderInputRef.current;
+    if (!showProgressInputs || !el) {
+      return;
+    }
+    const handleNativeChange = () => {
+      flushPendingSliderCommit();
+    };
+    el.addEventListener('change', handleNativeChange);
+    return () => {
+      el.removeEventListener('change', handleNativeChange);
+      if (hasPendingSliderCommitRef.current) {
+        flushPendingSliderCommit();
+      }
+    };
+  }, [showProgressInputs, flushPendingSliderCommit]);
+
+  const effectiveProgress: ReadingProgress | null =
+    book.reading.progress ??
+    (book.reading.status === 'reading'
+      ? { unit: 'percentage', value: 0 }
+      : book.reading.status === 'read'
+        ? { unit: 'percentage', value: 100 }
+        : null);
+  const formattedProgress = formatReadingProgress(effectiveProgress);
+  const computedPct = computeProgressPercentage(effectiveProgress, book.pageCount);
+  const committedSummaryText = formattedProgress
+    ? `${formattedProgress}${
+        effectiveProgress?.unit !== 'percentage' && computedPct !== null
+          ? ` (${computedPct}%)`
+          : ''
+      }`
+    : null;
+  const summaryDisplay = dragSummaryText ?? committedSummaryText;
+
+  useLayoutEffect(() => {
+    if (summaryTextRef.current && summaryDisplay) {
+      summaryTextRef.current.textContent = summaryDisplay;
+    }
+  }, [summaryDisplay]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const parsed = Number.parseInt(e.target.value, 10);
     const nextPct = Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(100, parsed));
-    setSliderValue(nextPct);
-    setProgressError(null);
+    draftSliderPctRef.current = nextPct;
 
-    const total = parseOptionalInt(totalPagesText);
-    if (total !== null && !Number.isNaN(total) && total > 0) {
-      setPageText(nextPct === 0 ? '0' : String(Math.round((nextPct / 100) * total)));
+    const nextPageText = computeSyncedPageText(nextPct, totalPagesTextRef.current);
+
+    sliderInputRef.current?.setAttribute('aria-valuetext', `${nextPct}%`);
+    if (sliderValueTextRef.current) {
+      sliderValueTextRef.current.textContent = `${nextPct}%`;
+    }
+    if (summaryTextRef.current) {
+      summaryTextRef.current.textContent = `${nextPct}%`;
+    }
+    if (nextPageText !== null && pageInputRef.current) {
+      pageInputRef.current.value = nextPageText;
     }
 
-    if (nextPct === 100 && isDraggingSliderRef.current) {
-      pendingSliderPctRef.current = 100;
+    if (isDraggingSliderRef.current) {
+      hasPendingSliderCommitRef.current = true;
+      const nextPreviewStatus = derivePreviewStatus(book.reading.status, nextPct);
+      if (nextPreviewStatus !== displayedStatus || summaryDisplay === null) {
+        setSliderValue(nextPct);
+        if (nextPageText !== null) {
+          setPageText(nextPageText);
+        }
+        setDragPreviewStatus(nextPreviewStatus);
+        setDragSummaryText(`${nextPct}%`);
+        if (progressError !== null) {
+          setProgressError(null);
+        }
+      }
       return;
     }
-    pendingSliderPctRef.current = null;
-    commitSliderPercentage(nextPct);
-  };
 
-  const flushPendingSliderDrag = () => {
-    isDraggingSliderRef.current = false;
-    if (pendingSliderPctRef.current !== null) {
-      const pct = pendingSliderPctRef.current;
-      pendingSliderPctRef.current = null;
-      commitSliderPercentage(pct);
+    hasPendingSliderCommitRef.current = false;
+    setSliderValue(nextPct);
+    if (nextPageText !== null) {
+      setPageText(nextPageText);
     }
+    setDragPreviewStatus(null);
+    setDragSummaryText(null);
+    setProgressError(null);
+    commitSliderPercentage(nextPct);
   };
 
   const handlePageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -154,6 +308,7 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
 
     if (raw.trim() === '') {
       setSliderValue(0);
+      draftSliderPctRef.current = 0;
       libraryService.updateReadingProgress(book.id, null);
       onProgressCommitted?.();
       return;
@@ -177,7 +332,9 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
     }
 
     if (total !== null && total > 0) {
-      setSliderValue(Math.min(100, Math.round((current / total) * 100)));
+      const nextPct = computeProgressPercentage({ unit: 'page', current, total }) ?? 0;
+      setSliderValue(nextPct);
+      draftSliderPctRef.current = nextPct;
     }
 
     try {
@@ -228,7 +385,9 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
           setProgressError('Invalid reading progress: page current cannot exceed total');
           return;
         }
-        setSliderValue(Math.min(100, Math.round((current / total) * 100)));
+        const nextPct = computeProgressPercentage({ unit: 'page', current, total }) ?? 0;
+        setSliderValue(nextPct);
+        draftSliderPctRef.current = nextPct;
         try {
           libraryService.updateReadingProgress(book.id, { unit: 'page', current, total });
           onProgressCommitted?.();
@@ -250,16 +409,6 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
     }
   };
 
-  const effectiveProgress: ReadingProgress | null =
-    book.reading.progress ??
-    (book.reading.status === 'reading' ? { unit: 'percentage', value: 0 } : null);
-  const formattedProgress = formatReadingProgress(effectiveProgress);
-  const computedPct = computeProgressPercentage(effectiveProgress, book.pageCount);
-  const showProgressInputs =
-    alwaysShowProgressInputs ||
-    book.reading.status === 'reading' ||
-    book.reading.status === 'dnf';
-
   return (
     <section
       className="theme-card space-y-3 p-3.5"
@@ -270,27 +419,27 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
           <BookOpenCheck className="h-4 w-4" />
           <span>Reading</span>
         </div>
-        {formattedProgress && (
+        {summaryDisplay && (
           <span
+            ref={summaryTextRef}
             className="type-caption font-semibold tabular-nums text-[var(--theme-text-primary)]"
             data-testid="reading-progress-summary"
-          >
-            {formattedProgress}
-            {effectiveProgress?.unit !== 'percentage' && computedPct !== null
-              ? ` (${computedPct}%)`
-              : ''}
-          </span>
+          />
         )}
       </div>
 
       <div className="grid grid-cols-4 gap-1.5">
         {READING_STATUSES.map((status) => {
-          const isActive = book.reading.status === status;
+          const isActive = displayedStatus === status;
           return (
             <button
               key={status}
               type="button"
               onClick={() => {
+                isDraggingSliderRef.current = false;
+                hasPendingSliderCommitRef.current = false;
+                setDragPreviewStatus(null);
+                setDragSummaryText(null);
                 setProgressError(null);
                 libraryService.setReadingStatus(book.id, status);
                 onProgressCommitted?.();
@@ -315,47 +464,32 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
             <div className="type-caption flex items-center justify-between font-medium text-[var(--theme-text-secondary)]">
               <span>Progress</span>
               <span
+                ref={sliderValueTextRef}
                 className="font-semibold tabular-nums text-[var(--theme-text-primary)]"
                 data-testid="progress-slider-value"
-              >
-                {sliderValue}%
-              </span>
+              />
             </div>
-            {progressBarVariant === 'xp-segmented' ? (
-              <div className="theme-xp-bar h-2 w-full" aria-hidden="true">
-                <div
-                  className="h-full transition-all"
-                  style={{
-                    width: `${sliderValue}%`,
-                    backgroundImage:
-                      'repeating-linear-gradient(90deg, var(--theme-accent-primary) 0px, var(--theme-accent-primary) 8px, transparent 8px, transparent 10px)',
-                  }}
-                />
-              </div>
-            ) : (
-              <div
-                className="h-1.5 w-full overflow-hidden rounded-full border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]"
-                aria-hidden="true"
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--theme-accent-primary)] transition-all"
-                  style={{ width: `${sliderValue}%` }}
-                />
-              </div>
-            )}
             <input
+              ref={sliderInputRef}
               type="range"
               min={0}
               max={100}
               step={1}
-              value={sliderValue}
+              defaultValue={sliderValue}
               onPointerDown={() => {
                 isDraggingSliderRef.current = true;
+                hasPendingSliderCommitRef.current = false;
+              }}
+              onTouchStart={() => {
+                isDraggingSliderRef.current = true;
+                hasPendingSliderCommitRef.current = false;
               }}
               onChange={handleSliderChange}
-              onPointerUp={flushPendingSliderDrag}
-              onPointerCancel={flushPendingSliderDrag}
-              onBlur={flushPendingSliderDrag}
+              onPointerUp={flushPendingSliderCommit}
+              onPointerCancel={flushPendingSliderCommit}
+              onTouchEnd={flushPendingSliderCommit}
+              onTouchCancel={flushPendingSliderCommit}
+              onBlur={flushPendingSliderCommit}
               aria-label="Reading progress percentage"
               aria-valuetext={`${sliderValue}%`}
               data-testid="progress-slider"
@@ -371,6 +505,7 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
               Page
             </label>
             <input
+              ref={pageInputRef}
               id="progress-page-input"
               type="number"
               min={0}

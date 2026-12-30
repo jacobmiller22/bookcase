@@ -380,7 +380,12 @@ export function addBookToLibrary(
 
   let reading = createDefaultReadingState();
   if (params.initialReading?.status && params.initialReading.status !== 'unread') {
-    reading = transitionReadingStatus(reading, params.initialReading.status, params.now);
+    reading = transitionReadingStatus(
+      reading,
+      params.initialReading.status,
+      params.now,
+      pageCount,
+    );
   }
   if (params.initialReading?.progress !== undefined && params.initialReading.progress !== null) {
     reading = applyReadingProgress(reading, params.initialReading.progress, params.now, pageCount);
@@ -416,7 +421,12 @@ export function setBookReadingStatus(
   },
 ): Library {
   const book = findBookOrThrow(library, params.bookId);
-  const nextReading = transitionReadingStatus(book.reading, params.status, params.now);
+  const nextReading = transitionReadingStatus(
+    book.reading,
+    params.status,
+    params.now,
+    book.pageCount,
+  );
 
   return {
     ...library,
