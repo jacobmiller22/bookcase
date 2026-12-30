@@ -10,3 +10,14 @@ playwright/.cache/
 .wrangler
 .cloudflare
 .dev.vars*
+
+# Terraform
+infra/**/.terraform/
+infra/**/*.tfstate
+infra/**/*.tfstate.*
+infra/**/*.tfvars
+!infra/**/*.tfvars.example
+infra/**/crash.log
+infra/**/crash.*.log
+infra/**/override.tf
+infra/**/override.tf.json
