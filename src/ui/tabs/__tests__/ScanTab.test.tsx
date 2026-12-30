@@ -163,6 +163,11 @@ describe('ScanTab', () => {
     await waitFor(() => {
       expect(startMock).toHaveBeenCalledTimes(1);
     });
+    expect(screen.getByTestId('scan-mode-toggle')).toBeTruthy();
+    expect(screen.getByTestId('scan-mode-view').textContent).toContain('View');
+    expect(screen.getByTestId('scan-mode-view').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('scan-mode-import').textContent).toContain('Auto Add');
+    expect(screen.getByTestId('scan-mode-import').getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('camera-toggle-button').textContent).toContain('Stop Scanning');
     expect(screen.queryByText(/Scan ISBN/i)).toBeNull();
     expect(screen.queryByText(/100% on-device/i)).toBeNull();
@@ -210,7 +215,172 @@ describe('ScanTab', () => {
     });
   });
 
-  it('transitions to scanned book summary with View, Organize, and Scan another actions', async () => {
+  it('defaults to View mode: previews scanned book with metadata and Add to Library without mutating library', async () => {
+    const { container, getCallbacks, libraryService, startMock } = createTestHarness();
+    const onShowToast = vi.fn();
+    const onOpenBookDetail = vi.fn();
+    const onOrganizeBook = vi.fn();
+
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={onShowToast}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={onOpenBookDetail}
+          onOrganizeBook={onOrganizeBook}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
+    expect((screen.getByTestId('scan-mode-view') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('scan-mode-import') as HTMLButtonElement).disabled).toBe(false);
+
+    getCallbacks()!.onBarcode('9781449373320');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
+    });
+
+    expect((screen.getByTestId('scan-mode-view') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('scan-mode-import') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('scan-mode-import'));
+    expect(screen.getByTestId('scan-mode-view').getAttribute('aria-pressed')).toBe('true');
+
+    expect(libraryService.getLibrary().books).toHaveLength(0);
+    expect(onShowToast).not.toHaveBeenCalled();
+    expect(screen.getByTestId('scan-result-isbn').textContent).toContain('9781449373320');
+    expect(screen.getByTestId('scan-result-title').textContent).toBe(
+      'Designing Data-Intensive Applications',
+    );
+    expect(screen.getByTestId('scan-result-author').textContent).toBe('Martin Kleppmann');
+    expect(screen.getByTestId('scan-result-meta').textContent).toBe('2017 · 616 pages');
+    expect(screen.getByTestId('scan-result-add-button').textContent).toContain('Add to Library');
+    expect(screen.queryByTestId('scan-result-view-button')).toBeNull();
+    expect(screen.queryByTestId('scan-result-organize-button')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('scan-result-add-button'));
+
+    await waitFor(() => {
+      expect(libraryService.getLibrary().books).toHaveLength(1);
+    });
+    expect(onShowToast).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('scan-result-view-button')).toBeTruthy();
+    expect(screen.getByTestId('scan-result-organize-button')).toBeTruthy();
+    expect((screen.getByTestId('scan-mode-view') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('scan-mode-import') as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId('scan-result-view-button'));
+    expect(onOpenBookDetail).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('scan-result-organize-button'));
+    expect(onOrganizeBook).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('scan-result-scan-another-button'));
+    await waitFor(() => {
+      expect(startMock).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByTestId('scan-result-summary')).toBeNull();
+    expect((screen.getByTestId('scan-mode-view') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('scan-mode-import') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('shows owned badge and View in Library in View mode without forcing duplicate sheet, and allows Add to Library duplicate flow', async () => {
+    const { container, getCallbacks, libraryService } = createTestHarness();
+    await libraryService.scanIsbn('9781449373320');
+    const existingId = libraryService.getLibrary().books[0]!.id;
+
+    const onOpenDuplicate = vi.fn();
+    const onOpenBookDetail = vi.fn();
+
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={onOpenDuplicate}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={onOpenBookDetail}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
+    getCallbacks()!.onBarcode('9781449373320');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
+    });
+
+    expect(onOpenDuplicate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('scan-result-owned-badge').textContent).toContain(
+      'In library · Unorganized',
+    );
+
+    fireEvent.click(screen.getByTestId('scan-result-view-existing-button'));
+    expect(onOpenBookDetail).toHaveBeenCalledWith(existingId);
+
+    fireEvent.click(screen.getByTestId('scan-result-add-button'));
+    expect(onOpenDuplicate).toHaveBeenCalledTimes(1);
+
+    const addAnother = onOpenDuplicate.mock.calls[0]![2] as () => void;
+    addAnother();
+
+    await waitFor(() => {
+      expect(libraryService.getLibrary().books).toHaveLength(2);
+    });
+  });
+
+  it('shows inline lookup miss in View mode with Add Manually and Scan another without auto-opening ManualBookSheet', async () => {
+    const { container, getCallbacks } = createTestHarness();
+    const onOpenManualBook = vi.fn();
+
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={onOpenManualBook}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getCallbacks()).not.toBeNull();
+    });
+
+    getCallbacks()!.onBarcode('9780306406157');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scan-lookup-miss')).toBeTruthy();
+    });
+
+    expect((screen.getByTestId('scan-mode-view') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('scan-mode-import') as HTMLButtonElement).disabled).toBe(true);
+    expect(onOpenManualBook).not.toHaveBeenCalled();
+    expect(screen.getByTestId('scan-lookup-miss').textContent).toContain('9780306406157');
+
+    fireEvent.click(screen.getByTestId('scan-lookup-miss-manual-button'));
+    expect(onOpenManualBook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialIsbn: '9780306406157',
+      }),
+    );
+  });
+
+  it('switches to Auto Add mode without restarting camera and auto-adds scanned books', async () => {
     const { container, getCallbacks, startMock } = createTestHarness();
     const onOpenBookDetail = vi.fn();
     const onOrganizeBook = vi.fn();
@@ -232,12 +402,18 @@ describe('ScanTab', () => {
       expect(getCallbacks()).not.toBeNull();
     });
 
+    fireEvent.click(screen.getByTestId('scan-mode-import'));
+    expect(screen.getByTestId('scan-mode-import').getAttribute('aria-pressed')).toBe('true');
+    expect(startMock).toHaveBeenCalledTimes(1);
+
     getCallbacks()!.onBarcode('9781449373320');
 
     await waitFor(() => {
       expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
     });
 
+    expect((screen.getByTestId('scan-mode-view') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('scan-mode-import') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId('scan-result-isbn').textContent).toContain('9781449373320');
     expect(screen.getByTestId('scan-result-title').textContent).toBe(
       'Designing Data-Intensive Applications',
@@ -283,6 +459,7 @@ describe('ScanTab', () => {
       expect(getCallbacks()).not.toBeNull();
     });
 
+    fireEvent.click(screen.getByTestId('scan-mode-import'));
     getCallbacks()!.onBarcode('9781449373320');
     await waitFor(() => {
       expect(screen.getByTestId('scan-result-summary')).toBeTruthy();
@@ -295,7 +472,7 @@ describe('ScanTab', () => {
     });
   });
 
-  it('opens + ISBN sheet, shows validation error on invalid ISBN, and ingests valid ISBN', async () => {
+  it('opens + ISBN sheet, shows validation error on invalid ISBN, and ingests valid ISBN in Auto Add mode', async () => {
     const { container, getCallbacks, stopMock } = createTestHarness();
     render(
       <AppProvider container={container}>
@@ -314,6 +491,7 @@ describe('ScanTab', () => {
       expect(getCallbacks()).not.toBeNull();
     });
 
+    fireEvent.click(screen.getByTestId('scan-mode-import'));
     fireEvent.click(screen.getByTestId('open-manual-isbn-button'));
     expect(stopMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('manual-isbn-sheet')).toBeTruthy();

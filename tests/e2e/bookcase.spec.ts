@@ -103,6 +103,14 @@ async function lookupManualIsbn(page: Page, isbn: string) {
   await page.getByTestId('manual-isbn-submit').click();
 }
 
+async function importManualIsbn(page: Page, isbn: string) {
+  const importButton = page.getByTestId('scan-mode-import');
+  if ((await importButton.getAttribute('aria-pressed')) !== 'true') {
+    await importButton.click();
+  }
+  await lookupManualIsbn(page, isbn);
+}
+
 async function openCaseManage(page: Page, caseName: string) {
   await page
     .getByTestId('shelf-case-switcher')
@@ -150,12 +158,12 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('shelves-list')).toContainText('Top Shelf');
     await expect(page.getByTestId('shelves-list')).toContainText('Second Shelf');
 
-    // 2. Manual ISBN entry in Scan tab -> instant capture into Unorganized + toast "Place on Shelf" moves it to Shelf (#1)
+    // 2. Manual ISBN entry in Scan tab (Import mode) -> instant capture into Unorganized + toast "Organize" moves it to Shelf (#1)
     await navigateViaSidebar(page, 'sidebar-nav-scan');
     await expect(
       page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
     ).toBeVisible();
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
 
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
@@ -177,9 +185,9 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     );
     await expect(page.getByTestId('shelves-list')).toContainText('#1');
 
-    // 3. Re-entering same ISBN -> Duplicate Warning displays current Case > Shelf location -> clicking "Add Another Copy" adds copy #2
+    // 3. Re-entering same ISBN in Import mode -> Duplicate Warning displays current Case > Shelf location -> clicking "Add Another Copy" adds copy #2
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
 
     await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
     await expect(page.getByTestId('duplicate-locations-list')).toContainText(
@@ -401,7 +409,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 2. Scan a book -> Unorganized pill appears in the bookcase selector strip
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText('Unorganized');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
@@ -707,7 +715,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     });
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText('Cover Cache Test Book');
 
     await navigateViaSidebar(page, 'sidebar-nav-library');
@@ -790,7 +798,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.goto('/');
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -909,7 +917,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
 
     // 2. Scan ISBN_1 and place directly into Nightstand
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -942,7 +950,7 @@ test.describe('Bookcase V0 iPhone E2E', () => {
       .click();
 
     await navigateViaSidebar(page, 'sidebar-nav-scan');
-    await lookupManualIsbn(page, ISBN_1);
+    await importManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
     await expect(page.getByTestId('duplicate-locations-list')).toContainText(
       'Nightstand · #1',
@@ -1060,8 +1068,8 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await page.getByTestId('manual-save-unorganized').click();
     await expect(page.getByTestId('toast-banner')).toContainText('Clean Architecture');
 
-    // 4. Enter ISBN_1 in ScanTab, then tap + right from ScanTab -> Log Reading Progress
-    await lookupManualIsbn(page, ISBN_1);
+    // 4. Enter ISBN_1 in ScanTab (Import mode), then tap + right from ScanTab -> Log Reading Progress
+    await importManualIsbn(page, ISBN_1);
     await expect(page.getByTestId('toast-banner')).toContainText(
       'Designing Data-Intensive Applications',
     );
@@ -1149,6 +1157,19 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(page.getByTestId('manual-isbn-form')).toHaveCount(0);
     await expect(page.getByTestId('open-manual-isbn-button')).toBeVisible();
 
+    // Scan mode button group defaults to View mode
+    await expect(page.getByTestId('scan-mode-toggle')).toBeVisible();
+    await expect(page.getByTestId('scan-mode-view')).toHaveText('View');
+    await expect(page.getByTestId('scan-mode-view')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('scan-mode-import')).toHaveText('Auto Add');
+    await expect(page.getByTestId('scan-mode-import')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
     // Shorter viewfinder with barcode guide SVG inside and auto-started scanning
     const viewfinder = page.getByTestId('scanner-viewfinder');
     await expect(viewfinder).toBeVisible();
@@ -1164,23 +1185,31 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     expect(vfBox!.width / vfBox!.height).toBeGreaterThan(1.55);
     const liveStageBox = await page.getByTestId('scan-stage').boundingBox();
 
-    // Lookup via + ISBN sheet -> transitions to scan-result-summary
+    // 1. View mode (default): lookup via + ISBN sheet previews book without adding to library
     await lookupManualIsbn(page, ISBN_1);
 
     const summary = page.getByTestId('scan-result-summary');
     await expect(summary).toBeVisible();
     await expect
-      .poll(async () => {
-        const box = await summary.boundingBox();
-        return box ? Math.abs(liveStageBox!.height - box.height) : Infinity;
-      })
+      .poll(
+        async () => {
+          const box = await summary.boundingBox();
+          return box ? Math.abs(liveStageBox!.height - box.height) : Infinity;
+        },
+        { timeout: 15_000 },
+      )
       .toBeLessThanOrEqual(1);
     await expect(page.getByTestId('scanner-viewfinder')).toHaveCount(0);
+    await expect(page.getByTestId('toast-banner')).toHaveCount(0);
     await expect(page.getByTestId('scan-result-isbn')).toContainText(ISBN_1);
     await expect(page.getByTestId('scan-result-title')).toHaveText(
       'Designing Data-Intensive Applications',
     );
     await expect(page.getByTestId('scan-result-author')).toHaveText('Martin Kleppmann');
+    await expect(page.getByTestId('scan-result-meta')).toHaveText('2017 · 616 pages');
+    await expect(page.getByTestId('scan-result-add-button')).toHaveText('Add to Library');
+    await expect(page.getByTestId('scan-mode-view')).toBeDisabled();
+    await expect(page.getByTestId('scan-mode-import')).toBeDisabled();
 
     const titleBox = await page.getByTestId('scan-result-title').boundingBox();
     const coverBox = await page.getByTestId('scan-result-cover').boundingBox();
@@ -1193,6 +1222,14 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     await expect(scanBook3d).toHaveAttribute('data-pose', 'angled');
     await scanBook3d.click();
     await expect(scanBook3d).toHaveAttribute('data-pose', 'spine');
+
+    // Click Add to Library -> adds book, shows toast, and reveals View + Organize + Scan another
+    await page.getByTestId('scan-result-add-button').click();
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+    await expect(page.getByTestId('scan-mode-view')).toBeDisabled();
+    await expect(page.getByTestId('scan-mode-import')).toBeDisabled();
 
     // View button opens BookDetailSheet with interactive Book3D
     await page.getByTestId('scan-result-view-button').click();
@@ -1225,10 +1262,58 @@ test.describe('Bookcase V0 iPhone E2E', () => {
     // Scan another resets summary back to viewfinder and restarts scanning
     await page.getByTestId('scan-result-scan-another-button').click();
     await expect(page.getByTestId('scan-result-summary')).toHaveCount(0);
+    await expect(page.getByTestId('scan-mode-view')).toBeEnabled();
+    await expect(page.getByTestId('scan-mode-import')).toBeEnabled();
     await expect(page.getByTestId('scanner-viewfinder')).toBeVisible();
     await expect(
       page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
     ).toHaveText('Stop Scanning');
+
+    // 2. Re-scanning an already-owned book in View mode shows owned badge + View in Library + Add to Library without DuplicateBookSheet
+    await lookupManualIsbn(page, ISBN_1);
+    await expect(page.getByTestId('scan-result-summary')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('duplicate-book-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('scan-result-owned-badge')).toContainText(
+      'In library · Living Room › Top Shelf',
+    );
+    await expect(page.getByTestId('scan-result-view-existing-button')).toBeVisible();
+    await expect(page.getByTestId('scan-result-add-button')).toBeVisible();
+
+    await page.getByTestId('scan-result-scan-another-button').click();
+    await expect(page.getByTestId('scanner-viewfinder')).toBeVisible();
+
+    // 3. Switch to Import mode: keeps camera running, persists across Library navigation, and auto-adds/prompts duplicate on scan
+    await page.getByTestId('scan-mode-import').click();
+    await expect(page.getByTestId('scan-mode-import')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(
+      page.getByTestId('scanner-viewfinder').getByTestId('camera-toggle-button'),
+    ).toHaveText('Stop Scanning');
+
+    await navigateViaSidebar(page, 'sidebar-nav-library');
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
+    await expect(page.getByTestId('scan-mode-import')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await lookupManualIsbn(page, ISBN_1);
+    await expect(page.getByTestId('duplicate-book-sheet')).toBeVisible();
+    await page.getByTestId('duplicate-add-another').click();
+    await expect(page.getByTestId('scan-result-summary')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Designing Data-Intensive Applications',
+    );
+
+    // 4. Reload resets scan mode back to View mode default
+    await page.reload();
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
+    await expect(page.getByTestId('scan-mode-view')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });
 
@@ -2470,8 +2555,8 @@ test.describe('Theme Switching E2E', () => {
     await page.goto('/');
     await navigateViaSidebar(page, 'sidebar-nav-scan');
 
-    // 1. Open Library misses 9781335003232, isbn.io resolves it cleanly
-    await lookupManualIsbn(page, ISBN_IO_ONLY);
+    // 1. Open Library misses 9781335003232, isbn.io resolves it cleanly in Auto Add mode
+    await importManualIsbn(page, ISBN_IO_ONLY);
     await expect(page.getByTestId('manual-book-sheet')).toHaveCount(0);
     await expect(page.getByTestId('scan-result-summary')).toBeVisible();
     await expect(page.getByTestId('scan-result-title')).toHaveText(

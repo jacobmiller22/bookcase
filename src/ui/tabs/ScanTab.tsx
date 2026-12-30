@@ -9,6 +9,7 @@ import {
   Eye,
   FolderInput,
   BookPlus,
+  ArrowDownToLine,
 } from 'lucide-react';
 import {
   useBarcodeScanner,
@@ -19,7 +20,8 @@ import {
 } from '../../composition/AppContext';
 import { getThemeVisuals } from '../themes/themeVisuals';
 import { normalizeIsbn } from '../../domain/isbn';
-import type { BookLocationSummary, LibraryBook } from '../../domain/models';
+import { formatBookLocation } from '../../domain/libraryOperations';
+import type { BookLocationSummary, CatalogBook, LibraryBook } from '../../domain/models';
 import type {
   BarcodeScanCandidate,
   ScannerError,
@@ -28,7 +30,11 @@ import type {
 import { Book3D } from '../components/Book3D';
 import { BottomSheet } from '../components/BottomSheet';
 
+export type ScanMode = 'view' | 'import';
+
 interface ScanTabProps {
+  scanMode?: ScanMode;
+  onScanModeChange?: (mode: ScanMode) => void;
   isScannerPaused: boolean;
   onShowToast: (message: string, bookId?: string) => void;
   onOpenDuplicate: (
@@ -118,6 +124,8 @@ function captureVideoFrame(video: HTMLVideoElement | null): string | null {
 }
 
 export const ScanTab: React.FC<ScanTabProps> = ({
+  scanMode,
+  onScanModeChange,
   isScannerPaused,
   onShowToast,
   onOpenDuplicate,
@@ -132,6 +140,19 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const themeId = useThemeId();
   const themeVisuals = getThemeVisuals(themeId);
   const isPixelHud = themeVisuals.scannerReticle === 'pixel-hud';
+
+  const [internalScanMode, setInternalScanMode] = useState<ScanMode>('view');
+  const activeScanMode = scanMode ?? internalScanMode;
+  const handleScanModeChange = useCallback(
+    (mode: ScanMode) => {
+      if (onScanModeChange) {
+        onScanModeChange(mode);
+      } else {
+        setInternalScanMode(mode);
+      }
+    },
+    [onScanModeChange],
+  );
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
@@ -155,11 +176,28 @@ export const ScanTab: React.FC<ScanTabProps> = ({
     useState<BarcodeScanCandidate | null>(null);
   const [scannedBookId, setScannedBookId] = useState<string | null>(null);
   const [scannedIsbn, setScannedIsbn] = useState<string | null>(null);
+  const [previewedBook, setPreviewedBook] = useState<CatalogBook | null>(null);
+  const [lookupMiss, setLookupMiss] = useState<{
+    isbn13: string;
+    reason: 'not_found' | 'offline_or_error';
+    message?: string;
+  } | null>(null);
 
   const scannedSummary = scannedBookId
     ? libraryService.getBookLocation(scannedBookId)
     : null;
   const scannedBook = scannedSummary?.book ?? null;
+  const displayedBook = scannedBook ?? previewedBook;
+  const isModeToggleDisabled = Boolean(displayedBook || lookupMiss || isLookingUp);
+  const previewedExistingMatches =
+    !scannedBook && previewedBook
+      ? libraryService.findDuplicateMatches({
+          isbn13: previewedBook.isbn13,
+          isbn10: previewedBook.isbn10,
+          title: previewedBook.title,
+          authors: previewedBook.authors,
+        })
+      : [];
 
   useEffect(() => {
     if (scannedBookId !== null && !scannedBook) {
@@ -192,9 +230,14 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const processIsbn = useCallback(
     async (
       rawCode: string,
-      options: { allowDuplicate?: boolean; source: 'camera' | 'manual' },
+      options: {
+        allowDuplicate?: boolean;
+        source: 'camera' | 'manual';
+        modeOverride?: ScanMode;
+      },
     ) => {
-      const { allowDuplicate = false, source } = options;
+      const { allowDuplicate = false, source, modeOverride } = options;
+      const effectiveMode = modeOverride ?? activeScanMode;
 
       if (source === 'camera') {
         if (isPausedRef.current || isProcessingRef.current) {
@@ -219,6 +262,54 @@ export const ScanTab: React.FC<ScanTabProps> = ({
       }
 
       try {
+        if (effectiveMode === 'view') {
+          const result = await libraryService.lookupIsbn(rawCode);
+          if (result.status === 'invalid_isbn') {
+            if (source === 'camera') {
+              setCapturedFrameUrl(null);
+              setDetectedIsbn(null);
+              setScanStatusMessage(null);
+            } else {
+              setManualError(`"${result.rawCode}" is not a valid ISBN-10 or ISBN-13.`);
+            }
+            return;
+          }
+
+          if (result.status === 'not_found' || result.status === 'offline_or_error') {
+            setCapturedFrameUrl(null);
+            setDetectedIsbn(null);
+            setScanStatusMessage(null);
+            setLowConfidenceCandidate(null);
+            setScannedBookId(null);
+            setPreviewedBook(null);
+            setLookupMiss({
+              isbn13: result.isbn13,
+              reason: result.status,
+              message: result.status === 'offline_or_error' ? result.message : undefined,
+            });
+            if (source === 'manual') {
+              setIsManualIsbnOpen(false);
+            }
+            return;
+          }
+
+          const resolvedIsbn =
+            result.catalogBook.isbn13 ?? normalizeIsbn(rawCode)?.isbn13 ?? rawCode;
+          setScannedBookId(null);
+          setPreviewedBook(result.catalogBook);
+          setLookupMiss(null);
+          setScannedIsbn(resolvedIsbn);
+          setCapturedFrameUrl(null);
+          setDetectedIsbn(null);
+          setScanStatusMessage(null);
+          setLowConfidenceCandidate(null);
+          if (source === 'manual') {
+            setManualIsbn('');
+            setIsManualIsbnOpen(false);
+          }
+          return;
+        }
+
         const result = await libraryService.scanIsbn(rawCode, { allowDuplicate });
         if (result.status === 'invalid_isbn') {
           if (source === 'camera') {
@@ -236,12 +327,18 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           setDetectedIsbn(null);
           setScanStatusMessage(null);
           setLowConfidenceCandidate(null);
+          setPreviewedBook(null);
+          setLookupMiss(null);
           if (source === 'manual') {
             setIsManualIsbnOpen(false);
           }
           const title = result.matches[0]?.book.title ?? `ISBN ${result.isbn13}`;
           onOpenDuplicate(title, result.matches, () => {
-            void processIsbn(result.isbn13, { allowDuplicate: true, source: 'manual' });
+            void processIsbn(result.isbn13, {
+              allowDuplicate: true,
+              source: 'manual',
+              modeOverride: 'import',
+            });
           });
           return;
         }
@@ -250,6 +347,8 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           setDetectedIsbn(null);
           setScanStatusMessage(null);
           setLowConfidenceCandidate(null);
+          setPreviewedBook(null);
+          setLookupMiss(null);
           if (source === 'manual') {
             setIsManualIsbnOpen(false);
           }
@@ -265,6 +364,8 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         if (result.status === 'ingested') {
           const resolvedIsbn =
             result.book.isbn13 ?? normalizeIsbn(rawCode)?.isbn13 ?? rawCode;
+          setPreviewedBook(null);
+          setLookupMiss(null);
           setScannedBookId(result.book.id);
           setScannedIsbn(resolvedIsbn);
           setCapturedFrameUrl(null);
@@ -287,8 +388,48 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         }
       }
     },
-    [haptics, libraryService, onOpenDuplicate, onOpenManualBook, onShowToast, stopCamera],
+    [
+      activeScanMode,
+      haptics,
+      libraryService,
+      onOpenDuplicate,
+      onOpenManualBook,
+      onShowToast,
+      stopCamera,
+    ],
   );
+
+  const handleAddPreviewedToLibrary = useCallback(() => {
+    if (!previewedBook) {
+      return;
+    }
+    const res = libraryService.ingestCatalogBook(previewedBook);
+    if (res.status === 'duplicate') {
+      haptics.triggerScanWarning();
+      onOpenDuplicate(previewedBook.title, res.matches, () => {
+        const forced = libraryService.ingestCatalogBook(previewedBook, {
+          allowDuplicate: true,
+        });
+        if (forced.status === 'ingested') {
+          setScannedBookId(forced.book.id);
+          setScannedIsbn(forced.book.isbn13 ?? previewedBook.isbn13 ?? scannedIsbn);
+          setPreviewedBook(null);
+          onShowToast(
+            `Added "${forced.book.title}" to ${libraryService.getDefaultCaseName()}`,
+            forced.book.id,
+          );
+        }
+      });
+      return;
+    }
+    setScannedBookId(res.book.id);
+    setScannedIsbn(res.book.isbn13 ?? previewedBook.isbn13 ?? scannedIsbn);
+    setPreviewedBook(null);
+    onShowToast(
+      `Added "${res.book.title}" to ${libraryService.getDefaultCaseName()}`,
+      res.book.id,
+    );
+  }, [haptics, libraryService, onOpenDuplicate, onShowToast, previewedBook, scannedIsbn]);
 
   const handleCameraBarcodeRef = useRef<(rawValue: string) => void>(() => {});
   useEffect(() => {
@@ -328,6 +469,8 @@ export const ScanTab: React.FC<ScanTabProps> = ({
     setLowConfidenceCandidate(null);
     setScannedBookId(null);
     setScannedIsbn(null);
+    setPreviewedBook(null);
+    setLookupMiss(null);
 
     let didError = false;
     try {
@@ -425,9 +568,50 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   return (
     <div className="space-y-4 p-4" data-testid="scan-tab">
       <div
+        role="group"
+        aria-label="Scan mode"
+        aria-disabled={isModeToggleDisabled}
+        data-testid="scan-mode-toggle"
+        className={`grid grid-cols-2 gap-1 rounded-[var(--theme-radius-panel)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] p-1 transition-opacity ${
+          isModeToggleDisabled ? 'opacity-50' : ''
+        }`}
+      >
+        <button
+          type="button"
+          disabled={isModeToggleDisabled}
+          onClick={() => handleScanModeChange('view')}
+          data-testid="scan-mode-view"
+          aria-pressed={activeScanMode === 'view'}
+          className={`type-control-sm flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] border px-3 transition-colors disabled:cursor-not-allowed ${
+            activeScanMode === 'view'
+              ? 'border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)] shadow-[var(--theme-shadow-button)]'
+              : 'border-transparent bg-transparent text-[var(--theme-text-secondary)] enabled:hover:text-[var(--theme-text-primary)]'
+          }`}
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span>View</span>
+        </button>
+        <button
+          type="button"
+          disabled={isModeToggleDisabled}
+          onClick={() => handleScanModeChange('import')}
+          data-testid="scan-mode-import"
+          aria-pressed={activeScanMode === 'import'}
+          className={`type-control-sm flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] border px-3 transition-colors disabled:cursor-not-allowed ${
+            activeScanMode === 'import'
+              ? 'border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)] shadow-[var(--theme-shadow-button)]'
+              : 'border-transparent bg-transparent text-[var(--theme-text-secondary)] enabled:hover:text-[var(--theme-text-primary)]'
+          }`}
+        >
+          <ArrowDownToLine className="h-3.5 w-3.5" />
+          <span>Auto Add</span>
+        </button>
+      </div>
+
+      <div
         data-testid="scan-stage"
         className={
-          scannedBook
+          displayedBook || lookupMiss
             ? 'relative w-full'
             : 'relative h-[196px] w-full overflow-hidden rounded-[var(--theme-radius-panel)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]'
         }
@@ -439,49 +623,96 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           autoPlay
           data-testid="scanner-video"
           className={
-            !scannedBook && isScanning
+            !displayedBook && !lookupMiss && isScanning
               ? 'absolute inset-0 h-full w-full object-cover opacity-100'
               : 'pointer-events-none absolute inset-0 h-0 w-0 opacity-0'
           }
         />
 
-        {scannedBook ? (
+        {displayedBook ? (
           <div
-            className="theme-panel flex min-h-[196px] w-full items-center p-4 animate-scan-summary"
+            className="theme-panel flex min-h-[196px] w-full items-center p-3.5 animate-scan-summary"
             data-testid="scan-result-summary"
           >
             <div className="flex w-full items-center justify-between gap-4">
-              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
                 <div
-                  className={`type-mono inline-flex items-center gap-1.5 rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 ${themeVisuals.statusPillClasses.completed}`}
+                  className={`type-mono inline-flex items-center gap-1.5 rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 ${
+                    scannedBook
+                      ? themeVisuals.statusPillClasses.completed
+                      : themeVisuals.statusPillClasses.reading
+                  }`}
                   data-testid="scan-result-isbn"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>{scannedBook.isbn13 ?? scannedIsbn}</span>
+                  {scannedBook ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>{displayedBook.isbn13 ?? scannedIsbn}</span>
                 </div>
                 <h2
                   className="type-title line-clamp-3 text-[var(--theme-text-primary)]"
                   data-testid="scan-result-title"
                 >
-                  {scannedBook.title}
+                  {displayedBook.title}
                 </h2>
                 <p
                   className="type-body line-clamp-2 text-[var(--theme-text-secondary)]"
                   data-testid="scan-result-author"
                 >
-                  {scannedBook.authors.length > 0
-                    ? scannedBook.authors.join(', ')
+                  {displayedBook.authors.length > 0
+                    ? displayedBook.authors.join(', ')
                     : 'Unknown author'}
                 </p>
+                {(displayedBook.publishedYear !== null ||
+                  displayedBook.pageCount !== null) && (
+                  <p
+                    className="type-caption truncate text-[var(--theme-text-muted)]"
+                    data-testid="scan-result-meta"
+                  >
+                    {[
+                      displayedBook.publishedYear !== null
+                        ? String(displayedBook.publishedYear)
+                        : null,
+                      displayedBook.pageCount !== null
+                        ? `${displayedBook.pageCount} pages`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+                {!scannedBook && previewedExistingMatches.length > 0 && (
+                  <p
+                    className="type-caption inline-flex max-w-full items-center gap-1 truncate font-medium text-[var(--theme-status-completed)]"
+                    data-testid="scan-result-owned-badge"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      In library ·{' '}
+                      {previewedExistingMatches.length === 1
+                        ? formatBookLocation(
+                            previewedExistingMatches[0]!.location,
+                            libraryService.getDefaultCaseName(),
+                          )
+                        : `${previewedExistingMatches.length} copies`}
+                    </span>
+                  </p>
+                )}
               </div>
               <div className="shrink-0 py-2 pr-1.5" data-testid="scan-result-cover">
                 <Book3D
-                  key={scannedBook.id}
-                  coverUrl={scannedBook.coverUrl}
-                  title={scannedBook.title}
-                  authors={scannedBook.authors}
-                  pageCount={scannedBook.pageCount}
-                  publishedYear={scannedBook.publishedYear}
+                  key={
+                    scannedBook
+                      ? scannedBook.id
+                      : (previewedBook?.isbn13 ?? previewedBook?.title ?? 'preview')
+                  }
+                  coverUrl={displayedBook.coverUrl}
+                  title={displayedBook.title}
+                  authors={displayedBook.authors}
+                  pageCount={displayedBook.pageCount}
+                  publishedYear={displayedBook.publishedYear}
                   width={88}
                   defaultPose="angled"
                   interactive
@@ -489,6 +720,23 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                 />
               </div>
             </div>
+          </div>
+        ) : lookupMiss ? (
+          <div
+            className="theme-panel flex min-h-[196px] w-full flex-col items-center justify-center gap-2.5 p-4 text-center animate-scan-summary"
+            data-testid="scan-lookup-miss"
+          >
+            <AlertCircle className="h-6 w-6 text-[var(--theme-accent-primary)]" />
+            <div
+              className={`type-mono inline-flex items-center gap-1.5 rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 ${themeVisuals.statusPillClasses.unread}`}
+            >
+              <span>ISBN {lookupMiss.isbn13}</span>
+            </div>
+            <p className="type-caption max-w-xs font-medium text-[var(--theme-text-secondary)]">
+              {lookupMiss.reason === 'not_found'
+                ? `No catalog match found for ISBN ${lookupMiss.isbn13}.`
+                : 'Online book catalogs are unreachable right now.'}
+            </p>
           </div>
         ) : (
           <div className="absolute inset-0" data-testid="scanner-viewfinder">
@@ -652,37 +900,116 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         )}
       </div>
 
-      {scannedBook && (
+      {(scannedBook || previewedBook || lookupMiss) && (
         <div className="space-y-2.5" data-testid="scan-result-actions">
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => onOpenBookDetail(scannedBook.id)}
-              data-testid="scan-result-view-button"
-              className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
-            >
-              <Eye className="h-4 w-4" />
-              View
-            </button>
-            <button
-              type="button"
-              onClick={() => onOrganizeBook(scannedBook)}
-              data-testid="scan-result-organize-button"
-              className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
-            >
-              <FolderInput className="h-4 w-4" />
-              Organize
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => void startCamera()}
-            data-testid="scan-result-scan-another-button"
-            className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
-          >
-            <Camera className="h-4 w-4" />
-            Scan another
-          </button>
+          {scannedBook ? (
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenBookDetail(scannedBook.id)}
+                  data-testid="scan-result-view-button"
+                  className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
+                >
+                  <Eye className="h-4 w-4" />
+                  View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOrganizeBook(scannedBook)}
+                  data-testid="scan-result-organize-button"
+                  className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
+                >
+                  <FolderInput className="h-4 w-4" />
+                  Organize
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => void startCamera()}
+                data-testid="scan-result-scan-another-button"
+                className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
+              >
+                <Camera className="h-4 w-4" />
+                Scan another
+              </button>
+            </>
+          ) : previewedBook ? (
+            <>
+              {previewedExistingMatches.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenBookDetail(previewedExistingMatches[0]!.book.id)
+                    }
+                    data-testid="scan-result-view-existing-button"
+                    className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
+                  >
+                    <Eye className="h-4 w-4" />
+                    View in Library
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddPreviewedToLibrary}
+                    data-testid="scan-result-add-button"
+                    className="theme-button-primary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add to Library
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAddPreviewedToLibrary}
+                  data-testid="scan-result-add-button"
+                  className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add to Library
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void startCamera()}
+                data-testid="scan-result-scan-another-button"
+                className="theme-button-secondary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
+              >
+                <Camera className="h-4 w-4" />
+                Scan another
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenManualBook({
+                    initialIsbn: lookupMiss!.isbn13,
+                    reasonMessage:
+                      lookupMiss!.reason === 'not_found'
+                        ? `No catalog match found for ISBN ${lookupMiss!.isbn13}. Enter details manually.`
+                        : 'Online book catalogs are unreachable right now. Enter details manually.',
+                  })
+                }
+                data-testid="scan-lookup-miss-manual-button"
+                className="theme-button-secondary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
+              >
+                <BookPlus className="h-4 w-4" />
+                Add Manually
+              </button>
+              <button
+                type="button"
+                onClick={() => void startCamera()}
+                data-testid="scan-result-scan-another-button"
+                className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
+              >
+                <Camera className="h-4 w-4" />
+                Scan another
+              </button>
+            </>
+          )}
         </div>
       )}
 

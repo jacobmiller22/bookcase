@@ -50,6 +50,25 @@ import type { ClockPort, IdGeneratorPort } from '../ports/SystemPorts';
 
 export const DEFAULT_OWNER_ID = 'local-user';
 
+export type LookupIsbnResult =
+  | { readonly status: 'invalid_isbn'; readonly rawCode: string }
+  | {
+      readonly status: 'found';
+      readonly catalogBook: CatalogBook;
+      readonly existingMatches: readonly BookLocationSummary[];
+    }
+  | {
+      readonly status: 'not_found';
+      readonly isbn13: string;
+      readonly isbn10: string | null;
+    }
+  | {
+      readonly status: 'offline_or_error';
+      readonly isbn13: string;
+      readonly isbn10: string | null;
+      readonly message: string;
+    };
+
 export type ScanIsbnResult =
   | { readonly status: 'invalid_isbn'; readonly rawCode: string }
   | {
@@ -284,6 +303,75 @@ export class LibraryService {
         now: this.clock.nowIso(),
       }),
     );
+  }
+
+  findDuplicateMatches(criteria: {
+    readonly isbn13?: string | null;
+    readonly isbn10?: string | null;
+    readonly title?: string;
+    readonly authors?: readonly string[];
+  }): readonly BookLocationSummary[] {
+    return findDuplicateBooks(this.library, criteria);
+  }
+
+  async lookupIsbn(rawCode: string): Promise<LookupIsbnResult> {
+    const normalized = normalizeIsbn(rawCode);
+    if (!normalized) {
+      return { status: 'invalid_isbn', rawCode };
+    }
+
+    const existingMatches = findDuplicateBooks(this.library, {
+      isbn13: normalized.isbn13,
+      isbn10: normalized.isbn10,
+    });
+
+    const lookup = await this.catalog.lookupByIsbn(normalized.isbn13);
+    if (lookup.status === 'found') {
+      const catalogBook: CatalogBook = {
+        ...lookup.book,
+        isbn13: lookup.book.isbn13 ?? normalized.isbn13,
+        isbn10: lookup.book.isbn10 ?? normalized.isbn10,
+      };
+      return {
+        status: 'found',
+        catalogBook,
+        existingMatches,
+      };
+    }
+
+    if (existingMatches.length > 0) {
+      const firstExisting = existingMatches[0]!.book;
+      const catalogBook: CatalogBook = {
+        isbn13: firstExisting.isbn13 ?? normalized.isbn13,
+        isbn10: firstExisting.isbn10 ?? normalized.isbn10,
+        title: firstExisting.title,
+        authors: firstExisting.authors,
+        coverUrl: firstExisting.coverUrl,
+        publishedYear: firstExisting.publishedYear,
+        pageCount: firstExisting.pageCount,
+        source: 'open-library',
+      };
+      return {
+        status: 'found',
+        catalogBook,
+        existingMatches,
+      };
+    }
+
+    if (lookup.status === 'not_found') {
+      return {
+        status: 'not_found',
+        isbn13: normalized.isbn13,
+        isbn10: normalized.isbn10,
+      };
+    }
+
+    return {
+      status: 'offline_or_error',
+      isbn13: normalized.isbn13,
+      isbn10: normalized.isbn10,
+      message: lookup.message,
+    };
   }
 
   async scanIsbn(

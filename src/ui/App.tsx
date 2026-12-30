@@ -18,7 +18,7 @@ import type {
   LibraryBook,
 } from '../domain/models';
 import { LibraryTab } from './tabs/LibraryTab';
-import { ScanTab } from './tabs/ScanTab';
+import { ScanTab, type ScanMode } from './tabs/ScanTab';
 import { BookDetailSheet } from './components/BookDetailSheet';
 import { ShelfPickerSheet } from './components/ShelfPickerSheet';
 import { DuplicateBookSheet } from './components/DuplicateBookSheet';
@@ -55,6 +55,7 @@ export const App: React.FC = () => {
   const defaultCaseName = libraryService.getDefaultCaseName();
 
   const [activeView, setActiveView] = useState<AppViewId>('library');
+  const [scanMode, setScanMode] = useState<ScanMode>('view');
   const [libraryResetSignal, setLibraryResetSignal] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarDragOffsetX, setSidebarDragOffsetX] = useState<number | null>(
@@ -375,6 +376,8 @@ export const App: React.FC = () => {
         )}
         {activeView === 'scan' && (
           <ScanTab
+            scanMode={scanMode}
+            onScanModeChange={setScanMode}
             isScannerPaused={isScannerPaused}
             onShowToast={showToast}
             onOpenDuplicate={openDuplicate}

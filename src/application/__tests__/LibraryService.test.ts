@@ -95,6 +95,58 @@ describe('LibraryService', () => {
     });
   });
 
+  it('supports read-only lookupIsbn without mutating library and falls back to owned book offline', async () => {
+    const { service, catalog } = createTestService();
+    catalog.seedBook({
+      isbn13: '9780140283334',
+      isbn10: '0140283331',
+      title: 'The Odyssey',
+      authors: ['Homer'],
+      coverUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
+      publishedYear: 1996,
+      pageCount: 541,
+      source: 'open-library',
+    });
+
+    const invalid = await service.lookupIsbn('bad-code');
+    expect(invalid).toEqual({ status: 'invalid_isbn', rawCode: 'bad-code' });
+
+    const found = await service.lookupIsbn('978-0-14-028333-4');
+    expect(found.status).toBe('found');
+    if (found.status === 'found') {
+      expect(found.catalogBook.title).toBe('The Odyssey');
+      expect(found.existingMatches).toHaveLength(0);
+    }
+    expect(service.getLibrary().books).toHaveLength(0);
+
+    const notFound = await service.lookupIsbn('0-306-40615-2');
+    expect(notFound).toEqual({
+      status: 'not_found',
+      isbn13: '9780306406157',
+      isbn10: '0306406152',
+    });
+
+    // Ingest the book, then take catalog offline -> lookupIsbn still returns owned book metadata
+    const ingested = await service.scanIsbn('9780140283334');
+    expect(ingested.status).toBe('ingested');
+
+    catalog.setOffline('Network offline');
+    const offlineOwned = await service.lookupIsbn('9780140283334');
+    expect(offlineOwned.status).toBe('found');
+    if (offlineOwned.status === 'found') {
+      expect(offlineOwned.catalogBook.title).toBe('The Odyssey');
+      expect(offlineOwned.existingMatches).toHaveLength(1);
+    }
+
+    const offlineMissing = await service.lookupIsbn('0-306-40615-2');
+    expect(offlineMissing).toEqual({
+      status: 'offline_or_error',
+      isbn13: '9780306406157',
+      isbn10: '0306406152',
+      message: 'Network offline',
+    });
+  });
+
   it('supports manual book entry, unified search, and shelf placement', async () => {
     const { service, catalog } = createTestService();
     const afterCase = service.createCase('Living Room', ['Top Shelf', 'Bottom Shelf']);
