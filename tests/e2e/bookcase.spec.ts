@@ -2065,4 +2065,100 @@ test.describe('Theme Switching E2E', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('standardizes theme-aware typography roles across Dark Academia and Pixel RPG at 390x844', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await stubOpenLibraryRoutes(page);
+    await page.goto('/?preview=1');
+
+    // Dark Academia assertions
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-academia');
+
+    const headerTitle = page.getByTestId('library-title');
+    const cabinetTitle = page.getByTestId('shelf-cabinet-title');
+    const addBookcaseBtn = page.getByTestId('new-case-button');
+    const firstCasePill = page.locator('[data-testid^="shelf-case-pill-"]').first();
+    const plinthCard = page.getByTestId('shelf-selected-card');
+    const plinthTitle = plinthCard.locator('h3');
+    const plinthMeta = plinthCard.locator('p');
+    const plinthStatus = page.getByTestId('shelf-selected-status');
+
+    await expect(headerTitle).toHaveCSS('font-size', '22px');
+    await expect(cabinetTitle).toHaveCSS('font-size', '22px');
+    expect(
+      await headerTitle.evaluate((el) => getComputedStyle(el).fontFamily),
+    ).toContain('Cormorant Garamond');
+
+    // Case switcher pill and "+ Add Bookcase" button share identical control-sm typography (13px)
+    await expect(addBookcaseBtn).toHaveCSS('font-size', '13px');
+    await expect(firstCasePill).toHaveCSS('font-size', '13px');
+    expect(
+      await firstCasePill.evaluate((el) => getComputedStyle(el).fontFamily),
+    ).toBe(
+      await addBookcaseBtn.evaluate((el) => getComputedStyle(el).fontFamily),
+    );
+
+    await expect(plinthTitle).toHaveCSS('font-size', '19px');
+    await expect(plinthMeta).toHaveCSS('font-size', '12px');
+    await expect(plinthStatus).toHaveCSS('font-size', '11px');
+
+    // Navigate to Settings and verify scoped ThemePreviewCard typography previews both themes simultaneously
+    await navigateViaSidebar(page, 'sidebar-settings-button');
+    const daCardTitle = page
+      .getByTestId('theme-option-dark-academia')
+      .locator('.type-title');
+    const pixelCardTitle = page
+      .getByTestId('theme-option-pixel-rpg')
+      .locator('.type-title');
+
+    await expect(daCardTitle).toHaveCSS('font-size', '19px');
+    await expect(pixelCardTitle).toHaveCSS('font-size', '13px');
+    expect(
+      await daCardTitle.evaluate((el) => getComputedStyle(el).fontFamily),
+    ).toContain('Cormorant Garamond');
+    expect(
+      await pixelCardTitle.evaluate((el) => getComputedStyle(el).fontFamily),
+    ).toContain('Silkscreen');
+
+    // Switch to Pixel RPG and verify scaled typography roles on Library view
+    await page.getByTestId('theme-option-pixel-rpg').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pixel-rpg');
+
+    await navigateViaSidebar(page, 'sidebar-nav-library');
+    await expect(page.getByTestId('library-shelf-view')).toBeVisible();
+
+    await expect(headerTitle).toHaveCSS('font-size', '15px');
+    await expect(cabinetTitle).toHaveCSS('font-size', '15px');
+    expect(
+      await headerTitle.evaluate((el) => getComputedStyle(el).fontFamily),
+    ).toContain('Silkscreen');
+
+    await expect(addBookcaseBtn).toHaveCSS('font-size', '13px');
+    await expect(firstCasePill).toHaveCSS('font-size', '13px');
+    await expect(plinthTitle).toHaveCSS('font-size', '13px');
+    await expect(plinthMeta).toHaveCSS('font-size', '12px');
+    await expect(plinthStatus).toHaveCSS('font-size', '10px');
+
+    // Verify no horizontal overflow at 390px
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

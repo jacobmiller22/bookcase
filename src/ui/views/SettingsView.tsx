@@ -181,7 +181,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       data-testid="settings-view"
     >
       <section className="space-y-2" data-testid="settings-theme-section">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+        <h2 className="type-overline px-3 text-[var(--theme-text-muted)]">
           Theme
         </h2>
         <div className="theme-panel grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2">
@@ -203,7 +203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="space-y-1.5">
         <label
           htmlFor="settings-library-name"
-          className="block px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]"
+          className="type-overline block px-3 text-[var(--theme-text-muted)]"
         >
           Library Name
         </label>
@@ -221,19 +221,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setNameFeedback(null);
               }}
               data-testid="settings-library-name-input"
-              className="theme-input min-h-[44px] flex-1 px-3 text-sm"
+              className="theme-input type-body min-h-[44px] flex-1 px-3"
             />
             <button
               type="submit"
               data-testid="settings-save-name-button"
-              className="theme-button-primary min-h-[44px] px-4 text-sm font-semibold"
+              className="theme-button-primary type-control min-h-[44px] px-4"
             >
               Save
             </button>
           </div>
           {nameFeedback && (
             <p
-              className="text-xs font-medium text-[var(--theme-text-secondary)]"
+              className="type-caption font-medium text-[var(--theme-text-secondary)]"
               data-testid="settings-name-feedback"
             >
               {nameFeedback}
@@ -243,7 +243,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       <section className="space-y-1.5">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+        <h2 className="type-overline px-3 text-[var(--theme-text-muted)]">
           Backup &amp; Restore (JSON)
         </h2>
         <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
@@ -251,13 +251,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="button"
             onClick={handleExport}
             data-testid="export-backup-button"
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]"
+            className="type-control flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]"
           >
             <Download className="h-4 w-4 text-[var(--theme-accent-primary)]" />
             Export JSON Backup
           </button>
 
-          <label className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]">
+          <label className="type-control flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 px-4 py-2.5 text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]">
             <Upload className="h-4 w-4 text-[var(--theme-accent-primary)]" />
             <span>Import JSON Backup</span>
             <input
@@ -276,7 +276,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             data-testid={
               importStatus.type === 'success' ? 'import-success' : 'import-error'
             }
-            className={`theme-card flex items-start gap-2 p-3.5 text-xs font-medium ${
+            className={`theme-card type-caption flex items-start gap-2 p-3.5 font-medium ${
               importStatus.type === 'success'
                 ? 'border-[var(--theme-status-completed)]/50 text-[var(--theme-status-completed)]'
                 : 'border-[var(--theme-danger)]/50 text-[var(--theme-danger)]'
@@ -294,11 +294,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {isPreview && (
         <section className="space-y-1.5" data-testid="settings-preview-data">
-          <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+          <h2 className="type-overline px-3 text-[var(--theme-text-muted)]">
             Preview Environment
           </h2>
           <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
-            <p className="px-4 py-3 text-xs leading-relaxed text-[var(--theme-text-secondary)]">
+            <p className="type-caption px-4 py-3 text-[var(--theme-text-secondary)]">
               Preview environments automatically start with sample data. Reset anytime to
               restore the default cases, shelves, and books.
             </p>
@@ -306,7 +306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="button"
               onClick={handleResetPreviewData}
               data-testid="preview-reseed-button"
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-accent-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]"
+              className="type-control flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-[var(--theme-accent-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)]"
             >
               <RotateCcw className="h-4 w-4" />
               Reset to Sample Library
@@ -317,7 +317,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div
               role="status"
               data-testid="preview-reseed-status"
-              className="theme-card flex items-start gap-2 border-[var(--theme-status-completed)]/50 p-3.5 text-xs font-medium text-[var(--theme-status-completed)]"
+              className="theme-card type-caption flex items-start gap-2 border-[var(--theme-status-completed)]/50 p-3.5 font-medium text-[var(--theme-status-completed)]"
             >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{seedFeedback}</span>
@@ -327,11 +327,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       <section className="space-y-1.5" data-testid="settings-app-info">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+        <h2 className="type-overline px-3 text-[var(--theme-text-muted)]">
           About Bookcase
         </h2>
         <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
-          <dl className="divide-y divide-[var(--theme-border-subtle)] text-xs">
+          <dl className="type-caption divide-y divide-[var(--theme-border-subtle)]">
             <div className="flex items-center justify-between gap-2 px-4 py-3">
               <dt className="text-[var(--theme-text-muted)]">Version</dt>
               <dd
@@ -340,14 +340,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <span>
                   v{appMetadata.version}{' '}
-                  <span className="font-mono text-[11px] text-[var(--theme-text-muted)]">
+                  <span className="type-mono text-[var(--theme-text-muted)]">
                     ({appMetadata.buildId})
                   </span>
                 </span>
                 {isPreview && (
                   <span
                     data-testid="app-preview-badge"
-                    className="rounded-[var(--theme-radius-pill)] border border-[var(--theme-accent-primary)]/40 bg-[var(--theme-accent-primary)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-accent-primary)]"
+                    className="type-badge rounded-[var(--theme-radius-pill)] border border-[var(--theme-accent-primary)]/40 bg-[var(--theme-accent-primary)]/15 px-2 py-0.5 text-[var(--theme-accent-primary)]"
                   >
                     Preview
                   </span>
@@ -400,7 +400,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={handleCheckForUpdates}
             disabled={isCheckingUpdate}
             data-testid="check-for-updates-button"
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--theme-accent-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)] disabled:opacity-60"
+            className="type-control flex min-h-[48px] w-full items-center justify-center gap-2 px-4 py-2.5 text-[var(--theme-accent-primary)] transition-colors hover:bg-[var(--theme-bg-elevated)] disabled:opacity-60"
           >
             <RefreshCw
               className={`h-4 w-4 ${isCheckingUpdate ? 'animate-spin' : ''}`}
@@ -413,7 +413,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div
             role="status"
             data-testid="app-update-status"
-            className={`theme-card flex items-start gap-2 p-3.5 text-xs font-medium ${
+            className={`theme-card type-caption flex items-start gap-2 p-3.5 font-medium ${
               updateCheckResult.status === 'update_found' ||
               updateCheckResult.status === 'up_to_date'
                 ? 'border-[var(--theme-status-completed)]/50 text-[var(--theme-status-completed)]'
@@ -459,14 +459,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       <section className="space-y-1.5" data-testid="settings-danger-zone">
-        <h2 className="px-3 text-[12px] font-semibold uppercase tracking-wide text-[#ef4444]/90">
+        <h2 className="type-overline px-3 text-[#ef4444]/90">
           Danger Zone
         </h2>
         <div
           className="danger-zone-panel space-y-3 p-4"
           data-testid="settings-danger-zone-panel"
         >
-          <p className="text-xs text-red-100/80">
+          <p className="type-caption text-red-100/80">
             Permanently delete all cases, shelves, and books in this library.
           </p>
 
@@ -478,14 +478,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setDangerPhrase('');
               }}
               data-testid="danger-delete-library-trigger"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-red-500/45 bg-red-600/20 px-4 text-sm font-semibold text-red-200 transition-colors hover:bg-red-600/30 active:bg-red-600/35"
+              className="type-control flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-red-500/45 bg-red-600/20 px-4 text-red-200 transition-colors hover:bg-red-600/30 active:bg-red-600/35"
             >
               <Trash2 className="h-4 w-4" />
               Delete Entire Library
             </button>
           ) : (
             <div className="space-y-2.5">
-              <p className="text-xs text-red-100/90">
+              <p className="type-caption text-red-100/90">
                 This will permanently remove{' '}
                 <strong className="font-semibold text-red-50">
                   {library.cases.length}{' '}
@@ -498,9 +498,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </strong>
                 . Export a JSON backup first if you want a copy.
               </p>
-              <p className="text-xs text-red-100/90">
+              <p className="type-caption text-red-100/90">
                 Type{' '}
-                <code className="rounded border border-red-500/35 bg-red-950/60 px-1.5 py-0.5 font-mono font-semibold text-red-200">
+                <code className="type-mono rounded border border-red-500/35 bg-red-950/60 px-1.5 py-0.5 text-red-200">
                   {DELETE_LIBRARY_PHRASE}
                 </code>{' '}
                 to confirm:
@@ -511,7 +511,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) => setDangerPhrase(e.target.value)}
                 placeholder={DELETE_LIBRARY_PHRASE}
                 data-testid="danger-delete-phrase-input"
-                className="min-h-[44px] w-full rounded-[var(--theme-radius-input)] border border-red-500/45 bg-black/35 px-3 text-sm text-red-50 placeholder:text-red-200/50 focus:border-red-400 focus:outline-none"
+                className="type-body min-h-[44px] w-full rounded-[var(--theme-radius-input)] border border-red-500/45 bg-black/35 px-3 text-red-50 placeholder:text-red-200/50 focus:border-red-400 focus:outline-none"
               />
               <div className="flex gap-2">
                 <button
@@ -521,7 +521,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setDangerPhrase('');
                   }}
                   data-testid="danger-delete-cancel-button"
-                  className="min-h-[44px] flex-1 rounded-[var(--theme-radius-button)] border border-red-400/25 bg-black/25 px-3 text-sm font-semibold text-red-100/90 transition-colors hover:bg-black/40"
+                  className="type-control min-h-[44px] flex-1 rounded-[var(--theme-radius-button)] border border-red-400/25 bg-black/25 px-3 text-red-100/90 transition-colors hover:bg-black/40"
                 >
                   Cancel
                 </button>
@@ -530,7 +530,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   disabled={!canDeleteLibrary}
                   onClick={handleDeleteEntireLibrary}
                   data-testid="danger-delete-confirm-button"
-                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] border border-red-400/60 bg-red-600/85 px-3 text-sm font-semibold text-white transition-colors hover:bg-red-600 disabled:opacity-40"
+                  className="type-control flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[var(--theme-radius-button)] border border-red-400/60 bg-red-600/85 px-3 text-white transition-colors hover:bg-red-600 disabled:opacity-40"
                 >
                   <Trash2 className="h-4 w-4" />
                   Delete All

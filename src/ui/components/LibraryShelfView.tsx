@@ -237,20 +237,15 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               onClick={() => setSelectedCabinetId(cabinet.id)}
               aria-pressed={isActive}
               data-testid={`shelf-case-pill-${cabinet.id}`}
-              className={`flex min-h-[38px] shrink-0 items-center gap-2 rounded-[var(--theme-radius-button)] border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+              className={`type-control-sm flex min-h-[38px] shrink-0 items-center gap-2 rounded-[var(--theme-radius-button)] border px-3 transition-all active:scale-[0.98] ${
                 isActive
                   ? 'border-[var(--theme-border-strong)] bg-[var(--theme-bg-elevated)] text-[var(--theme-text-primary)] shadow-[0_2px_10px_var(--theme-accent-glow)]'
                   : 'border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel)] text-[var(--theme-text-secondary)] hover:border-[var(--theme-border-strong)] hover:text-[var(--theme-text-primary)]'
               }`}
             >
+              <span>{cabinet.name}</span>
               <span
-                className="tracking-wide"
-                style={{ fontFamily: 'var(--theme-font-display)' }}
-              >
-                {cabinet.name}
-              </span>
-              <span
-                className={`rounded-[var(--theme-radius-pill)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                className={`type-badge rounded-[var(--theme-radius-pill)] px-1.5 py-0.5 tabular-nums ${
                   isActive
                     ? 'bg-[var(--theme-accent-primary)]/20 text-[var(--theme-accent-primary)]'
                     : 'bg-[var(--theme-bg-input)] text-[var(--theme-text-muted)]'
@@ -267,7 +262,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           onClick={() => setShowNewCaseForm((prev) => !prev)}
           aria-expanded={showNewCaseForm}
           data-testid="new-case-button"
-          className="theme-button-secondary ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 px-3 text-xs font-semibold active:scale-[0.98]"
+          className="theme-button-secondary type-control-sm ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 px-3 active:scale-[0.98]"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2.3} />
           <span>Add Bookcase</span>
@@ -284,7 +279,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           <div>
             <label
               htmlFor="new-case-name"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--theme-text-secondary)]"
+              className="type-overline mb-1 block text-[var(--theme-text-secondary)]"
             >
               Case Name
             </label>
@@ -296,13 +291,13 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               placeholder="e.g. Nightstand or Living Room Case"
               data-testid="new-case-input"
               autoFocus
-              className="theme-input min-h-[44px] w-full px-3 text-sm"
+              className="theme-input type-body min-h-[44px] w-full px-3"
             />
           </div>
           <div>
             <label
               htmlFor="new-case-first-shelf"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--theme-text-secondary)]"
+              className="type-overline mb-1 block text-[var(--theme-text-secondary)]"
             >
               First Shelf Name (optional)
             </label>
@@ -313,21 +308,21 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               onChange={(e) => setNewCaseFirstShelf(e.target.value)}
               placeholder="Leave blank if this case doesn't need shelves"
               data-testid="new-case-shelf-input"
-              className="theme-input min-h-[44px] w-full px-3 text-sm"
+              className="theme-input type-body min-h-[44px] w-full px-3"
             />
           </div>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setShowNewCaseForm(false)}
-              className="theme-button-secondary min-h-[42px] flex-1 text-xs font-semibold"
+              className="theme-button-secondary type-control-sm min-h-[42px] flex-1"
             >
               Cancel
             </button>
             <button
               type="submit"
               data-testid="new-case-submit"
-              className="theme-button-primary min-h-[42px] flex-1 text-xs font-extrabold tracking-wide"
+              className="theme-button-primary type-control-sm min-h-[42px] flex-1"
             >
               Create Case
             </button>
@@ -344,20 +339,17 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[var(--theme-radius-card)] border border-[var(--theme-border-strong)] bg-[var(--theme-bg-elevated)] text-[var(--theme-accent-primary)]">
               <LibraryBig className="h-7 w-7" />
             </div>
-            <h2
-              className="mt-4 text-xl font-bold tracking-tight text-[var(--theme-text-primary)]"
-              style={{ fontFamily: 'var(--theme-font-display)' }}
-            >
+            <h2 className="type-heading mt-4 text-[var(--theme-text-primary)]">
               {themeVisuals.emptyStateCopy.noBooksTitle}
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--theme-text-secondary)]">
+            <p className="type-caption mt-1.5 text-[var(--theme-text-secondary)]">
               {themeVisuals.emptyStateCopy.noBooksHint}
             </p>
             <button
               type="button"
               onClick={() => setShowNewCaseForm(true)}
               data-testid="shelf-empty-add-case"
-              className="theme-button-primary mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 px-4 text-sm font-bold active:scale-[0.99]"
+              className="theme-button-primary type-control mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 px-4 active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" strokeWidth={2.4} />
               <span>Add Bookcase</span>
@@ -378,12 +370,11 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                 <div className="min-w-0">
                   <h2
                     data-testid="shelf-cabinet-title"
-                    className="truncate text-lg font-bold tracking-tight text-[var(--theme-text-primary)]"
-                    style={{ fontFamily: 'var(--theme-font-display)' }}
+                    className="type-heading truncate text-[var(--theme-text-primary)]"
                   >
                     {activeCabinet.name}
                   </h2>
-                  <p className="text-[11px] font-medium text-[var(--theme-text-secondary)]">
+                  <p className="type-caption font-medium text-[var(--theme-text-secondary)]">
                     {activeCabinet.subtitle}
                   </p>
                 </div>
@@ -400,7 +391,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                     }
                   }}
                   data-testid="shelf-manage-case"
-                  className="theme-button-secondary flex min-h-[36px] shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
+                  className="theme-button-secondary type-control-sm flex min-h-[36px] shrink-0 items-center gap-1.5 px-3"
                 >
                   <span>Manage</span>
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -463,13 +454,10 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               >
                 <div className="flex w-full items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <h3
-                      className="truncate text-[15px] font-bold leading-snug tracking-tight text-[var(--theme-text-primary)]"
-                      style={{ fontFamily: 'var(--theme-font-display)' }}
-                    >
+                    <h3 className="type-title truncate text-[var(--theme-text-primary)]">
                       {activeSelectedBook.title}
                     </h3>
-                    <p className="truncate text-[11px] font-medium text-[var(--theme-text-secondary)]">
+                    <p className="type-caption truncate font-medium text-[var(--theme-text-secondary)]">
                       {activeSelectedBook.authors.length > 0
                         ? activeSelectedBook.authors.join(', ')
                         : 'Unknown author'}
@@ -485,7 +473,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                   <div className="flex shrink-0 items-center gap-2">
                     <span
                       data-testid="shelf-selected-status"
-                      className={`inline-flex items-center rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 text-[10px] font-bold ${statusPill.className}`}
+                      className={`type-badge inline-flex items-center rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 ${statusPill.className}`}
                     >
                       {statusPill.label}
                     </span>

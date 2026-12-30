@@ -92,7 +92,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
     >
       <div className="space-y-4">
         {bookTitle && (
-          <p className="text-sm text-[var(--theme-text-secondary)]">
+          <p className="type-body text-[var(--theme-text-secondary)]">
             Choose a bookcase or shelf for{' '}
             <span className="font-semibold text-[var(--theme-text-primary)]">
               {bookTitle}
@@ -114,7 +114,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                   className="theme-card p-3"
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[var(--theme-text-primary)]">
+                    <h3 className="type-item text-[var(--theme-text-primary)]">
                       {bookCase.name}
                     </h3>
                     <button
@@ -125,7 +125,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                         );
                         setInlineShelfName('');
                       }}
-                      className="min-h-[44px] px-2 text-xs font-semibold text-[var(--theme-accent-primary)] hover:text-[var(--theme-accent-primary-hover)]"
+                      className="type-control-sm min-h-[44px] px-2 text-[var(--theme-accent-primary)] hover:text-[var(--theme-accent-primary-hover)]"
                     >
                       + Add Shelf
                     </button>
@@ -143,17 +143,17 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                           onChange={(e) => setInlineShelfName(e.target.value)}
                           placeholder="Shelf name"
                           autoFocus
-                          className="theme-input min-h-[44px] flex-1 px-3 text-sm"
+                          className="theme-input type-body min-h-[44px] flex-1 px-3"
                         />
                         <button
                           type="submit"
-                          className="theme-button-primary min-h-[44px] px-3 text-xs font-semibold"
+                          className="theme-button-primary type-control-sm min-h-[44px] px-3"
                         >
                           Add
                         </button>
                       </form>
                       {sortedShelves.length === 0 && directCount > 0 && (
-                        <p className="text-[11px] text-[var(--theme-text-muted)]">
+                        <p className="type-caption text-[var(--theme-text-muted)]">
                           Existing {directCount} {directCount === 1 ? 'book' : 'books'} in{' '}
                           {bookCase.name} will move onto this shelf.
                         </p>
@@ -166,14 +166,14 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                       type="button"
                       onClick={() => onSelectPlacement(bookCase.id, null)}
                       data-testid={`pick-case-${bookCase.id}`}
-                      className={`flex min-h-[44px] w-full items-center justify-between rounded-[var(--theme-radius-button)] border px-3 py-2 text-left text-sm transition-colors ${
+                      className={`type-item flex min-h-[44px] w-full items-center justify-between rounded-[var(--theme-radius-button)] border px-3 py-2 text-left font-medium transition-colors ${
                         isCurrentDirect
                           ? 'border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
                           : 'border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-text-primary)] hover:border-[var(--theme-border-strong)]'
                       }`}
                     >
-                      <span className="font-medium">Place in {bookCase.name}</span>
-                      <span className="flex items-center gap-2 text-xs opacity-80">
+                      <span>Place in {bookCase.name}</span>
+                      <span className="type-caption flex items-center gap-2 opacity-80">
                         <span>
                           {directCount} {directCount === 1 ? 'book' : 'books'}
                         </span>
@@ -196,14 +196,14 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                             type="button"
                             onClick={() => onSelectPlacement(bookCase.id, shelf.id)}
                             data-testid={`pick-shelf-${shelf.id}`}
-                            className={`flex min-h-[44px] w-full items-center justify-between rounded-[var(--theme-radius-button)] border px-3 py-2 text-left text-sm transition-colors ${
+                            className={`type-item flex min-h-[44px] w-full items-center justify-between rounded-[var(--theme-radius-button)] border px-3 py-2 text-left font-medium transition-colors ${
                               isCurrent
                                 ? 'border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
                                 : 'border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-text-primary)] hover:border-[var(--theme-border-strong)]'
                             }`}
                           >
-                            <span className="font-medium">{shelf.name}</span>
-                            <span className="flex items-center gap-2 text-xs opacity-80">
+                            <span>{shelf.name}</span>
+                            <span className="type-caption flex items-center gap-2 opacity-80">
                               <span>
                                 {count} {count === 1 ? 'book' : 'books'}
                               </span>
@@ -226,7 +226,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
               type="button"
               onClick={() => setShowCreateForm(true)}
               data-testid="toggle-create-case-shelf"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-dashed border-[var(--theme-border-strong)] bg-[var(--theme-bg-panel-muted)] px-4 text-sm font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-elevated)]"
+              className="type-control flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-dashed border-[var(--theme-border-strong)] bg-[var(--theme-bg-panel-muted)] px-4 text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-elevated)]"
             >
               <FolderPlus className="h-4 w-4" />
               Create New Bookcase
@@ -238,14 +238,14 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
               data-testid="inline-create-case-shelf-form"
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[var(--theme-text-primary)]">
+                <h3 className="type-item text-[var(--theme-text-primary)]">
                   Create New Bookcase
                 </h3>
                 {sortedCases.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowCreateForm(false)}
-                    className="text-xs font-medium text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]"
+                    className="type-control-sm font-medium text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]"
                   >
                     Cancel
                   </button>
@@ -255,7 +255,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
               <div>
                 <label
                   htmlFor="picker-new-case-name"
-                  className="mb-1 block text-xs font-medium text-[var(--theme-text-secondary)]"
+                  className="type-overline mb-1 block text-[var(--theme-text-secondary)]"
                 >
                   Case Name
                 </label>
@@ -269,14 +269,14 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                   }}
                   placeholder="e.g. Nightstand or Living Room Case"
                   data-testid="picker-new-case-input"
-                  className="theme-input min-h-[44px] w-full px-3 text-sm"
+                  className="theme-input type-body min-h-[44px] w-full px-3"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="picker-new-shelf-name"
-                  className="mb-1 block text-xs font-medium text-[var(--theme-text-secondary)]"
+                  className="type-overline mb-1 block text-[var(--theme-text-secondary)]"
                 >
                   First Shelf Name (optional)
                 </label>
@@ -290,12 +290,12 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
                   }}
                   placeholder="Optional — leave blank for no shelves"
                   data-testid="picker-new-shelf-input"
-                  className="theme-input min-h-[44px] w-full px-3 text-sm"
+                  className="theme-input type-body min-h-[44px] w-full px-3"
                 />
               </div>
 
               {createError && (
-                <p className="text-xs font-medium text-[var(--theme-danger)]">
+                <p className="type-caption font-medium text-[var(--theme-danger)]">
                   {createError}
                 </p>
               )}
@@ -303,7 +303,7 @@ export const ShelfPickerSheet: React.FC<ShelfPickerSheetProps> = ({
               <button
                 type="submit"
                 data-testid="picker-create-submit"
-                className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
+                className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
               >
                 <Plus className="h-4 w-4" />
                 Create & Organize Here

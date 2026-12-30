@@ -135,14 +135,14 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
         >
           <BookCover coverUrl={book.coverUrl} title={book.title} size="sm" />
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+            <div className="type-item truncate text-[var(--theme-text-primary)]">
               {book.title}
             </div>
-            <div className="truncate text-xs text-[var(--theme-text-secondary)]">
+            <div className="type-caption truncate text-[var(--theme-text-secondary)]">
               {book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author'}
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold text-[var(--theme-text-secondary)]">
+              <span className="type-caption font-semibold tabular-nums text-[var(--theme-text-secondary)]">
                 {summaryText}
               </span>
               {pct !== null &&
@@ -188,17 +188,17 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
           <div className="flex h-14 w-14 items-center justify-center rounded-[var(--theme-radius-panel)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] text-[var(--theme-accent-primary)]">
             <BookOpenCheck className="h-7 w-7" />
           </div>
-          <h3 className="mt-3 text-base font-semibold text-[var(--theme-text-primary)]">
+          <h3 className="type-title mt-3 text-[var(--theme-text-primary)]">
             No books in your library yet
           </h3>
-          <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--theme-text-muted)]">
+          <p className="type-caption mt-1 max-w-xs text-[var(--theme-text-muted)]">
             Scan or add a book first to start tracking your reading progress.
           </p>
           <button
             type="button"
             onClick={onNavigateToScan}
             data-testid="log-progress-empty-scan"
-            className="theme-button-primary mt-5 min-h-[44px] px-5 text-sm font-semibold"
+            className="theme-button-primary type-control mt-5 min-h-[44px] px-5"
           >
             Scan or Add a Book
           </button>
@@ -212,7 +212,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
               setDidUpdate(false);
             }}
             data-testid="log-progress-back"
-            className="flex min-h-[40px] items-center gap-1 rounded-[var(--theme-radius-button)] px-1.5 text-sm font-semibold text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
+            className="type-control flex min-h-[40px] items-center gap-1 rounded-[var(--theme-radius-button)] px-1.5 text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
           >
             <ChevronLeft className="h-4 w-4" />
             All Books
@@ -225,15 +225,15 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
               size="md"
             />
             <div className="min-w-0 flex-1 space-y-0.5">
-              <h3 className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+              <h3 className="type-item truncate text-[var(--theme-text-primary)]">
                 {selectedBook.title}
               </h3>
-              <p className="truncate text-xs text-[var(--theme-text-secondary)]">
+              <p className="type-caption truncate text-[var(--theme-text-secondary)]">
                 {selectedBook.authors.length > 0
                   ? selectedBook.authors.join(', ')
                   : 'Unknown author'}
               </p>
-              <p className="truncate text-xs text-[var(--theme-text-muted)]">
+              <p className="type-caption truncate text-[var(--theme-text-muted)]">
                 {formatBookLocation(selectedBookLocation, defaultCaseName)}
               </p>
             </div>
@@ -250,7 +250,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
             type="button"
             onClick={handleDone}
             data-testid="log-progress-done"
-            className="theme-button-primary min-h-[44px] w-full px-4 text-sm font-semibold"
+            className="theme-button-primary type-control min-h-[44px] w-full px-4"
           >
             Done
           </button>
@@ -266,7 +266,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
               placeholder="Search your books..."
               aria-label="Search your books"
               data-testid="log-progress-search"
-              className="theme-input min-h-[44px] w-full pl-10 pr-10 text-sm"
+              className="theme-input type-body min-h-[44px] w-full pl-10 pr-10"
             />
             {searchQuery && (
               <button
@@ -283,7 +283,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
 
           {readingBooks.length === 0 && otherBooks.length === 0 ? (
             <p
-              className="py-8 text-center text-sm text-[var(--theme-text-muted)]"
+              className="type-body py-8 text-center text-[var(--theme-text-muted)]"
               data-testid="log-progress-no-matches"
             >
               No matching books
@@ -296,7 +296,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
                   className="space-y-2"
                   data-testid="log-progress-reading-section"
                 >
-                  <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+                  <h3 className="type-overline px-1 text-[var(--theme-text-muted)]">
                     Currently Reading
                   </h3>
                   <ul className="space-y-2">{readingBooks.map(renderBookRow)}</ul>
@@ -309,7 +309,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
                   className="space-y-2"
                   data-testid="log-progress-other-section"
                 >
-                  <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+                  <h3 className="type-overline px-1 text-[var(--theme-text-muted)]">
                     {readingBooks.length > 0 ? 'Other Books' : 'Your Books'}
                   </h3>
                   <ul className="space-y-2">{otherBooks.map(renderBookRow)}</ul>

@@ -19,6 +19,7 @@ export function ThemePreviewCard({
     <button
       type="button"
       data-testid={`theme-option-${entry.id}`}
+      data-theme={entry.id}
       aria-pressed={isActive}
       data-unlocked={entry.unlocked}
       onClick={() => onSelect(entry)}
@@ -83,23 +84,13 @@ export function ThemePreviewCard({
       {/* Metadata & Status */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div
-            className="text-sm font-bold tracking-tight"
-            style={{
-              fontFamily: isPixel
-                ? "'Silkscreen', ui-monospace, monospace"
-                : "'Cormorant Garamond', Georgia, serif",
-              fontSize: isPixel ? '0.85rem' : '1.05rem',
-            }}
-          >
-            {entry.name}
-          </div>
-          <p className="mt-0.5 text-xs opacity-80">{entry.tagline}</p>
+          <div className="type-title">{entry.name}</div>
+          <p className="type-caption mt-0.5 opacity-80">{entry.tagline}</p>
         </div>
 
         {!entry.unlocked ? (
           <span
-            className="inline-flex shrink-0 items-center gap-1 px-2 py-0.5 text-[11px] font-semibold"
+            className="type-badge inline-flex shrink-0 items-center gap-1 px-2 py-0.5"
             style={{
               backgroundColor: 'rgba(0,0,0,0.35)',
               borderRadius: isPixel ? '2px' : '9999px',
@@ -110,7 +101,7 @@ export function ThemePreviewCard({
           </span>
         ) : isActive ? (
           <span
-            className="inline-flex shrink-0 items-center px-2 py-0.5 text-[11px] font-semibold"
+            className="type-badge inline-flex shrink-0 items-center px-2 py-0.5"
             style={{
               backgroundColor: previewSwatches.accent,
               color: previewSwatches.background,

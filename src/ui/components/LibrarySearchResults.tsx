@@ -113,11 +113,11 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
   return (
     <div className="space-y-6 p-4" data-testid="library-search-results">
       <section className="space-y-2.5" data-testid="local-search-section">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
+        <h2 className="type-overline text-[var(--theme-text-muted)]">
           In Your Library ({localResults.length})
         </h2>
         {localResults.length === 0 ? (
-          <p className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]">
+          <p className="theme-card type-caption px-3.5 py-3 text-[var(--theme-text-secondary)]">
             No matching books in your library.
           </p>
         ) : (
@@ -132,15 +132,15 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 >
                   <BookCover coverUrl={book.coverUrl} title={book.title} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+                    <div className="type-item truncate text-[var(--theme-text-primary)]">
                       {book.title}
                     </div>
-                    <div className="truncate text-xs text-[var(--theme-text-secondary)]">
+                    <div className="type-caption truncate text-[var(--theme-text-secondary)]">
                       {book.authors.length > 0
                         ? book.authors.join(', ')
                         : 'Unknown author'}
                     </div>
-                    <div className="mt-1 inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--theme-text-secondary)]">
+                    <div className="type-badge mt-1 inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-2 py-0.5 font-medium text-[var(--theme-text-secondary)]">
                       <MapPin className="h-3 w-3 text-[var(--theme-accent-primary)]" />
                       {formatBookLocation(location, defaultCaseName)}
                     </div>
@@ -153,13 +153,13 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
       </section>
 
       <section className="space-y-2.5" data-testid="catalog-search-section">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
+        <h2 className="type-overline text-[var(--theme-text-muted)]">
           Add to Library
         </h2>
 
         {isQueryTooShortForCatalog ? (
           <p
-            className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]"
+            className="theme-card type-caption px-3.5 py-3 text-[var(--theme-text-secondary)]"
             data-testid="catalog-min-length-hint"
           >
             Keep typing to search online (at least 3 characters).
@@ -168,7 +168,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
           <>
             {catalogLoading && (
               <p
-                className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]"
+                className="theme-card type-caption px-3.5 py-3 text-[var(--theme-text-secondary)]"
                 data-testid="catalog-loading"
               >
                 Searching Open Library…
@@ -177,7 +177,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
 
             {catalogError && !catalogLoading && (
               <div
-                className="theme-card flex items-start gap-2 border-[var(--theme-accent-primary)]/50 p-3 text-xs text-[var(--theme-accent-primary)]"
+                className="theme-card type-caption flex items-start gap-2 border-[var(--theme-accent-primary)]/50 p-3 text-[var(--theme-accent-primary)]"
                 data-testid="catalog-error"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -186,7 +186,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
             )}
 
             {!catalogLoading && !catalogError && catalogItems.length === 0 && (
-              <p className="theme-card px-3.5 py-3 text-xs text-[var(--theme-text-secondary)]">
+              <p className="theme-card type-caption px-3.5 py-3 text-[var(--theme-text-secondary)]">
                 No Open Library matches found.
               </p>
             )}
@@ -208,10 +208,10 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                           size="sm"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+                          <div className="type-item truncate text-[var(--theme-text-primary)]">
                             {catalogBook.title}
                           </div>
-                          <div className="truncate text-xs text-[var(--theme-text-secondary)]">
+                          <div className="type-caption truncate text-[var(--theme-text-secondary)]">
                             {catalogBook.authors.length > 0
                               ? catalogBook.authors.join(', ')
                               : 'Unknown author'}
@@ -220,7 +220,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                               : ''}
                           </div>
                           {isOwned && (
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-status-completed)]/45 bg-[var(--theme-status-completed)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-status-completed)]">
+                            <span className="type-badge mt-1 inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-status-completed)]/45 bg-[var(--theme-status-completed)]/15 px-2 py-0.5 text-[var(--theme-status-completed)]">
                               <CheckCircle2 className="h-3 w-3" />
                               In Library
                             </span>
@@ -232,7 +232,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                         type="button"
                         onClick={() => setQuickIngestBook(catalogBook)}
                         data-testid={`catalog-add-${idx}`}
-                        className="theme-button-primary flex min-h-[44px] shrink-0 items-center gap-1 px-3 text-xs font-semibold"
+                        className="theme-button-primary type-control-sm flex min-h-[44px] shrink-0 items-center gap-1 px-3"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Add
@@ -255,7 +255,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
             })
           }
           data-testid="search-add-manually"
-          className="theme-button-secondary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
+          className="theme-button-secondary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
         >
           <Plus className="h-4 w-4" />
           Can&apos;t find it? Add manually
@@ -277,19 +277,16 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 size="md"
               />
               <div className="min-w-0 flex-1">
-                <h3
-                  className="text-base font-semibold text-[var(--theme-text-primary)]"
-                  style={{ fontFamily: 'var(--theme-font-display)' }}
-                >
+                <h3 className="type-title text-[var(--theme-text-primary)]">
                   {quickIngestBook.title}
                 </h3>
-                <p className="text-xs text-[var(--theme-text-secondary)]">
+                <p className="type-caption text-[var(--theme-text-secondary)]">
                   {quickIngestBook.authors.length > 0
                     ? quickIngestBook.authors.join(', ')
                     : 'Unknown author'}
                 </p>
                 {quickIngestBook.isbn13 && (
-                  <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+                  <p className="type-mono mt-1 text-[var(--theme-text-muted)]">
                     ISBN-13: {quickIngestBook.isbn13}
                   </p>
                 )}
@@ -301,7 +298,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 type="button"
                 onClick={() => handleQuickIngestPlaceOnShelf(quickIngestBook)}
                 data-testid="quick-ingest-place"
-                className="theme-button-primary min-h-[44px] w-full px-4 text-sm font-semibold"
+                className="theme-button-primary type-control min-h-[44px] w-full px-4"
               >
                 Organize
               </button>
@@ -309,7 +306,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 type="button"
                 onClick={() => handleQuickIngestUnorganized(quickIngestBook)}
                 data-testid="quick-ingest-unorganized"
-                className="theme-button-secondary min-h-[44px] w-full px-4 text-sm font-semibold"
+                className="theme-button-secondary type-control min-h-[44px] w-full px-4"
               >
                 Save to {defaultCaseName}
               </button>

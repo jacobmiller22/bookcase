@@ -291,8 +291,7 @@ export const App: React.FC = () => {
         <div className="flex h-14 items-center justify-between px-2.5">
           <div className="h-11 w-11 shrink-0" aria-hidden="true" />
           <h1
-            className="min-w-0 flex-1 truncate px-2 text-center text-[17px] font-semibold tracking-tight text-[var(--theme-text-primary)]"
-            style={{ fontFamily: 'var(--theme-font-display)' }}
+            className="type-heading min-w-0 flex-1 truncate px-2 text-center text-[var(--theme-text-primary)]"
             data-testid="library-title"
           >
           {activeView === 'scan'
@@ -412,7 +411,7 @@ export const App: React.FC = () => {
             data-testid="toast-banner"
             className={`pointer-events-auto flex items-center justify-between gap-2 px-3.5 py-2.5 ${themeVisuals.toastClassName}`}
           >
-            <span className="min-w-0 flex-1 truncate text-xs font-medium">
+            <span className="type-caption min-w-0 flex-1 truncate font-medium">
               {toast.message}
             </span>
             <div className="flex shrink-0 items-center gap-1">
@@ -421,7 +420,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={handleToastPlaceOnShelf}
                   data-testid="toast-place-on-shelf"
-                  className="theme-button-primary min-h-[36px] px-2.5 text-xs font-bold"
+                  className="theme-button-primary type-control-sm min-h-[36px] px-2.5"
                 >
                   Organize
                 </button>

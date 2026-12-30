@@ -406,14 +406,14 @@ export const ScanTab: React.FC<ScanTabProps> = ({
         data-testid="scanner-error"
       >
         <AlertCircle className="h-7 w-7 text-[var(--theme-accent-primary)]" />
-        <p className="max-w-xs text-xs font-medium leading-relaxed text-[var(--theme-text-secondary)]">
+        <p className="type-caption max-w-xs font-medium text-[var(--theme-text-secondary)]">
           {detail}
         </p>
         <button
           type="button"
           onClick={() => void startCamera()}
           data-testid="camera-toggle-button"
-          className="theme-button-primary flex min-h-[44px] items-center gap-2 px-4 text-sm font-semibold active:scale-[0.99]"
+          className="theme-button-primary type-control flex min-h-[44px] items-center gap-2 px-4 active:scale-[0.99]"
         >
           <RotateCcw className="h-4 w-4" />
           Retry Scanning
@@ -453,21 +453,20 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             <div className="flex w-full items-center justify-between gap-4">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div
-                  className={`inline-flex items-center gap-1.5 rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 font-mono text-xs font-semibold ${themeVisuals.statusPillClasses.completed}`}
+                  className={`type-mono inline-flex items-center gap-1.5 rounded-[var(--theme-radius-pill)] px-2.5 py-0.5 ${themeVisuals.statusPillClasses.completed}`}
                   data-testid="scan-result-isbn"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   <span>{scannedBook.isbn13 ?? scannedIsbn}</span>
                 </div>
                 <h2
-                  className="line-clamp-3 text-base font-bold leading-snug text-[var(--theme-text-primary)]"
-                  style={{ fontFamily: 'var(--theme-font-display)' }}
+                  className="type-title line-clamp-3 text-[var(--theme-text-primary)]"
                   data-testid="scan-result-title"
                 >
                   {scannedBook.title}
                 </h2>
                 <p
-                  className="line-clamp-2 text-sm text-[var(--theme-text-secondary)]"
+                  className="type-body line-clamp-2 text-[var(--theme-text-secondary)]"
                   data-testid="scan-result-author"
                 >
                   {scannedBook.authors.length > 0
@@ -545,7 +544,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                 {lowConfidenceCandidate && (
                   <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-3">
                     <div
-                      className="theme-panel flex items-center gap-2 rounded-[var(--theme-radius-pill)] px-3 py-1 text-xs backdrop-blur-md"
+                      className="theme-panel type-caption flex items-center gap-2 rounded-[var(--theme-radius-pill)] px-3 py-1 backdrop-blur-md"
                       data-testid="low-confidence-isbn"
                     >
                       <span className="flex items-center gap-1" aria-hidden="true">
@@ -566,7 +565,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                       <span className="font-medium text-[var(--theme-accent-primary)]">
                         Reading
                       </span>
-                      <span className="font-mono font-semibold tracking-wide text-[var(--theme-text-primary)]">
+                      <span className="type-mono text-[var(--theme-text-primary)]">
                         {lowConfidenceCandidate.rawValue}
                       </span>
                     </div>
@@ -578,7 +577,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     type="button"
                     onClick={stopCamera}
                     data-testid="camera-toggle-button"
-                    className="theme-button-secondary flex min-h-[40px] items-center gap-2 rounded-[var(--theme-radius-pill)] px-4 text-xs font-semibold backdrop-blur-md"
+                    className="theme-button-secondary type-control-sm flex min-h-[40px] items-center gap-2 rounded-[var(--theme-radius-pill)] px-4 backdrop-blur-md"
                   >
                     <CameraOff className="h-3.5 w-3.5" />
                     Stop Scanning
@@ -601,12 +600,12 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     className="theme-panel flex flex-col items-center gap-1 px-4 py-2.5 text-center backdrop-blur-md"
                     data-testid="detected-isbn-overlay"
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[var(--theme-status-completed)]">
+                    <div className="type-mono flex items-center gap-1.5 font-bold text-[var(--theme-status-completed)]">
                       <CheckCircle2 className="h-4 w-4" />
                       <span>ISBN {detectedIsbn}</span>
                     </div>
                     {scanStatusMessage && (
-                      <p className="max-w-[240px] truncate text-xs text-[var(--theme-text-secondary)]">
+                      <p className="type-caption max-w-[240px] truncate text-[var(--theme-text-secondary)]">
                         {scanStatusMessage}
                       </p>
                     )}
@@ -627,7 +626,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                     <div className="theme-card px-5 py-2.5">
                       <BarcodeGuideSvg className="h-10 w-32 text-[var(--theme-text-muted)]" />
                     </div>
-                    <p className="text-xs font-medium text-[var(--theme-text-secondary)]">
+                    <p className="type-caption font-medium text-[var(--theme-text-secondary)]">
                       Starting camera…
                     </p>
                   </div>
@@ -640,7 +639,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
                       type="button"
                       onClick={() => void startCamera()}
                       data-testid="camera-toggle-button"
-                      className="theme-button-primary flex min-h-[44px] items-center gap-2 px-5 text-sm font-semibold active:scale-[0.98]"
+                      className="theme-button-primary type-control flex min-h-[44px] items-center gap-2 px-5 active:scale-[0.98]"
                     >
                       <Camera className="h-4 w-4" />
                       Start Scanning
@@ -660,7 +659,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               type="button"
               onClick={() => onOpenBookDetail(scannedBook.id)}
               data-testid="scan-result-view-button"
-              className="theme-button-secondary flex min-h-[44px] items-center justify-center gap-2 px-4 text-sm font-semibold"
+              className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
             >
               <Eye className="h-4 w-4" />
               View
@@ -669,7 +668,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               type="button"
               onClick={() => onOrganizeBook(scannedBook)}
               data-testid="scan-result-organize-button"
-              className="theme-button-secondary flex min-h-[44px] items-center justify-center gap-2 px-4 text-sm font-semibold"
+              className="theme-button-secondary type-control flex min-h-[44px] items-center justify-center gap-2 px-4"
             >
               <FolderInput className="h-4 w-4" />
               Organize
@@ -679,7 +678,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             type="button"
             onClick={() => void startCamera()}
             data-testid="scan-result-scan-another-button"
-            className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
+            className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
           >
             <Camera className="h-4 w-4" />
             Scan another
@@ -696,7 +695,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             setIsManualIsbnOpen(true);
           }}
           data-testid="open-manual-isbn-button"
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--theme-radius-button)] px-3 text-sm font-medium text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
+          className="type-control inline-flex min-h-[44px] items-center gap-1 rounded-[var(--theme-radius-button)] px-3 font-medium text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
         >
           <Plus className="h-4 w-4" strokeWidth={2.2} />
           <span>ISBN</span>
@@ -709,7 +708,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             onOpenManualBook({});
           }}
           data-testid="scan-add-manual-button"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--theme-radius-button)] px-3 text-sm font-medium text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
+          className="type-control inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--theme-radius-button)] px-3 font-medium text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
         >
           <BookPlus className="h-4 w-4" strokeWidth={2} />
           <span>Add Manually</span>
@@ -730,7 +729,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           <div>
             <label
               htmlFor="manual-isbn-input"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]"
+              className="type-overline mb-1.5 block text-[var(--theme-text-muted)]"
             >
               ISBN-10 or ISBN-13
             </label>
@@ -746,12 +745,12 @@ export const ScanTab: React.FC<ScanTabProps> = ({
               }}
               placeholder="e.g. 9780143127741"
               data-testid="manual-isbn-input"
-              className="theme-input min-h-[44px] w-full px-3 text-sm"
+              className="theme-input type-body min-h-[44px] w-full px-3"
             />
           </div>
           {manualError && (
             <p
-              className="text-xs font-medium text-[var(--theme-danger)]"
+              className="type-caption font-medium text-[var(--theme-danger)]"
               data-testid="scan-error"
             >
               {manualError}
@@ -761,7 +760,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             type="submit"
             disabled={isLookingUp}
             data-testid="manual-isbn-submit"
-            className="theme-button-primary min-h-[44px] w-full px-4 text-sm font-semibold disabled:opacity-50"
+            className="theme-button-primary type-control min-h-[44px] w-full px-4 disabled:opacity-50"
           >
             {isLookingUp ? 'Looking up…' : 'Lookup ISBN'}
           </button>

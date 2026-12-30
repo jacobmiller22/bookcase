@@ -184,7 +184,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--theme-border-subtle)] px-4 py-3 touch-none">
           <h2
             id={titleId}
-            className="text-base font-semibold text-[var(--theme-text-primary)]"
+            className="type-title text-[var(--theme-text-primary)]"
           >
             {title}
           </h2>

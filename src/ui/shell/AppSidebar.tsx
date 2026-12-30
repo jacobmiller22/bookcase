@@ -135,7 +135,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     isRpgCursor ? (
       <span
         aria-hidden="true"
-        className="theme-rpg-cursor shrink-0 text-xs font-bold leading-none"
+        className="theme-rpg-cursor type-badge shrink-0 font-bold leading-none"
       >
         ▶
       </span>
@@ -192,10 +192,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div className="flex h-14 items-center pl-4 pr-14">
-            <span
-              className="truncate text-[17px] font-semibold tracking-tight text-[var(--theme-text-primary)]"
-              style={{ fontFamily: 'var(--theme-font-display)' }}
-            >
+            <span className="type-heading truncate text-[var(--theme-text-primary)]">
               Bookcase
             </span>
           </div>
@@ -225,15 +222,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   <LibraryIcon className="h-4 w-4" />
                 </span>
                 <span
-                  className={`min-w-0 flex-1 truncate text-[15px] ${
+                  className={`type-item min-w-0 flex-1 truncate ${
                     isLibraryActive
-                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      ? 'text-[var(--theme-text-primary)]'
                       : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
                   {library.name}
                 </span>
-                <span className="text-[13px] font-medium tabular-nums text-[var(--theme-text-muted)]">
+                <span className="type-caption font-medium tabular-nums text-[var(--theme-text-muted)]">
                   {library.books.length}
                 </span>
                 {isLibraryActive && renderActiveMarker()}
@@ -259,9 +256,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   <ScanBarcode className="h-4 w-4" />
                 </span>
                 <span
-                  className={`min-w-0 flex-1 truncate text-[15px] ${
+                  className={`type-item min-w-0 flex-1 truncate ${
                     isScanActive
-                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      ? 'text-[var(--theme-text-primary)]'
                       : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
@@ -290,15 +287,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   <Users className="h-4 w-4" />
                 </span>
                 <span
-                  className={`min-w-0 flex-1 truncate text-[15px] ${
+                  className={`type-item min-w-0 flex-1 truncate ${
                     isSocialActive
-                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      ? 'text-[var(--theme-text-primary)]'
                       : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
                   Social
                 </span>
-                <span className="text-[12px] font-medium text-[var(--theme-text-muted)]">
+                <span className="type-badge text-[var(--theme-text-muted)]">
                   Soon
                 </span>
                 {isSocialActive && renderActiveMarker()}
@@ -326,9 +323,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   <Settings className="h-4 w-4" />
                 </span>
                 <span
-                  className={`min-w-0 flex-1 truncate text-[15px] ${
+                  className={`type-item min-w-0 flex-1 truncate ${
                     isSettingsActive
-                      ? 'font-semibold text-[var(--theme-text-primary)]'
+                      ? 'text-[var(--theme-text-primary)]'
                       : 'font-medium text-[var(--theme-text-secondary)]'
                   }`}
                 >
@@ -345,7 +342,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         </nav>
 
         <div
-          className="border-t border-[var(--theme-border-subtle)] px-4 py-3 text-center text-[11px] font-medium text-[var(--theme-text-muted)]"
+          className="type-caption border-t border-[var(--theme-border-subtle)] px-4 py-3 text-center font-medium text-[var(--theme-text-muted)]"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           Bookcase v{appMetadata.version}

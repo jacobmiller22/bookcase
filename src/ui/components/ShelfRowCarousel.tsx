@@ -294,10 +294,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
             aria-hidden="true"
             className="shelf-cabinet-back pointer-events-none absolute inset-x-0 bottom-[38px] top-0 flex items-center justify-center px-6 text-center"
           >
-            <p
-              className="text-xs italic tracking-wide text-[var(--theme-text-muted)]"
-              style={{ fontFamily: 'var(--theme-font-display)' }}
-            >
+            <p className="type-caption italic text-[var(--theme-text-muted)]">
               An open shelf awaits
             </p>
           </div>
@@ -308,13 +305,10 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
           >
             <div className="shelf-wood-top h-[10px] w-full border-t border-[var(--theme-border-subtle)]" />
             <div className="shelf-wood-front flex h-[28px] w-full items-center justify-between px-3">
-              <span
-                className="shelf-brass-plaque max-w-[65%] truncate rounded-[var(--theme-radius-button)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--theme-text-primary)]"
-                style={{ fontFamily: 'var(--theme-font-display)' }}
-              >
+              <span className="shelf-brass-plaque type-badge max-w-[65%] truncate rounded-[var(--theme-radius-button)] px-2 py-0.5 text-[var(--theme-text-primary)]">
                 {row.name}
               </span>
-              <span className="rounded-[var(--theme-radius-pill)] bg-[var(--theme-bg-input)]/80 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[var(--theme-text-secondary)]">
+              <span className="type-badge rounded-[var(--theme-radius-pill)] bg-[var(--theme-bg-input)]/80 px-2 py-0.5 tabular-nums text-[var(--theme-text-secondary)]">
                 0
               </span>
             </div>
@@ -526,17 +520,14 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
           <div className="shelf-wood-top h-[10px] w-full border-t border-[var(--theme-border-subtle)]" />
           <div className="shelf-wood-front relative flex h-[28px] w-full items-center justify-between px-3">
             {/* Engraved Brass / Pixel Plaque */}
-            <span
-              className="shelf-brass-plaque max-w-[54%] truncate rounded-[var(--theme-radius-button)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--theme-text-primary)]"
-              style={{ fontFamily: 'var(--theme-font-display)' }}
-            >
+            <span className="shelf-brass-plaque type-badge max-w-[54%] truncate rounded-[var(--theme-radius-button)] px-2 py-0.5 text-[var(--theme-text-primary)]">
               {row.name}
             </span>
 
             {/* Center Selector Notch / Pixel Diamond */}
             {isPixelRpg ? (
               <span
-                className={`text-xs leading-none transition-colors ${
+                className={`type-badge leading-none transition-colors ${
                   isActiveRow
                     ? 'text-[var(--theme-accent-primary)] drop-shadow-[0_0_6px_var(--theme-accent-glow)]'
                     : 'text-[var(--theme-text-muted)]/45'
@@ -557,7 +548,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
             {/* Row Book Counter */}
             <span
               data-testid={`shelf-row-counter-${row.id}`}
-              className="rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]/80 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[var(--theme-text-secondary)]"
+              className="type-badge rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]/80 px-2 py-0.5 tabular-nums text-[var(--theme-text-secondary)]"
             >
               {selectedIndex + 1} / {books.length}
             </span>

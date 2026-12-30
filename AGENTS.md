@@ -105,3 +105,9 @@ Bookcase follows **Hexagonal Architecture (Ports & Adapters)** with layer import
 - `src/adapters/` — `LocalStorage`, `OpenLibrary`, WASM `BarcodeDetector`, `BrowserHaptics`, `LocalStorageAppMetadataAdapter`, and `InMemory` test doubles
 - `src/composition/` — DI container (`createAppContainer`) and React Context (`AppContext`)
 - `src/ui/` — Thin iPhone-first React + Tailwind v4 PWA components
+
+---
+
+## Typography Design Standard
+
+All UI typography in `src/ui/` must use the 10 theme-aware semantic `.type-*` classes (`type-heading`, `type-title`, `type-item`, `type-body`, `type-control`, `type-control-sm`, `type-overline`, `type-caption`, `type-badge`, `type-mono`) defined in `src/index.css` and documented in [`docs/TYPOGRAPHY.md`](./docs/TYPOGRAPHY.md). Never use raw Tailwind font-size/family utilities (`text-xs`, `text-sm`, `text-[...]`, `font-mono`, `font-serif`) or inline `fontFamily`/`fontSize` styles in UI components (enforced by `src/ui/themes/__tests__/typographyStandard.test.ts`; miniature 3D book geometry in `Book3D.tsx` and `BookCoverPoster.tsx` is exempt).

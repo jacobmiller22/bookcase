@@ -44,10 +44,10 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             <ScanBarcode className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-[var(--theme-text-primary)]">
+            <span className="type-item block text-[var(--theme-text-primary)]">
               Scan Book
             </span>
-            <span className="block truncate text-xs text-[var(--theme-text-muted)]">
+            <span className="type-caption block truncate text-[var(--theme-text-muted)]">
               Scan barcode, enter ISBN, or add manually
             </span>
           </span>
@@ -66,10 +66,10 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             <BookOpenCheck className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-[var(--theme-text-primary)]">
+            <span className="type-item block text-[var(--theme-text-primary)]">
               Log Reading Progress
             </span>
-            <span className="block truncate text-xs text-[var(--theme-text-muted)]">
+            <span className="type-caption block truncate text-[var(--theme-text-muted)]">
               {progressSubtitle}
             </span>
           </span>

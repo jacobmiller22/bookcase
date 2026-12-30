@@ -41,10 +41,10 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-[var(--theme-text-primary)]">
+            <h1 className="type-heading text-[var(--theme-text-primary)]">
               Library Data Preserved Safely
             </h1>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--theme-text-secondary)]">
+            <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
               Bookcase could not automatically open your saved library, so{' '}
               <strong>your existing localStorage data was left untouched</strong> and
               was not wiped.
@@ -52,7 +52,7 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
           </div>
         </div>
 
-        <div className="rounded-[var(--theme-radius-card)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)] p-3 text-xs text-[var(--theme-text-secondary)]">
+        <div className="type-caption rounded-[var(--theme-radius-card)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)] p-3 text-[var(--theme-text-secondary)]">
           {errorMessage}
         </div>
 
@@ -62,7 +62,7 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
               type="button"
               onClick={handleDownloadRaw}
               data-testid="recovery-download-raw"
-              className="theme-button-primary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
+              className="theme-button-primary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
             >
               <Download className="h-4 w-4" />
               Download Raw Stored Data (.json)
@@ -73,7 +73,7 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
             type="button"
             onClick={() => window.location.reload()}
             data-testid="recovery-reload"
-            className="theme-button-secondary flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold"
+            className="theme-button-secondary type-control flex min-h-[44px] w-full items-center justify-center gap-2 px-4"
           >
             <RotateCw className="h-4 w-4" />
             Reload App
@@ -81,12 +81,12 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
         </div>
 
         <div className="border-t border-[var(--theme-border-subtle)] pt-4">
-          <p className="text-xs font-semibold text-[var(--theme-danger)]">
+          <p className="type-caption font-semibold text-[var(--theme-danger)]">
             Only if you have already backed up your data:
           </p>
-          <p className="mt-1 text-xs text-[var(--theme-text-secondary)]">
+          <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
             Type{' '}
-            <code className="font-mono font-semibold text-[var(--theme-text-primary)]">
+            <code className="type-mono text-[var(--theme-text-primary)]">
               {RESET_PHRASE}
             </code>{' '}
             to clear local storage and start a fresh empty library.
@@ -97,14 +97,14 @@ export const StorageRecoveryScreen: React.FC<StorageRecoveryScreenProps> = ({
             onChange={(e) => setConfirmText(e.target.value)}
             placeholder={RESET_PHRASE}
             data-testid="recovery-reset-input"
-            className="theme-input mt-2 min-h-[44px] w-full px-3 text-sm focus:border-[var(--theme-danger)]"
+            className="theme-input type-body mt-2 min-h-[44px] w-full px-3 focus:border-[var(--theme-danger)]"
           />
           <button
             type="button"
             disabled={!canReset}
             onClick={onResetLibrary}
             data-testid="recovery-reset-button"
-            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)] bg-[var(--theme-danger)] px-4 text-sm font-semibold text-[var(--theme-text-inverse)] disabled:opacity-40"
+            className="type-control mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)] bg-[var(--theme-danger)] px-4 text-[var(--theme-text-inverse)] disabled:opacity-40"
           >
             <Trash2 className="h-4 w-4" />
             Start Fresh

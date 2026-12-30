@@ -266,13 +266,13 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
       data-testid={testId}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-secondary)]">
+        <div className="type-overline flex items-center gap-1.5 text-[var(--theme-text-secondary)]">
           <BookOpenCheck className="h-4 w-4" />
           <span>Reading</span>
         </div>
         {formattedProgress && (
           <span
-            className="text-xs font-semibold text-[var(--theme-text-primary)]"
+            className="type-caption font-semibold tabular-nums text-[var(--theme-text-primary)]"
             data-testid="reading-progress-summary"
           >
             {formattedProgress}
@@ -297,7 +297,7 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
               }}
               data-testid={`reading-status-${status}`}
               aria-pressed={isActive}
-              className={`min-h-[40px] rounded-[var(--theme-radius-button)] border px-2 text-xs font-semibold transition-colors ${
+              className={`type-control-sm min-h-[40px] rounded-[var(--theme-radius-button)] border px-2 transition-colors ${
                 isActive
                   ? 'border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
                   : 'border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-text-secondary)] hover:border-[var(--theme-border-strong)] hover:text-[var(--theme-text-primary)]'
@@ -312,7 +312,7 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
       {showProgressInputs && (
         <div className="space-y-2.5 border-t border-[var(--theme-border-subtle)] pt-2.5">
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--theme-text-secondary)]">
+            <div className="type-caption flex items-center justify-between font-medium text-[var(--theme-text-secondary)]">
               <span>Progress</span>
               <span
                 className="font-semibold tabular-nums text-[var(--theme-text-primary)]"
@@ -366,7 +366,7 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
           <div className="flex items-center gap-2">
             <label
               htmlFor="progress-page-input"
-              className="shrink-0 text-xs font-medium text-[var(--theme-text-secondary)]"
+              className="type-caption shrink-0 font-medium text-[var(--theme-text-secondary)]"
             >
               Page
             </label>
@@ -380,9 +380,9 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
               placeholder="0"
               aria-label="Current page"
               data-testid="progress-page-input"
-              className="theme-input min-h-[40px] min-w-0 flex-1 px-3 text-sm"
+              className="theme-input type-body min-h-[40px] min-w-0 flex-1 px-3"
             />
-            <span className="shrink-0 text-xs text-[var(--theme-text-muted)]">of</span>
+            <span className="type-caption shrink-0 text-[var(--theme-text-muted)]">of</span>
             <input
               type="number"
               min={1}
@@ -392,13 +392,13 @@ export const ReadingProgressControls: React.FC<ReadingProgressControlsProps> = (
               placeholder="Total"
               aria-label="Total pages"
               data-testid="progress-total-pages-input"
-              className="theme-input min-h-[40px] w-24 shrink-0 px-3 text-sm"
+              className="theme-input type-body min-h-[40px] w-24 shrink-0 px-3"
             />
           </div>
 
           {progressError && (
             <p
-              className="text-xs font-medium text-[var(--theme-danger)]"
+              className="type-caption font-medium text-[var(--theme-danger)]"
               data-testid="progress-error"
             >
               {progressError}

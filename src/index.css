@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root,
-:root[data-theme="dark-academia"] {
+[data-theme="dark-academia"] {
   --app-header-height: 3.5rem;
   --sidebar-width: min(82vw, 310px);
   --ios-spring: cubic-bezier(0.32, 1.15, 0.36, 1);
@@ -13,6 +13,67 @@
   --theme-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --theme-font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --theme-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Typography Scale (Semantic Roles) */
+  --type-heading-family: var(--theme-font-display);
+  --type-heading-size: 1.375rem;      /* 22px — optical match for Cormorant Garamond */
+  --type-heading-leading: 1.2;
+  --type-heading-weight: 700;
+  --type-heading-tracking: -0.01em;
+
+  --type-title-family: var(--theme-font-display);
+  --type-title-size: 1.1875rem;       /* 19px */
+  --type-title-leading: 1.25;
+  --type-title-weight: 700;
+  --type-title-tracking: -0.005em;
+
+  --type-item-family: var(--theme-font-body);
+  --type-item-size: 0.875rem;         /* 14px */
+  --type-item-leading: 1.35;
+  --type-item-weight: 600;
+  --type-item-tracking: 0em;
+
+  --type-body-family: var(--theme-font-body);
+  --type-body-size: 0.875rem;         /* 14px */
+  --type-body-leading: 1.45;
+  --type-body-weight: 400;
+  --type-body-tracking: 0em;
+
+  --type-control-family: var(--theme-font-body);
+  --type-control-size: 0.875rem;      /* 14px */
+  --type-control-leading: 1.2;
+  --type-control-weight: 600;
+  --type-control-tracking: 0em;
+
+  --type-control-sm-family: var(--theme-font-body);
+  --type-control-sm-size: 0.8125rem;  /* 13px */
+  --type-control-sm-leading: 1.2;
+  --type-control-sm-weight: 600;
+  --type-control-sm-tracking: 0em;
+
+  --type-overline-family: var(--theme-font-body);
+  --type-overline-size: 0.75rem;      /* 12px */
+  --type-overline-leading: 1.3;
+  --type-overline-weight: 600;
+  --type-overline-tracking: 0.06em;
+
+  --type-caption-family: var(--theme-font-body);
+  --type-caption-size: 0.75rem;       /* 12px */
+  --type-caption-leading: 1.4;
+  --type-caption-weight: 400;
+  --type-caption-tracking: 0em;
+
+  --type-badge-family: var(--theme-font-body);
+  --type-badge-size: 0.6875rem;       /* 11px */
+  --type-badge-leading: 1.2;
+  --type-badge-weight: 600;
+  --type-badge-tracking: 0.015em;
+
+  --type-mono-family: var(--theme-font-mono);
+  --type-mono-size: 0.75rem;          /* 12px */
+  --type-mono-leading: 1.35;
+  --type-mono-weight: 600;
+  --type-mono-tracking: 0.02em;
 
   /* Surfaces */
   --theme-bg-canvas: #16100c;
@@ -81,13 +142,74 @@
   --theme-shelf-plaque-border: rgba(212, 175, 106, 0.42);
 }
 
-:root[data-theme="pixel-rpg"] {
+[data-theme="pixel-rpg"] {
   color-scheme: dark;
 
   /* Typography */
   --theme-font-display: 'Silkscreen', ui-monospace, SFMono-Regular, Menlo, monospace;
   --theme-font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --theme-font-mono: 'Silkscreen', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --theme-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Typography Scale (Semantic Roles) */
+  --type-heading-family: var(--theme-font-display);
+  --type-heading-size: 0.9375rem;     /* 15px — optical match for Silkscreen */
+  --type-heading-leading: 1.3;
+  --type-heading-weight: 700;
+  --type-heading-tracking: 0.02em;
+
+  --type-title-family: var(--theme-font-display);
+  --type-title-size: 0.8125rem;       /* 13px */
+  --type-title-leading: 1.35;
+  --type-title-weight: 700;
+  --type-title-tracking: 0.01em;
+
+  --type-item-family: var(--theme-font-body);
+  --type-item-size: 0.875rem;         /* 14px */
+  --type-item-leading: 1.35;
+  --type-item-weight: 600;
+  --type-item-tracking: 0em;
+
+  --type-body-family: var(--theme-font-body);
+  --type-body-size: 0.875rem;         /* 14px */
+  --type-body-leading: 1.45;
+  --type-body-weight: 400;
+  --type-body-tracking: 0em;
+
+  --type-control-family: var(--theme-font-body);
+  --type-control-size: 0.875rem;      /* 14px */
+  --type-control-leading: 1.2;
+  --type-control-weight: 600;
+  --type-control-tracking: 0em;
+
+  --type-control-sm-family: var(--theme-font-body);
+  --type-control-sm-size: 0.8125rem;  /* 13px */
+  --type-control-sm-leading: 1.2;
+  --type-control-sm-weight: 600;
+  --type-control-sm-tracking: 0em;
+
+  --type-overline-family: var(--theme-font-display);
+  --type-overline-size: 0.6875rem;    /* 11px */
+  --type-overline-leading: 1.35;
+  --type-overline-weight: 400;
+  --type-overline-tracking: 0.04em;
+
+  --type-caption-family: var(--theme-font-body);
+  --type-caption-size: 0.75rem;       /* 12px */
+  --type-caption-leading: 1.4;
+  --type-caption-weight: 400;
+  --type-caption-tracking: 0em;
+
+  --type-badge-family: var(--theme-font-display);
+  --type-badge-size: 0.625rem;        /* 10px */
+  --type-badge-leading: 1.2;
+  --type-badge-weight: 400;
+  --type-badge-tracking: 0.02em;
+
+  --type-mono-family: var(--theme-font-mono);
+  --type-mono-size: 0.75rem;          /* 12px */
+  --type-mono-leading: 1.35;
+  --type-mono-weight: 600;
+  --type-mono-tracking: 0.02em;
 
   /* Surfaces */
   --theme-bg-canvas: #1e162b;
@@ -166,6 +288,90 @@ body {
   background-color: var(--theme-bg-canvas);
   color: var(--theme-text-primary);
   font-family: var(--theme-font-body);
+}
+
+/* Standardized Semantic Typography Roles */
+@layer components {
+  .type-heading {
+    font-family: var(--type-heading-family);
+    font-size: var(--type-heading-size);
+    line-height: var(--type-heading-leading);
+    font-weight: var(--type-heading-weight);
+    letter-spacing: var(--type-heading-tracking);
+  }
+
+  .type-title {
+    font-family: var(--type-title-family);
+    font-size: var(--type-title-size);
+    line-height: var(--type-title-leading);
+    font-weight: var(--type-title-weight);
+    letter-spacing: var(--type-title-tracking);
+  }
+
+  .type-item {
+    font-family: var(--type-item-family);
+    font-size: var(--type-item-size);
+    line-height: var(--type-item-leading);
+    font-weight: var(--type-item-weight);
+    letter-spacing: var(--type-item-tracking);
+  }
+
+  .type-body {
+    font-family: var(--type-body-family);
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-leading);
+    font-weight: var(--type-body-weight);
+    letter-spacing: var(--type-body-tracking);
+  }
+
+  .type-control {
+    font-family: var(--type-control-family);
+    font-size: var(--type-control-size);
+    line-height: var(--type-control-leading);
+    font-weight: var(--type-control-weight);
+    letter-spacing: var(--type-control-tracking);
+  }
+
+  .type-control-sm {
+    font-family: var(--type-control-sm-family);
+    font-size: var(--type-control-sm-size);
+    line-height: var(--type-control-sm-leading);
+    font-weight: var(--type-control-sm-weight);
+    letter-spacing: var(--type-control-sm-tracking);
+  }
+
+  .type-overline {
+    font-family: var(--type-overline-family);
+    font-size: var(--type-overline-size);
+    line-height: var(--type-overline-leading);
+    font-weight: var(--type-overline-weight);
+    letter-spacing: var(--type-overline-tracking);
+    text-transform: uppercase;
+  }
+
+  .type-caption {
+    font-family: var(--type-caption-family);
+    font-size: var(--type-caption-size);
+    line-height: var(--type-caption-leading);
+    font-weight: var(--type-caption-weight);
+    letter-spacing: var(--type-caption-tracking);
+  }
+
+  .type-badge {
+    font-family: var(--type-badge-family);
+    font-size: var(--type-badge-size);
+    line-height: var(--type-badge-leading);
+    font-weight: var(--type-badge-weight);
+    letter-spacing: var(--type-badge-tracking);
+  }
+
+  .type-mono {
+    font-family: var(--type-mono-family);
+    font-size: var(--type-mono-size);
+    line-height: var(--type-mono-leading);
+    font-weight: var(--type-mono-weight);
+    letter-spacing: var(--type-mono-tracking);
+  }
 }
 
 /* Theme Utility Primitives */

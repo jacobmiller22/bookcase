@@ -56,7 +56,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
       testId="delete-confirm-sheet"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-sm text-[var(--theme-text-secondary)]">
+        <p className="type-body text-[var(--theme-text-secondary)]">
           You are about to delete{' '}
           <span className="font-semibold text-[var(--theme-text-primary)]">
             {targetName}
@@ -67,7 +67,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
         </p>
 
         <fieldset className="space-y-2.5">
-          <legend className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">
+          <legend className="type-overline text-[var(--theme-text-muted)]">
             What should happen to books inside?
           </legend>
 
@@ -81,22 +81,22 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
               data-testid="delete-handling-unassign"
               className="mt-1 h-4 w-4 accent-[var(--theme-accent-primary)]"
             />
-            <div className="text-sm">
+            <div>
               {targetType === 'shelf' && keepInCaseName ? (
                 <>
-                  <div className="font-semibold text-[var(--theme-text-primary)]">
+                  <div className="type-item text-[var(--theme-text-primary)]">
                     Keep books in {keepInCaseName}
                   </div>
-                  <div className="text-xs text-[var(--theme-text-secondary)]">
+                  <div className="type-caption text-[var(--theme-text-secondary)]">
                     Safe default. Books stay in {keepInCaseName} without shelves.
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="font-semibold text-[var(--theme-text-primary)]">
+                  <div className="type-item text-[var(--theme-text-primary)]">
                     Keep books (move to {defaultCaseName})
                   </div>
-                  <div className="text-xs text-[var(--theme-text-secondary)]">
+                  <div className="type-caption text-[var(--theme-text-secondary)]">
                     Safe default. Books remain in your library under {defaultCaseName}.
                   </div>
                 </>
@@ -114,11 +114,11 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
               data-testid="delete-handling-delete"
               className="mt-1 h-4 w-4 accent-[var(--theme-danger)]"
             />
-            <div className="text-sm">
-              <div className="font-semibold text-[var(--theme-danger)]">
+            <div>
+              <div className="type-item text-[var(--theme-danger)]">
                 Delete all books inside
               </div>
-              <div className="text-xs text-[var(--theme-text-secondary)]">
+              <div className="type-caption text-[var(--theme-text-secondary)]">
                 Permanently removes all books currently in this {targetType}.
               </div>
             </div>
@@ -129,10 +129,10 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
           <div className="space-y-1.5 rounded-[var(--theme-radius-card)] border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 p-3">
             <label
               htmlFor="delete-confirm-phrase"
-              className="block text-xs font-medium text-[var(--theme-text-primary)]"
+              className="type-caption block font-medium text-[var(--theme-text-primary)]"
             >
               Type{' '}
-              <code className="rounded bg-[var(--theme-bg-input)] px-1 py-0.5 font-mono font-semibold text-[var(--theme-danger)]">
+              <code className="type-mono rounded bg-[var(--theme-bg-input)] px-1 py-0.5 text-[var(--theme-danger)]">
                 {requiredPhrase}
               </code>{' '}
               to confirm:
@@ -146,7 +146,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
               autoComplete="off"
               autoCapitalize="none"
               data-testid="delete-phrase-input"
-              className="theme-input min-h-[44px] w-full px-3 text-sm focus:border-[var(--theme-danger)]"
+              className="theme-input type-body min-h-[44px] w-full px-3 focus:border-[var(--theme-danger)]"
             />
           </div>
         )}
@@ -155,7 +155,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="theme-button-secondary min-h-[44px] flex-1 px-4 text-sm font-semibold"
+            className="theme-button-secondary type-control min-h-[44px] flex-1 px-4"
           >
             Cancel
           </button>
@@ -163,7 +163,7 @@ export const DeleteConfirmSheet: React.FC<DeleteConfirmSheetProps> = ({
             type="submit"
             disabled={isDestructiveDisabled}
             data-testid="delete-confirm-button"
-            className={`min-h-[44px] flex-1 px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`type-control min-h-[44px] flex-1 px-4 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               bookHandling === 'delete'
                 ? 'rounded-[var(--theme-radius-button)] border border-[var(--theme-danger)] bg-[var(--theme-danger)] text-[var(--theme-text-inverse)]'
                 : 'theme-button-primary'
