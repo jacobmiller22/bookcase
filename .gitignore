@@ -10,6 +10,9 @@ playwright/.cache/
 .wrangler
 .cloudflare
 .dev.vars*
+.env
+.env.*
+!.env.example
 
 # Terraform
 infra/**/.terraform/

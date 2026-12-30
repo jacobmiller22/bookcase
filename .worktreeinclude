@@ -1,0 +1,3 @@
+# Gitignored local environment and secret files copied into new worktrees by Worktrunk
+.env.local
+.dev.vars*

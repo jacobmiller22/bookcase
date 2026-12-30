@@ -47,4 +47,5 @@ After `terraform apply`, run `terraform output` and use the printed URLs and val
    - **Authorized JavaScript origins**: copy `authorized_javascript_origins` from `terraform output`
    - **Authorized redirect URIs**: copy `authorized_redirect_uris` from `terraform output` (all ending in `/api/auth/google/callback`)
 3. **Wire Secrets into Bookcase**:
-   - Store the generated `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.dev.vars` for local development and as Cloudflare Worker secrets for production.
+   - Local OAuth credentials live in gitignored `.env.local` (`GOOGLE_BOOKCASE_PWA_CLIENT_ID` and `GOOGLE_BOOKCASE_PWA_CLIENT_SECRET`), which Worktrunk automatically copies into new worktrees via `.config/wt.toml` and `.worktreeinclude`.
+   - Store the generated `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.dev.vars` for local Worker development and as Cloudflare Worker secrets for production.

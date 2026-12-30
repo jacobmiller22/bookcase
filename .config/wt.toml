@@ -1,0 +1,4 @@
+# Worktrunk project configuration
+# Copies gitignored files listed in .worktreeinclude (e.g., .env.local) from the primary worktree.
+[pre-start]
+copy-env = "wt step copy-ignored --require-include"
