@@ -139,7 +139,7 @@ describe('LibraryShelfView', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders empty state with far-right Add Bookcase button and creates a bookcase', () => {
+  it('renders empty state with far-right Add Bookcase button and creates a bookcase in a bottom sheet', () => {
     const onCreateCase = vi.fn(() => 'c-new');
     const emptyLib: Library = {
       id: 'lib-empty',
@@ -164,12 +164,23 @@ describe('LibraryShelfView', () => {
       </AppProvider>,
     );
 
+    const shelfView = screen.getByTestId('library-shelf-view');
     expect(screen.getByTestId('shelf-empty-state')).toBeTruthy();
     expect(screen.getByTestId('shelf-case-switcher')).toBeTruthy();
+    expect(screen.queryByTestId('new-case-sheet')).toBeNull();
+
     const addBtn = screen.getByTestId('new-case-button');
     expect(addBtn.textContent).toContain('Add Bookcase');
 
     fireEvent.click(addBtn);
+
+    const sheet = screen.getByTestId('new-case-sheet');
+    expect(sheet.getAttribute('role')).toBe('dialog');
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+    const form = screen.getByTestId('new-case-form');
+    expect(sheet.contains(form)).toBe(true);
+    expect(shelfView.contains(form)).toBe(false);
+
     fireEvent.change(screen.getByTestId('new-case-input'), {
       target: { value: 'Study' },
     });
@@ -178,6 +189,11 @@ describe('LibraryShelfView', () => {
     });
     fireEvent.click(screen.getByTestId('new-case-submit'));
     expect(onCreateCase).toHaveBeenCalledWith('Study', 'Top');
+    expect(screen.queryByTestId('new-case-sheet')).toBeNull();
+
+    // Empty-state Add Bookcase button also opens the bottom sheet
+    fireEvent.click(screen.getByTestId('shelf-empty-add-case'));
+    expect(screen.getByTestId('new-case-sheet')).toBeTruthy();
   });
 
   it('renders stacked rows, streamlined bottom plinth without nav/open buttons, slides via drag, and switches bookcases', () => {

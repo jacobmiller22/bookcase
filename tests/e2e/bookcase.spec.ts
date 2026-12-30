@@ -1588,11 +1588,15 @@ test.describe('Dark Academia Bookcase E2E', () => {
       'rgb(27, 18, 12)',
     );
 
-    // Far-right Add Bookcase button creates a bookcase inline
+    // Far-right Add Bookcase button opens a bottom sheet to create a bookcase
     await page.getByTestId('new-case-button').click();
+    const newCaseSheet = page.getByTestId('new-case-sheet');
+    await expect(newCaseSheet).toBeVisible();
+    await expect(newCaseSheet).toHaveAttribute('role', 'dialog');
     await page.getByTestId('new-case-input').fill('Archive');
     await page.getByTestId('new-case-shelf-input').fill('First Shelf');
     await page.getByTestId('new-case-submit').click();
+    await expect(newCaseSheet).toHaveCount(0);
     await expect(page.getByTestId('shelf-cabinet-title')).toHaveText('Archive');
 
     // Seed 4 books (2 on Studio > Top Shelf, 1 on Studio > Bottom Shelf, 1 Unorganized)

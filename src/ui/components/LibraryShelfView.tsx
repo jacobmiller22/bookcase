@@ -15,6 +15,7 @@ import {
   pickDefaultCabinetId,
 } from './libraryShelfModel';
 import { ShelfRowCarousel } from './ShelfRowCarousel';
+import { AddBookcaseSheet } from './AddBookcaseSheet';
 
 interface LibraryShelfViewProps {
   readonly library: Library;
@@ -96,9 +97,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
     Record<string, { readonly bookId: string; readonly index: number }>
   >({});
 
-  const [showNewCaseForm, setShowNewCaseForm] = useState(false);
-  const [newCaseName, setNewCaseName] = useState('');
-  const [newCaseFirstShelf, setNewCaseFirstShelf] = useState('');
+  const [isAddBookcaseOpen, setIsAddBookcaseOpen] = useState(false);
 
   const switcherRef = useRef<HTMLDivElement | null>(null);
   const corniceRef = useRef<HTMLDivElement | null>(null);
@@ -107,9 +106,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
 
   useEffect(() => {
     if (resetSignal === 0) return;
-    setShowNewCaseForm(false);
-    setNewCaseName('');
-    setNewCaseFirstShelf('');
+    setIsAddBookcaseOpen(false);
   }, [resetSignal]);
 
   const activeCabinet = useMemo(() => {
@@ -168,18 +165,15 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
     [],
   );
 
-  const handleCreateCaseSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newCaseName.trim();
-    if (!trimmed) return;
-    const newCaseId = onCreateCase(trimmed, newCaseFirstShelf.trim() || undefined);
-    setNewCaseName('');
-    setNewCaseFirstShelf('');
-    setShowNewCaseForm(false);
-    if (newCaseId) {
-      setSelectedCabinetId(`case-${newCaseId}`);
-    }
-  };
+  const handleCreateCase = useCallback(
+    (name: string, firstShelf?: string) => {
+      const newCaseId = onCreateCase(name, firstShelf);
+      if (newCaseId) {
+        setSelectedCabinetId(`case-${newCaseId}`);
+      }
+    },
+    [onCreateCase],
+  );
 
   const activeRow =
     activeCabinet?.rows.find((r) => r.id === activeRowId) ??
@@ -211,12 +205,13 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
     : null;
 
   return (
-    <ShelfWebGLProvider
-      cabinetBodyRef={cabinetBodyRef}
-      corniceRef={corniceRef}
-      switcherRef={switcherRef}
-      bottomPlinthRef={bottomPlinthRef}
-    >
+    <>
+      <ShelfWebGLProvider
+        cabinetBodyRef={cabinetBodyRef}
+        corniceRef={corniceRef}
+        switcherRef={switcherRef}
+        bottomPlinthRef={bottomPlinthRef}
+      >
       <div
         className="flex flex-1 flex-col bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)]"
         data-testid="library-shelf-view"
@@ -259,8 +254,8 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
 
         <button
           type="button"
-          onClick={() => setShowNewCaseForm((prev) => !prev)}
-          aria-expanded={showNewCaseForm}
+          onClick={() => setIsAddBookcaseOpen(true)}
+          aria-haspopup="dialog"
           data-testid="new-case-button"
           className="theme-button-secondary type-control-sm ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 px-3 active:scale-[0.98]"
         >
@@ -268,67 +263,6 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           <span>Add Bookcase</span>
         </button>
       </div>
-
-      {/* Inline Themed Create Bookcase Form */}
-      {showNewCaseForm && (
-        <form
-          onSubmit={handleCreateCaseSubmit}
-          className="relative z-20 space-y-3 border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel)] px-4 py-3.5"
-          data-testid="new-case-form"
-        >
-          <div>
-            <label
-              htmlFor="new-case-name"
-              className="type-overline mb-1 block text-[var(--theme-text-secondary)]"
-            >
-              Case Name
-            </label>
-            <input
-              id="new-case-name"
-              type="text"
-              value={newCaseName}
-              onChange={(e) => setNewCaseName(e.target.value)}
-              placeholder="e.g. Nightstand or Living Room Case"
-              data-testid="new-case-input"
-              autoFocus
-              className="theme-input type-body min-h-[44px] w-full px-3"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="new-case-first-shelf"
-              className="type-overline mb-1 block text-[var(--theme-text-secondary)]"
-            >
-              First Shelf Name (optional)
-            </label>
-            <input
-              id="new-case-first-shelf"
-              type="text"
-              value={newCaseFirstShelf}
-              onChange={(e) => setNewCaseFirstShelf(e.target.value)}
-              placeholder="Leave blank if this case doesn't need shelves"
-              data-testid="new-case-shelf-input"
-              className="theme-input type-body min-h-[44px] w-full px-3"
-            />
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setShowNewCaseForm(false)}
-              className="theme-button-secondary type-control-sm min-h-[42px] flex-1"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              data-testid="new-case-submit"
-              className="theme-button-primary type-control-sm min-h-[42px] flex-1"
-            >
-              Create Case
-            </button>
-          </div>
-        </form>
-      )}
 
       {cabinets.length === 0 || !activeCabinet ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
@@ -347,7 +281,8 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => setShowNewCaseForm(true)}
+              onClick={() => setIsAddBookcaseOpen(true)}
+              aria-haspopup="dialog"
               data-testid="shelf-empty-add-case"
               className="theme-button-primary type-control mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 px-4 active:scale-[0.99]"
             >
@@ -517,6 +452,13 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
         </>
       )}
       </div>
-    </ShelfWebGLProvider>
+      </ShelfWebGLProvider>
+
+      <AddBookcaseSheet
+        isOpen={isAddBookcaseOpen}
+        onClose={() => setIsAddBookcaseOpen(false)}
+        onCreateCase={handleCreateCase}
+      />
+    </>
   );
 };
