@@ -74,6 +74,22 @@ async function stubOpenLibraryRoutes(page: Page) {
 
     await route.fulfill({ status: 404, body: '' });
   });
+
+  await page.route('https://isbn.io/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: null }),
+    });
+  });
+
+  await page.route('https://www.google.com/books/feeds/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ feed: {} }),
+    });
+  });
 }
 
 async function navigateViaSidebar(page: Page, testId: string) {
@@ -2164,5 +2180,113 @@ test.describe('Theme Switching E2E', () => {
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+
+  test('falls back from Open Library to isbn.io and Google Books before opening manual entry', async ({
+    page,
+  }) => {
+    const ISBN_IO_ONLY = '9781335003232';
+    const GOOGLE_ONLY = '9780593449554';
+    const ALL_MISS = '9780306406157';
+
+    await stubOpenLibraryRoutes(page);
+
+    await page.route('https://isbn.io/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === `/${ISBN_IO_ONLY}.json`) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            isbn13: ISBN_IO_ONLY,
+            isbn10: '1335003231',
+            edition: {
+              title: 'Life Out of Order (Deluxe Limited Edition)',
+              contributors: [
+                {
+                  name: 'Audrey Niffenegger',
+                  role: 'A01',
+                  role_name: 'Author',
+                },
+              ],
+              published: '2026',
+              pages: 560,
+              cover: null,
+            },
+          }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ edition: null }),
+      });
+    });
+
+    await page.route('https://www.google.com/books/feeds/**', async (route) => {
+      const url = new URL(route.request().url());
+      const q = url.searchParams.get('q') ?? '';
+      if (q.includes(GOOGLE_ONLY)) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            feed: {
+              entry: [
+                {
+                  title: { $t: 'Google Fallback Book' },
+                  dc$creator: [{ $t: 'Fallback Author' }],
+                  dc$date: [{ $t: '2025' }],
+                  dc$format: [{ $t: '320 pages' }],
+                  dc$identifier: [{ $t: `ISBN:${GOOGLE_ONLY}` }],
+                },
+              ],
+            },
+          }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ feed: {} }),
+      });
+    });
+
+    await page.goto('/');
+    await navigateViaSidebar(page, 'sidebar-nav-scan');
+
+    // 1. Open Library misses 9781335003232, isbn.io resolves it cleanly
+    await lookupManualIsbn(page, ISBN_IO_ONLY);
+    await expect(page.getByTestId('manual-book-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('scan-result-summary')).toBeVisible();
+    await expect(page.getByTestId('scan-result-title')).toHaveText(
+      'Life Out of Order (Deluxe Limited Edition)',
+    );
+    await expect(page.getByTestId('scan-result-author')).toHaveText(
+      'Audrey Niffenegger',
+    );
+
+    // 2. Open Library + isbn.io miss GOOGLE_ONLY, Google Books resolves it cleanly
+    await lookupManualIsbn(page, GOOGLE_ONLY);
+    await expect(page.getByTestId('manual-book-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('scan-result-summary')).toBeVisible();
+    await expect(page.getByTestId('scan-result-title')).toHaveText(
+      'Google Fallback Book',
+    );
+    await expect(page.getByTestId('scan-result-author')).toHaveText(
+      'Fallback Author',
+    );
+
+    // 3. All 3 catalogs miss ALL_MISS -> ManualBookSheet opens pre-filled
+    await lookupManualIsbn(page, ALL_MISS);
+    await expect(page.getByTestId('manual-book-sheet')).toBeVisible();
+    await expect(page.getByTestId('manual-isbn-input')).toHaveValue(ALL_MISS);
+    await expect(page.getByTestId('manual-book-sheet')).toContainText(
+      `No catalog match found for ISBN ${ALL_MISS}. Enter details manually.`,
+    );
   });
 });

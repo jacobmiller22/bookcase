@@ -257,8 +257,8 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             initialIsbn: result.isbn13,
             reasonMessage:
               result.reason === 'not_found'
-                ? `No Open Library match for ISBN ${result.isbn13}. Enter details manually.`
-                : 'Open Library is unreachable right now. Enter details manually.',
+                ? `No catalog match found for ISBN ${result.isbn13}. Enter details manually.`
+                : 'Online book catalogs are unreachable right now. Enter details manually.',
           });
           return;
         }

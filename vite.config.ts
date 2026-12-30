@@ -100,6 +100,14 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/covers\.openlibrary\.org\/.*/i,
               handler: 'NetworkOnly',
             },
+            {
+              urlPattern: /^https:\/\/isbn\.io\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /^https:\/\/www\.google\.com\/books\/feeds\/.*/i,
+              handler: 'NetworkOnly',
+            },
           ],
         },
       }),

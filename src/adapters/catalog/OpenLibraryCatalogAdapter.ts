@@ -6,6 +6,12 @@ import type {
   CatalogSearchResult,
 } from '../../ports/BookCatalogPort';
 
+import {
+  createCombinedSignal,
+  parsePageCount,
+  parsePublishYear,
+} from './catalogUtils';
+
 const DEFAULT_TIMEOUT_MS = 8000;
 const OPEN_LIBRARY_BASE_URL = 'https://openlibrary.org';
 
@@ -36,38 +42,6 @@ interface OpenLibrarySearchDoc {
 
 interface OpenLibrarySearchResponse {
   readonly docs?: ReadonlyArray<OpenLibrarySearchDoc>;
-}
-
-function parsePublishYear(raw: unknown): number | null {
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) {
-    return raw;
-  }
-  if (typeof raw === 'string') {
-    const match = raw.match(/\b(\d{4})\b/);
-    if (match) {
-      const year = Number.parseInt(match[1], 10);
-      if (Number.isInteger(year) && year > 0) {
-        return year;
-      }
-    }
-  }
-  return null;
-}
-
-function parsePageCount(raw: unknown): number | null {
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1) {
-    return raw;
-  }
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    if (/^\d+$/.test(trimmed)) {
-      const parsed = Number.parseInt(trimmed, 10);
-      if (Number.isInteger(parsed) && parsed >= 1) {
-        return parsed;
-      }
-    }
-  }
-  return null;
 }
 
 function extractStringArray(raw: unknown): string[] {
@@ -102,40 +76,6 @@ function pickBestIsbnFromList(rawList: unknown): { isbn13: string | null; isbn10
   return { isbn13: fallbackIsbn13, isbn10: fallbackIsbn10 };
 }
 
-function createCombinedSignal(
-  timeoutMs: number,
-  callerSignal?: AbortSignal,
-): { signal: AbortSignal; cleanup: () => void; didTimeout: () => boolean } {
-  const controller = new AbortController();
-  let timedOut = false;
-
-  const onCallerAbort = () => {
-    controller.abort(callerSignal?.reason);
-  };
-
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      controller.abort(callerSignal.reason);
-    } else {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-  }
-
-  const timerId = setTimeout(() => {
-    timedOut = true;
-    controller.abort(new Error(`Open Library request timed out after ${timeoutMs}ms`));
-  }, timeoutMs);
-
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      clearTimeout(timerId);
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-    },
-    didTimeout: () => timedOut,
-  };
-}
-
 export class OpenLibraryCatalogAdapter implements BookCatalogPort {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
@@ -156,7 +96,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
     const lookupIsbn13 = normalizedInput?.isbn13 ?? isbn13.trim();
     const url = `${this.baseUrl}/api/books?bibkeys=${encodeURIComponent(`ISBN:${lookupIsbn13}`)}&format=json&jscmd=data`;
 
-    const combined = createCombinedSignal(this.timeoutMs, signal);
+    const combined = createCombinedSignal(this.timeoutMs, signal, 'Open Library');
     try {
       const response = await this.fetchImpl(url, { signal: combined.signal });
       if (!response.ok) {
@@ -244,7 +184,7 @@ export class OpenLibraryCatalogAdapter implements BookCatalogPort {
     }
 
     const url = `${this.baseUrl}/search.json?q=${encodeURIComponent(trimmed)}&limit=12&fields=title,author_name,isbn,cover_i,first_publish_year,number_of_pages_median`;
-    const combined = createCombinedSignal(this.timeoutMs, signal);
+    const combined = createCombinedSignal(this.timeoutMs, signal, 'Open Library');
 
     try {
       const response = await this.fetchImpl(url, { signal: combined.signal });

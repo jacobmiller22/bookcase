@@ -812,7 +812,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search title, author, or ISBN..."
-            aria-label="Search library and Open Library"
+            aria-label="Search library and online catalogs"
             data-testid="search-input"
             className="theme-input type-body min-h-[44px] w-full pl-10 pr-10"
           />

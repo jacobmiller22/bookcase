@@ -71,7 +71,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
       } catch {
         if (!controller.signal.aborted) {
           setCatalogItems([]);
-          setCatalogError('Unable to reach Open Library.');
+          setCatalogError('Unable to reach online book catalogs.');
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -171,7 +171,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
                 className="theme-card type-caption px-3.5 py-3 text-[var(--theme-text-secondary)]"
                 data-testid="catalog-loading"
               >
-                Searching Open Library…
+                Searching online catalogs…
               </p>
             )}
 
@@ -187,7 +187,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
 
             {!catalogLoading && !catalogError && catalogItems.length === 0 && (
               <p className="theme-card type-caption px-3.5 py-3 text-[var(--theme-text-secondary)]">
-                No Open Library matches found.
+                No online matches found.
               </p>
             )}
 

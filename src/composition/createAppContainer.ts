@@ -1,4 +1,7 @@
 import { BrowserCoverCacheAdapter } from '../adapters/cache/BrowserCoverCacheAdapter';
+import { CompositeBookCatalogAdapter } from '../adapters/catalog/CompositeBookCatalogAdapter';
+import { GoogleBooksCatalogAdapter } from '../adapters/catalog/GoogleBooksCatalogAdapter';
+import { IsbnIoCatalogAdapter } from '../adapters/catalog/IsbnIoCatalogAdapter';
 import { OpenLibraryCatalogAdapter } from '../adapters/catalog/OpenLibraryCatalogAdapter';
 import { WasmBarcodeScannerAdapter } from '../adapters/scanner/WasmBarcodeScannerAdapter';
 import { LocalStorageLibraryRepository } from '../adapters/storage/LocalStorageLibraryRepository';
@@ -49,7 +52,11 @@ function resolveBuildInfo(clock: SystemClockAdapter): AppBuildInfo {
 export function createAppContainer(options?: CreateAppContainerOptions): AppContainer {
   const isPreview = options?.isPreview ?? isPreviewEnvironment();
   const repository = new LocalStorageLibraryRepository();
-  const catalog = new OpenLibraryCatalogAdapter();
+  const catalog = new CompositeBookCatalogAdapter([
+    new OpenLibraryCatalogAdapter(),
+    new IsbnIoCatalogAdapter(),
+    new GoogleBooksCatalogAdapter(),
+  ]);
   const barcodeScanner = new WasmBarcodeScannerAdapter();
   const clock = new SystemClockAdapter();
   const idGenerator = new CryptoIdGeneratorAdapter();

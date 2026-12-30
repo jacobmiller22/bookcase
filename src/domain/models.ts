@@ -117,7 +117,7 @@ export interface CatalogBook {
   readonly coverUrl: string | null;
   readonly publishedYear: number | null;
   readonly pageCount: number | null;
-  readonly source: 'open-library' | 'manual';
+  readonly source: 'open-library' | 'isbn-io' | 'google-books' | 'manual';
 }
 
 export type DeleteBookHandling = 'unassign' | 'delete';
