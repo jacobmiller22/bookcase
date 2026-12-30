@@ -21,10 +21,11 @@ interface LibraryShelfViewProps {
   readonly library: Library;
   readonly defaultCaseName: string;
   readonly resetSignal?: number;
-  readonly onCreateCase: (name: string, firstShelf?: string) => string | null;
+  readonly readOnly?: boolean;
+  readonly onCreateCase?: (name: string, firstShelf?: string) => string | null;
   readonly onOpenBookDetail: (bookId: string) => void;
-  readonly onOpenCase: (caseId: string) => void;
-  readonly onOpenUnorganized: () => void;
+  readonly onOpenCase?: (caseId: string) => void;
+  readonly onOpenUnorganized?: () => void;
 }
 
 function getStatusPillMeta(
@@ -73,6 +74,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
   library,
   defaultCaseName,
   resetSignal = 0,
+  readOnly = false,
   onCreateCase,
   onOpenBookDetail,
   onOpenCase,
@@ -167,12 +169,13 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
 
   const handleCreateCase = useCallback(
     (name: string, firstShelf?: string) => {
+      if (readOnly || !onCreateCase) return;
       const newCaseId = onCreateCase(name, firstShelf);
       if (newCaseId) {
         setSelectedCabinetId(`case-${newCaseId}`);
       }
     },
-    [onCreateCase],
+    [onCreateCase, readOnly],
   );
 
   const activeRow =
@@ -252,18 +255,19 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
           );
         })}
 
-        <button
-          type="button"
-          onClick={() => setIsAddBookcaseOpen(true)}
-          aria-haspopup="dialog"
-          data-testid="new-case-button"
-          className="theme-button-secondary type-control-sm ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 px-3 active:scale-[0.98]"
-        >
-          <Plus className="h-3.5 w-3.5" strokeWidth={2.3} />
-          <span>Add Bookcase</span>
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => setIsAddBookcaseOpen(true)}
+            aria-haspopup="dialog"
+            data-testid="new-case-button"
+            className="theme-button-secondary type-control-sm ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 px-3 active:scale-[0.98]"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.3} />
+            <span>Add Bookcase</span>
+          </button>
+        )}
       </div>
-
       {cabinets.length === 0 || !activeCabinet ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
           <div
@@ -274,21 +278,25 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               <LibraryBig className="h-7 w-7" />
             </div>
             <h2 className="type-heading mt-4 text-[var(--theme-text-primary)]">
-              {themeVisuals.emptyStateCopy.noBooksTitle}
+              {readOnly ? 'No books on these shelves yet' : themeVisuals.emptyStateCopy.noBooksTitle}
             </h2>
             <p className="type-caption mt-1.5 text-[var(--theme-text-secondary)]">
-              {themeVisuals.emptyStateCopy.noBooksHint}
+              {readOnly
+                ? 'When this reader adds books to their library, they will appear here.'
+                : themeVisuals.emptyStateCopy.noBooksHint}
             </p>
-            <button
-              type="button"
-              onClick={() => setIsAddBookcaseOpen(true)}
-              aria-haspopup="dialog"
-              data-testid="shelf-empty-add-case"
-              className="theme-button-primary type-control mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 px-4 active:scale-[0.99]"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.4} />
-              <span>Add Bookcase</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setIsAddBookcaseOpen(true)}
+                aria-haspopup="dialog"
+                data-testid="shelf-empty-add-case"
+                className="theme-button-primary type-control mt-5 flex min-h-[46px] w-full items-center justify-center gap-1.5 px-4 active:scale-[0.99]"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.4} />
+                <span>Add Bookcase</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -316,21 +324,23 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
               </div>
 
               <div className="flex shrink-0 items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeCabinet.kind === 'case' && activeCabinet.caseId) {
-                      onOpenCase(activeCabinet.caseId);
-                    } else {
-                      onOpenUnorganized();
-                    }
-                  }}
-                  data-testid="shelf-manage-case"
-                  className="theme-button-secondary type-control-sm flex min-h-[36px] shrink-0 items-center gap-1.5 px-3"
-                >
-                  <span>Manage</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeCabinet.kind === 'case' && activeCabinet.caseId) {
+                        onOpenCase?.(activeCabinet.caseId);
+                      } else {
+                        onOpenUnorganized?.();
+                      }
+                    }}
+                    data-testid="shelf-manage-case"
+                    className="theme-button-secondary type-control-sm flex min-h-[36px] shrink-0 items-center gap-1.5 px-3"
+                  >
+                    <span>Manage</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {isPixelRpg && <PixelTorchAccent />}
               </div>
             </div>

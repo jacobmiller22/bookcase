@@ -4,9 +4,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  useAuth,
   useCoverCache,
   useLibrary,
   useLibraryService,
+  useSyncState,
   useThemeId,
 } from '../composition/AppContext';
 import { getThemeVisuals } from './themes/themeVisuals';
@@ -17,6 +19,10 @@ import type {
   DeleteBookHandling,
   LibraryBook,
 } from '../domain/models';
+import {
+  buildProfilePath,
+  parseProfileHandleFromPath,
+} from '../domain/social';
 import { LibraryTab } from './tabs/LibraryTab';
 import { ScanTab, type ScanMode } from './tabs/ScanTab';
 import { BookDetailSheet } from './components/BookDetailSheet';
@@ -25,7 +31,9 @@ import { DuplicateBookSheet } from './components/DuplicateBookSheet';
 import { ManualBookSheet, type ManualBookInput } from './components/ManualBookSheet';
 import { DeleteConfirmSheet } from './components/DeleteConfirmSheet';
 import { QuickAddSheet } from './components/QuickAddSheet';
+import { LibrarySyncConflictSheet } from './components/LibrarySyncConflictSheet';
 import { LogReadingProgressSheet } from './components/LogReadingProgressSheet';
+import { OnboardingSheet } from './components/OnboardingSheet';
 import { AppSidebar } from './shell/AppSidebar';
 import { BookshelfToggleButton } from './shell/BookshelfToggleIcon';
 import type { AppViewId } from './shell/navigation';
@@ -34,6 +42,7 @@ import {
   useSwipeToOpenSidebar,
 } from './shell/useSidebarSwipeGesture';
 import { FeedbackView } from './views/FeedbackView';
+import { PublicProfileView } from './views/PublicProfileView';
 import { SettingsView } from './views/SettingsView';
 import { SocialView } from './views/SocialView';
 
@@ -48,6 +57,8 @@ interface ToastState {
 }
 
 export const App: React.FC = () => {
+  const auth = useAuth();
+  const syncState = useSyncState();
   const library = useLibrary();
   const libraryService = useLibraryService();
   const coverCache = useCoverCache();
@@ -55,7 +66,12 @@ export const App: React.FC = () => {
   const themeVisuals = getThemeVisuals(themeId);
   const defaultCaseName = libraryService.getDefaultCaseName();
 
-  const [activeView, setActiveView] = useState<AppViewId>('library');
+  const [activeView, setActiveView] = useState<AppViewId>(() =>
+    parseProfileHandleFromPath(window.location.pathname) ? 'social' : 'library',
+  );
+  const [profileHandle, setProfileHandle] = useState<string | null>(() =>
+    parseProfileHandleFromPath(window.location.pathname),
+  );
   const [scanMode, setScanMode] = useState<ScanMode>('view');
   const [libraryResetSignal, setLibraryResetSignal] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -89,6 +105,12 @@ export const App: React.FC = () => {
     onConfirm: (bookHandling: DeleteBookHandling) => void;
   } | null>(null);
 
+  const isOnboardingOpen = auth.status === 'signed_in' && auth.needsOnboarding;
+  const isReconciliationOpen =
+    !isOnboardingOpen &&
+    syncState.status === 'needs_reconciliation' &&
+    syncState.reconciliation !== null;
+
   const hasOpenModal = Boolean(
     detailBookId ||
       shelfPickerState ||
@@ -96,7 +118,9 @@ export const App: React.FC = () => {
       manualBookState ||
       deleteConfirmState ||
       quickAddOpen ||
-      logProgressOpen,
+      logProgressOpen ||
+      isOnboardingOpen ||
+      isReconciliationOpen,
   );
 
   const isScannerPaused = Boolean(sidebarOpen || hasOpenModal);
@@ -110,31 +134,68 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeView]);
+  }, [activeView, profileHandle]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextHandle = parseProfileHandleFromPath(window.location.pathname);
+      setProfileHandle(nextHandle);
+      if (nextHandle) {
+        setActiveView('social');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const clearProfileRoute = useCallback(() => {
+    if (parseProfileHandleFromPath(window.location.pathname)) {
+      window.history.pushState(null, '', '/');
+    }
+    setProfileHandle(null);
+  }, []);
+
+  const handleOpenProfile = useCallback((handle: string) => {
+    const path = buildProfilePath(handle);
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path);
+    }
+    setProfileHandle(handle);
+    setActiveView('social');
+    setSidebarOpen(false);
+  }, []);
+
+  const handleCloseProfile = useCallback(() => {
+    clearProfileRoute();
+  }, [clearProfileRoute]);
 
   const handleNavigateLibrary = useCallback(() => {
+    clearProfileRoute();
     if (activeView === 'library') {
       setLibraryResetSignal((prev) => prev + 1);
     } else {
       setActiveView('library');
     }
     setSidebarOpen(false);
-  }, [activeView]);
+  }, [activeView, clearProfileRoute]);
 
   const handleNavigateScan = useCallback(() => {
+    clearProfileRoute();
     setActiveView('scan');
     setSidebarOpen(false);
-  }, []);
+  }, [clearProfileRoute]);
 
   const handleNavigateSocial = useCallback(() => {
+    clearProfileRoute();
     setActiveView('social');
     setSidebarOpen(false);
-  }, []);
+  }, [clearProfileRoute]);
 
   const handleNavigateSettings = useCallback(() => {
+    clearProfileRoute();
     setActiveView('settings');
     setSidebarOpen(false);
-  }, []);
+  }, [clearProfileRoute]);
 
   const handleNavigateFeedback = useCallback(() => {
     setActiveView('feedback');
@@ -301,15 +362,17 @@ export const App: React.FC = () => {
             className="type-heading min-w-0 flex-1 truncate px-2 text-center text-[var(--theme-text-primary)]"
             data-testid="library-title"
           >
-          {activeView === 'scan'
-            ? 'Scan'
-            : activeView === 'social'
-              ? 'Social'
-              : activeView === 'settings'
-                ? 'Settings'
-                : activeView === 'feedback'
-                  ? 'Feedback'
-                  : library.name}
+          {profileHandle
+            ? `@${profileHandle}`
+            : activeView === 'scan'
+              ? 'Scan'
+              : activeView === 'social'
+                ? 'Social'
+                : activeView === 'settings'
+                  ? 'Settings'
+                  : activeView === 'feedback'
+                    ? 'Feedback'
+                    : library.name}
           </h1>
           <button
             type="button"
@@ -362,7 +425,13 @@ export const App: React.FC = () => {
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
-        {activeView === 'library' && (
+        {profileHandle ? (
+          <PublicProfileView
+            handle={profileHandle}
+            onBack={handleCloseProfile}
+            onOpenSettings={handleNavigateSettings}
+          />
+        ) : activeView === 'library' ? (
           <LibraryTab
             resetSignal={libraryResetSignal}
             onOpenBookDetail={(bookId) => setDetailBookId(bookId)}
@@ -381,8 +450,7 @@ export const App: React.FC = () => {
             onOpenDuplicate={openDuplicate}
             onOpenManualBook={(opts) => setManualBookState(opts)}
           />
-        )}
-        {activeView === 'scan' && (
+        ) : activeView === 'scan' ? (
           <ScanTab
             scanMode={scanMode}
             onScanModeChange={setScanMode}
@@ -395,24 +463,23 @@ export const App: React.FC = () => {
               setShelfPickerState({ mode: 'move-existing', books: [book] })
             }
           />
-        )}
-        {activeView === 'social' && (
+        ) : activeView === 'social' ? (
           <SocialView
             libraryName={library.name}
             onBackToLibrary={() => setActiveView('library')}
+            onOpenSettings={handleNavigateSettings}
+            onOpenProfile={handleOpenProfile}
           />
-        )}
-        {activeView === 'settings' && (
+        ) : activeView === 'settings' ? (
           <SettingsView
             onLibraryDeleted={() => {
               setActiveView('library');
               showToast('Deleted entire library');
             }}
           />
-        )}
-        {activeView === 'feedback' && (
+        ) : activeView === 'feedback' ? (
           <FeedbackView onBackToLibrary={() => setActiveView('library')} />
-        )}
+        ) : null}
       </main>
 
       {toast && (
@@ -549,6 +616,13 @@ export const App: React.FC = () => {
           handleNavigateScan();
         }}
         onShowToast={(message) => showToast(message)}
+      />
+
+      <OnboardingSheet isOpen={isOnboardingOpen} user={auth.user} />
+
+      <LibrarySyncConflictSheet
+        isOpen={isReconciliationOpen}
+        reconciliation={syncState.reconciliation}
       />
     </div>
   );

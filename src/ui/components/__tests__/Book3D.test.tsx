@@ -357,7 +357,7 @@ describe('Book3D', () => {
     flushAnimationFrames();
     expect(root.getAttribute('data-pose')).toBe('angled');
     expect(root.getAttribute('data-rotation-y')).toBe('26');
-  }, 15000);
+  }, 15_000);
 
   it('lazy-loads HeroBookRenderer in WebGL2 mode, updates rotation without per-frame re-renders, and disposes on unmount', async () => {
     const mockInstances: Array<{

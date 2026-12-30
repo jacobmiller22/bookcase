@@ -99,6 +99,14 @@ export interface CatalogSearchItem {
   readonly existingMatches: readonly BookLocationSummary[];
 }
 
+export type LibraryMutationSource = 'local' | 'remote' | 'switch';
+
+export interface LibraryMutationEvent {
+  readonly prev: Library;
+  readonly next: Library;
+  readonly source: LibraryMutationSource;
+}
+
 export interface LibraryServiceDeps {
   readonly repository: LibraryRepositoryPort;
   readonly catalog: BookCatalogPort;
@@ -118,6 +126,9 @@ export class LibraryService {
   private readonly clock: ClockPort;
   private readonly idGenerator: IdGeneratorPort;
   private readonly listeners = new Set<(library: Library) => void>();
+  private readonly mutationListeners = new Set<
+    (event: LibraryMutationEvent) => void
+  >();
   private library: Library;
 
   constructor(deps: LibraryServiceDeps) {
@@ -146,11 +157,19 @@ export class LibraryService {
     }
   }
 
-  private commit(next: Library): Library {
+  private commit(
+    next: Library,
+    source: LibraryMutationSource = 'local',
+  ): Library {
+    const prev = this.library;
     this.repository.save(next);
     this.library = next;
     for (const listener of this.listeners) {
       listener(next);
+    }
+    const event: LibraryMutationEvent = { prev, next, source };
+    for (const listener of this.mutationListeners) {
+      listener(event);
     }
     return next;
   }
@@ -164,6 +183,26 @@ export class LibraryService {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  subscribeMutations(
+    listener: (event: LibraryMutationEvent) => void,
+  ): () => void {
+    this.mutationListeners.add(listener);
+    return () => {
+      this.mutationListeners.delete(listener);
+    };
+  }
+
+  replaceLibrary(
+    next: Library,
+    source: LibraryMutationSource = 'remote',
+  ): Library {
+    return this.commit(next, source);
+  }
+
+  loadStoredLibrary(ownerId: string): Library | null {
+    return this.repository.load(ownerId);
   }
 
   getBookLocation(bookId: string): BookLocationSummary | null {

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { cloudflare } from '@cloudflare/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
@@ -53,6 +54,7 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      cloudflare(),
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: false,
@@ -91,7 +93,12 @@ export default defineConfig(() => {
         workbox: {
           skipWaiting: true,
           clientsClaim: true,
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /^\/api\/.*/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/openlibrary\.org\/.*/i,
               handler: 'NetworkOnly',

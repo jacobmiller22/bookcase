@@ -9,7 +9,9 @@ import {
 } from 'lucide-react';
 import {
   useAppMetadata,
+  useAuth,
   useLibrary,
+  useSocialInbox,
   useThemeId,
 } from '../../composition/AppContext';
 import { getThemeVisuals } from '../themes/themeVisuals';
@@ -42,6 +44,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onDragOffsetChange,
   openDragOffsetX = null,
 }) => {
+  const auth = useAuth();
+  const socialInbox = useSocialInbox();
   const library = useLibrary();
   const appMetadata = useAppMetadata();
   const themeId = useThemeId();
@@ -195,10 +199,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           className="border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)]"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
-          <div className="flex h-14 items-center pl-4 pr-14">
+          <div className="flex h-14 items-center gap-2 pl-4 pr-14">
             <span className="type-heading truncate text-[var(--theme-text-primary)]">
               Bookcase
             </span>
+            {auth.status === 'signed_in' && auth.user.handle && (
+              <span
+                data-testid="sidebar-auth-handle"
+                className="type-caption ml-auto max-w-[140px] truncate rounded-full bg-slate-200/80 px-2.5 py-0.5 font-medium text-slate-600"
+              >
+                @{auth.user.handle}
+              </span>
+            )}
           </div>
         </div>
 
@@ -299,9 +311,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 >
                   Social
                 </span>
-                <span className="type-badge text-[var(--theme-text-muted)]">
-                  Soon
-                </span>
+                {socialInbox.pendingRequestCount > 0 && (
+                  <span
+                    data-testid="sidebar-social-badge"
+                    className="type-badge rounded-full bg-indigo-600 px-2 py-0.5 tabular-nums text-white"
+                  >
+                    {socialInbox.pendingRequestCount}
+                  </span>
+                )}
                 {isSocialActive && renderActiveMarker()}
               </button>
             </div>

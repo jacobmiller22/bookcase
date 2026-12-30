@@ -1,13 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const port = Number(process.env.PLAYWRIGHT_PORT || 4173);
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: './tests/e2e',
-  fullyParallel: true,
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL,
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
@@ -25,8 +29,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm exec vite preview --port 4173 --host 127.0.0.1',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
+    command: `pnpm exec vite build && CI=true pnpm exec cf d1 migrations apply a26b9591-98ff-431c-9223-9a1d28492c5b --local && pnpm exec vite preview --port ${port} --host 127.0.0.1`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI && !process.env.PLAYWRIGHT_PORT,
+    env: {
+      BOOKCASE_ALLOW_DEV_AUTH: 'true',
+    },
   },
 });

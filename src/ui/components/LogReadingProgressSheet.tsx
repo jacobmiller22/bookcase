@@ -6,10 +6,25 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useLibrary, useLibraryService, useThemeId } from '../../composition/AppContext';
+import {
+  useAuth,
+  useLibrary,
+  useLibraryService,
+  usePostsService,
+  useThemeId,
+} from '../../composition/AppContext';
 import { getThemeVisuals } from '../themes/themeVisuals';
 import { formatBookLocation } from '../../domain/libraryOperations';
-import type { LibraryBook, ReadingStatus } from '../../domain/models';
+import type {
+  LibraryBook,
+  ReadingState,
+  ReadingStatus,
+} from '../../domain/models';
+import {
+  deriveReadingActivityPost,
+  POST_NOTE_MAX_LENGTH,
+  type PostVisibility,
+} from '../../domain/posts';
 import {
   computeProgressPercentage,
   formatReadingProgress,
@@ -49,21 +64,35 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
   onNavigateToScan,
   onShowToast,
 }) => {
+  const auth = useAuth();
   const library = useLibrary();
   const libraryService = useLibraryService();
+  const postsService = usePostsService();
   const themeId = useThemeId();
   const { progressBarVariant } = getThemeVisuals(themeId);
   const defaultCaseName = libraryService.getDefaultCaseName();
+  const isOnlineUser = auth.status === 'signed_in' && !auth.needsOnboarding;
 
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [didUpdate, setDidUpdate] = useState(false);
+  const [initialReading, setInitialReading] = useState<ReadingState | null>(
+    null,
+  );
+  const [shareToFeed, setShareToFeed] = useState(true);
+  const [postNote, setPostNote] = useState('');
+  const [postVisibility, setPostVisibility] =
+    useState<PostVisibility>('inherit');
 
   useEffect(() => {
     if (!isOpen) {
       setSelectedBookId(null);
       setSearchQuery('');
       setDidUpdate(false);
+      setInitialReading(null);
+      setShareToFeed(true);
+      setPostNote('');
+      setPostVisibility('inherit');
     }
   }, [isOpen]);
 
@@ -104,6 +133,21 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
   const handleDone = () => {
     const title = selectedBook?.title;
     const updated = didUpdate;
+
+    if (isOnlineUser && shareToFeed && selectedBook && initialReading) {
+      const postInput = deriveReadingActivityPost({
+        initial: initialReading,
+        final: selectedBook.reading,
+        book: selectedBook,
+        libraryId: library.id,
+        note: postNote.trim() || null,
+        visibility: postVisibility,
+      });
+      if (postInput) {
+        void postsService.publishPost(postInput).catch(() => {});
+      }
+    }
+
     onClose();
     if (updated && title) {
       onShowToast(`Updated progress for "${title}"`);
@@ -128,6 +172,10 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
           type="button"
           onClick={() => {
             setSelectedBookId(book.id);
+            setInitialReading(book.reading);
+            setShareToFeed(true);
+            setPostNote('');
+            setPostVisibility('inherit');
             setDidUpdate(false);
           }}
           data-testid={`log-progress-book-${book.id}`}
@@ -245,6 +293,55 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
             testId="log-progress-controls"
             onProgressCommitted={() => setDidUpdate(true)}
           />
+
+          {isOnlineUser && (
+            <div
+              className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              data-testid="log-progress-share-section"
+            >
+              <label className="type-caption flex cursor-pointer items-center justify-between gap-2 font-semibold text-slate-800">
+                <span>Share to activity feed</span>
+                <input
+                  type="checkbox"
+                  checked={shareToFeed}
+                  onChange={(e) => setShareToFeed(e.target.checked)}
+                  data-testid="log-progress-share-toggle"
+                  className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                />
+              </label>
+
+              {shareToFeed && (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    maxLength={POST_NOTE_MAX_LENGTH}
+                    value={postNote}
+                    onChange={(e) => setPostNote(e.target.value)}
+                    placeholder="Add a note..."
+                    data-testid="log-progress-note-input"
+                    className="type-caption min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="type-badge font-medium text-slate-500">
+                      Visibility
+                    </span>
+                    <select
+                      value={postVisibility}
+                      onChange={(e) =>
+                        setPostVisibility(e.target.value as PostVisibility)
+                      }
+                      data-testid="log-progress-visibility-select"
+                      className="type-control-sm min-h-[34px] rounded-lg border border-slate-300 bg-white px-2 font-medium text-slate-700"
+                    >
+                      <option value="inherit">Default</option>
+                      <option value="followers">Followers</option>
+                      <option value="private">Only me</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <button
             type="button"

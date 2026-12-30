@@ -2,7 +2,8 @@
 
 **Architecture Style:** Hexagonal (Ports & Adapters)  
 **Stack:** Vite + React + TypeScript (strict) + Tailwind CSS v4 + `vite-plugin-pwa` + `barcode-detector`  
-**Testing:** Vitest + Testing Library + Playwright
+**Testing:** Vitest + Testing Library + Playwright  
+**Online Mode Blueprint:** [Online Mode Architecture & Design](./ONLINE_MODE_DESIGN.md)
 
 ---
 
@@ -602,4 +603,4 @@ flowchart TD
 - **Scanner Frame Flood**: Per-ISBN `2500ms` cooldown + `150ms` cadence prevents duplicate captures.
 - **Open Library Dirty Data**: Search results can contain mixed/invalid ISBNs; normalize and pick the first valid ISBN-13.
 - **iOS Safari Canvas WebP Encoding**: Safari does not support WebP encoding in `canvas.toBlob` / `OffscreenCanvas.convertToBlob` and silently returns `image/png`. `optimizeCoverImage` checks `blob.type === 'image/webp'` and falls back to `image/jpeg` (`0.8`).
-- **Deferred to V1**: Auth/cloud sync, drag-and-drop shelf position shifting, cover-wall UI polish, reading status/lending.
+- **Deferred to V1 / Online Mode**: User authentication (Apple/Google OAuth), Cloudflare D1/KV cloud library sync, social follows/privacy, and Strava-style reading activity posts are specified in [Online Mode Architecture & Design](./ONLINE_MODE_DESIGN.md); drag-and-drop shelf position shifting and cover-wall UI polish remain deferred.

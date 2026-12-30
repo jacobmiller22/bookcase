@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AuthService } from '../../../application/AuthService';
 import { LibraryService } from '../../../application/LibraryService';
+import type { PostsService } from '../../../application/PostsService';
 import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
+import type { AuthUser } from '../../../domain/auth';
 import type { Library } from '../../../domain/models';
+import type { AuthPort } from '../../../ports/AuthPort';
 import { LogReadingProgressSheet } from '../LogReadingProgressSheet';
 
 function createRealLibraryService(initialLibrary?: Library): LibraryService {
@@ -33,9 +37,17 @@ function createRealLibraryService(initialLibrary?: Library): LibraryService {
   });
 }
 
-function createTestContainer(libraryService: LibraryService): AppContainer {
+function createTestContainer(
+  libraryService: LibraryService,
+  overrides?: {
+    authService?: AuthService;
+    postsService?: PostsService;
+  },
+): AppContainer {
   return {
     libraryService,
+    authService: overrides?.authService,
+    postsService: overrides?.postsService,
     themeService: new ThemeService({
       preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
       entitlementPort: {
@@ -210,6 +222,98 @@ describe('LogReadingProgressSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onShowToast).toHaveBeenCalledWith(
       'Updated progress for "The Pragmatic Programmer"',
+    );
+  });
+
+  it('publishes an activity post with note and visibility when signed in and share toggle is on', async () => {
+    const service = createRealLibraryService();
+    const res = service.ingestManualBook({
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      pageCount: 400,
+    });
+    if (res.status !== 'ingested') {
+      throw new Error('Expected ingested book');
+    }
+
+    const aliceUser: AuthUser = {
+      id: 'dev-alice',
+      handle: 'alice',
+      displayName: 'Alice Reader',
+      avatarUrl: null,
+      bio: '',
+      visibility: 'public',
+      onboardedAt: '2026-01-01T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const authPort: AuthPort = {
+      getSession: async () => ({
+        authenticated: true,
+        user: aliceUser,
+        needsOnboarding: false,
+        providers: { google: false, dev: true },
+      }),
+      startOAuthSignIn: vi.fn(),
+      devLogin: vi.fn(),
+      completeOnboarding: vi.fn(),
+      updateProfile: vi.fn(),
+      logout: vi.fn(),
+      deleteAccount: vi.fn(),
+    };
+    const authService = new AuthService(authPort);
+    const publishPost = vi.fn(async () => ({}));
+    const postsService = {
+      getFeedState: () => ({
+        posts: [],
+        nextCursor: null,
+        isLoading: false,
+        isLoadingMore: false,
+        lastError: null,
+      }),
+      subscribe: () => () => {},
+      publishPost,
+    } as unknown as PostsService;
+
+    render(
+      <AppProvider
+        container={createTestContainer(service, { authService, postsService })}
+      >
+        <LogReadingProgressSheet
+          isOpen={true}
+          onClose={vi.fn()}
+          onNavigateToScan={vi.fn()}
+          onShowToast={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(authService.getState().status).toBe('signed_in');
+    });
+
+    fireEvent.click(screen.getByTestId(`log-progress-book-${res.book.id}`));
+    expect(screen.getByTestId('log-progress-share-section')).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId('progress-slider'), {
+      target: { value: '25' },
+    });
+    fireEvent.change(screen.getByTestId('log-progress-note-input'), {
+      target: { value: 'Loving Arrakis' },
+    });
+    fireEvent.change(screen.getByTestId('log-progress-visibility-select'), {
+      target: { value: 'followers' },
+    });
+    fireEvent.click(screen.getByTestId('log-progress-done'));
+
+    await waitFor(() => {
+      expect(publishPost).toHaveBeenCalledTimes(1);
+    });
+    expect(publishPost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        note: 'Loving Arrakis',
+        visibility: 'followers',
+      }),
     );
   });
 });

@@ -1,10 +1,55 @@
+import type {
+  AuthProvidersStatus,
+  AuthSessionSnapshot,
+  AuthUser,
+  DevPersonaId,
+  OAuthProvider,
+  OnboardingInput,
+  ProfileUpdateInput,
+} from '../../domain/auth';
+import { normalizeHandle } from '../../domain/auth';
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import { CURRENT_SCHEMA_VERSION, migrateLibrarySnapshot } from '../../domain/migrations';
 import type { CatalogBook, Library } from '../../domain/models';
+import type {
+  ActivityPost,
+  CreatePostInput,
+  CreatePostResult,
+  FeedPage,
+  PostAuthorSummary,
+  UpdatePostInput,
+} from '../../domain/posts';
+import type {
+  FollowActionResult,
+  FollowRequestItem,
+  FollowRequestsSnapshot,
+  OutgoingFollowRequestItem,
+  RemoteUserLibrary,
+  UserProfileDetail,
+  UserSummary,
+} from '../../domain/social';
+import {
+  createEmptyTombstones,
+  mergeTombstones,
+  type CloudLibrarySnapshot,
+  type SyncTombstones,
+} from '../../domain/sync';
 import { THEME_CATALOG, type ThemeId } from '../../domain/themes';
+import { ApiClientError, type AuthPort } from '../../ports/AuthPort';
 import type { BookCatalogPort, CatalogLookupResult, CatalogSearchResult } from '../../ports/BookCatalogPort';
+import type {
+  CloudLibrarySyncPort,
+  SaveCloudLibraryInput,
+  SaveCloudLibraryResult,
+} from '../../ports/CloudLibrarySyncPort';
 import type { CoverCachePort } from '../../ports/CoverCachePort';
 import type { LibraryRepositoryPort } from '../../ports/LibraryRepositoryPort';
+import type { PostsPort } from '../../ports/PostsPort';
+import type { SocialPort } from '../../ports/SocialPort';
+import type {
+  PersistedUserSyncState,
+  SyncStateStoragePort,
+} from '../../ports/SyncStateStoragePort';
 import type { ClockPort, IdGeneratorPort } from '../../ports/SystemPorts';
 import type { ThemeEntitlementPort, ThemePreferencePort } from '../../ports/ThemePort';
 
@@ -141,6 +186,568 @@ export class InMemoryCoverCacheAdapter implements CoverCachePort {
   async clear(): Promise<void> {
     this.cleared = true;
     this.urls.clear();
+  }
+}
+
+const DEV_PERSONA_USERS: Record<DevPersonaId, AuthUser> = {
+  alice: {
+    id: 'dev-alice',
+    handle: 'alice',
+    displayName: 'Alice Reader',
+    avatarUrl: null,
+    bio: 'Sci-fi and literary fiction.',
+    visibility: 'public',
+    onboardedAt: '2026-01-01T00:00:00.000Z',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  bob_private: {
+    id: 'dev-bob',
+    handle: 'bob_private',
+    displayName: 'Bob Private',
+    avatarUrl: null,
+    bio: 'Quietly cataloging.',
+    visibility: 'private',
+    onboardedAt: '2026-01-01T00:00:00.000Z',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  new_reader: {
+    id: 'dev-new-reader',
+    handle: null,
+    displayName: 'New Reader',
+    avatarUrl: null,
+    bio: '',
+    visibility: 'public',
+    onboardedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+};
+
+export class InMemoryAuthAdapter implements AuthPort {
+  private user: AuthUser | null = null;
+  private providers: AuthProvidersStatus = {
+    google: false,
+    dev: true,
+  };
+  private networkError: Error | null = null;
+  private readonly takenHandles = new Set<string>(['taken_handle']);
+  public lastOAuthProvider: OAuthProvider | null = null;
+  public deletedCount = 0;
+
+  constructor(options?: {
+    user?: AuthUser | null;
+    providers?: AuthProvidersStatus;
+  }) {
+    if (options?.user !== undefined) {
+      this.user = options.user;
+    }
+    if (options?.providers) {
+      this.providers = options.providers;
+    }
+  }
+
+  seedUser(user: AuthUser | null): void {
+    this.user = user;
+  }
+
+  setProviders(providers: AuthProvidersStatus): void {
+    this.providers = providers;
+  }
+
+  setNetworkError(error: Error | null): void {
+    this.networkError = error;
+  }
+
+  addTakenHandle(handle: string): void {
+    this.takenHandles.add(normalizeHandle(handle));
+  }
+
+  async getSession(): Promise<AuthSessionSnapshot> {
+    if (this.networkError) {
+      throw this.networkError;
+    }
+    return this.buildSnapshot();
+  }
+
+  startOAuthSignIn(provider: OAuthProvider): void {
+    this.lastOAuthProvider = provider;
+  }
+
+  async devLogin(persona: DevPersonaId): Promise<AuthSessionSnapshot> {
+    if (this.networkError) {
+      throw this.networkError;
+    }
+    if (!this.providers.dev) {
+      throw new ApiClientError(404, 'NOT_FOUND', 'Dev auth is disabled.');
+    }
+    this.user = { ...DEV_PERSONA_USERS[persona] };
+    return this.buildSnapshot();
+  }
+
+  async completeOnboarding(input: OnboardingInput): Promise<AuthUser> {
+    if (!this.user) {
+      throw new ApiClientError(401, 'UNAUTHORIZED', 'Sign in required.');
+    }
+    const normalized = normalizeHandle(input.handle);
+    if (this.takenHandles.has(normalized) && this.user.handle !== normalized) {
+      throw new ApiClientError(409, 'HANDLE_TAKEN', 'That handle is already taken.');
+    }
+    const now = '2026-01-02T00:00:00.000Z';
+    this.user = {
+      ...this.user,
+      handle: normalized,
+      displayName: input.displayName?.trim() || this.user.displayName,
+      visibility: input.visibility,
+      onboardedAt: this.user.onboardedAt ?? now,
+      updatedAt: now,
+    };
+    this.takenHandles.add(normalized);
+    return this.user;
+  }
+
+  async updateProfile(input: ProfileUpdateInput): Promise<AuthUser> {
+    if (!this.user) {
+      throw new ApiClientError(401, 'UNAUTHORIZED', 'Sign in required.');
+    }
+    const nextHandle =
+      input.handle !== undefined ? normalizeHandle(input.handle) : this.user.handle;
+    if (
+      nextHandle &&
+      this.takenHandles.has(nextHandle) &&
+      nextHandle !== this.user.handle
+    ) {
+      throw new ApiClientError(409, 'HANDLE_TAKEN', 'That handle is already taken.');
+    }
+    if (this.user.handle && nextHandle && nextHandle !== this.user.handle) {
+      this.takenHandles.delete(this.user.handle);
+    }
+    if (nextHandle) {
+      this.takenHandles.add(nextHandle);
+    }
+    this.user = {
+      ...this.user,
+      handle: nextHandle,
+      displayName:
+        input.displayName !== undefined
+          ? input.displayName.trim()
+          : this.user.displayName,
+      bio: input.bio !== undefined ? input.bio.trim() : this.user.bio,
+      visibility: input.visibility ?? this.user.visibility,
+      updatedAt: '2026-01-03T00:00:00.000Z',
+    };
+    return this.user;
+  }
+
+  async logout(): Promise<void> {
+    this.user = null;
+  }
+
+  async deleteAccount(): Promise<void> {
+    if (this.user?.handle) {
+      this.takenHandles.delete(this.user.handle);
+    }
+    this.user = null;
+    this.deletedCount += 1;
+  }
+
+  private buildSnapshot(): AuthSessionSnapshot {
+    return {
+      authenticated: this.user !== null,
+      user: this.user,
+      needsOnboarding: this.user !== null && this.user.onboardedAt === null,
+      providers: this.providers,
+    };
+  }
+}
+
+export class InMemorySyncStateStorage implements SyncStateStoragePort {
+  private readonly store = new Map<string, PersistedUserSyncState>();
+
+  load(userId: string): PersistedUserSyncState | null {
+    return this.store.get(userId) ?? null;
+  }
+
+  save(state: PersistedUserSyncState): void {
+    this.store.set(state.userId, state);
+  }
+
+  clear(userId: string): void {
+    this.store.delete(userId);
+  }
+}
+
+export class InMemoryCloudLibrarySyncAdapter implements CloudLibrarySyncPort {
+  private revision = 0;
+  private library: Library | null = null;
+  private tombstones: SyncTombstones = createEmptyTombstones();
+  private networkError: Error | null = null;
+  public getCalls = 0;
+  public saveCalls = 0;
+
+  seedCloud(
+    library: Library,
+    revision = 1,
+    tombstones: SyncTombstones = createEmptyTombstones(),
+  ): void {
+    this.library = library;
+    this.revision = revision;
+    this.tombstones = tombstones;
+  }
+
+  setNetworkError(error: Error | null): void {
+    this.networkError = error;
+  }
+
+  getRevision(): number {
+    return this.revision;
+  }
+
+  async getLibrary(sinceRevision?: number): Promise<CloudLibrarySnapshot> {
+    this.getCalls += 1;
+    if (this.networkError) {
+      throw this.networkError;
+    }
+    if (!this.library) {
+      return { exists: false, revision: 0 };
+    }
+    if (sinceRevision !== undefined && sinceRevision === this.revision) {
+      return { exists: true, unchanged: true, revision: this.revision };
+    }
+    return {
+      exists: true,
+      unchanged: false,
+      revision: this.revision,
+      library: this.library,
+      tombstones: this.tombstones,
+    };
+  }
+
+  async saveLibrary(input: SaveCloudLibraryInput): Promise<SaveCloudLibraryResult> {
+    this.saveCalls += 1;
+    if (this.networkError) {
+      throw this.networkError;
+    }
+    if (input.baseRevision !== this.revision) {
+      return {
+        ok: false,
+        code: 'REVISION_CONFLICT',
+        revision: this.revision,
+        library: this.library!,
+        tombstones: this.tombstones,
+      };
+    }
+    this.revision += 1;
+    this.library = input.library;
+    this.tombstones = mergeTombstones(this.tombstones, input.tombstones);
+    return {
+      ok: true,
+      revision: this.revision,
+      updatedAt: input.library.updatedAt,
+    };
+  }
+}
+
+export class InMemorySocialAdapter implements SocialPort {
+  private readonly profiles = new Map<string, UserProfileDetail>();
+  private readonly libraries = new Map<string, RemoteUserLibrary>();
+  private following: UserSummary[] = [];
+  private followers: UserSummary[] = [];
+  private requests: FollowRequestItem[] = [];
+  private outgoingRequests: OutgoingFollowRequestItem[] = [];
+
+  seedProfile(
+    profile: UserProfileDetail,
+    remoteLibrary?: RemoteUserLibrary,
+  ): void {
+    this.profiles.set(profile.handle, profile);
+    if (remoteLibrary) {
+      this.libraries.set(profile.handle, remoteLibrary);
+    }
+  }
+
+  seedInbox(options: {
+    following?: UserSummary[];
+    followers?: UserSummary[];
+    requests?: FollowRequestItem[];
+    outgoingRequests?: OutgoingFollowRequestItem[];
+  }): void {
+    if (options.following) this.following = [...options.following];
+    if (options.followers) this.followers = [...options.followers];
+    if (options.requests) this.requests = [...options.requests];
+    if (options.outgoingRequests) {
+      this.outgoingRequests = [...options.outgoingRequests];
+    }
+  }
+
+  async searchUsers(query: string, limit = 20): Promise<readonly UserSummary[]> {
+    const q = query.trim().toLowerCase();
+    const list = Array.from(this.profiles.values()).filter(
+      (p) =>
+        p.relationship !== 'self' &&
+        (q === '' ||
+          p.handle.toLowerCase().includes(q) ||
+          p.displayName.toLowerCase().includes(q)),
+    );
+    return list.slice(0, limit);
+  }
+
+  async getProfile(handle: string): Promise<UserProfileDetail> {
+    const profile = this.profiles.get(handle.toLowerCase());
+    if (!profile) {
+      throw new ApiClientError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    return profile;
+  }
+
+  async getUserLibrary(handle: string): Promise<RemoteUserLibrary> {
+    const key = handle.toLowerCase();
+    const profile = this.profiles.get(key);
+    if (!profile) {
+      throw new ApiClientError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    if (!profile.canViewLibrary) {
+      throw new ApiClientError(
+        403,
+        'PRIVATE_PROFILE',
+        'This profile is private.',
+      );
+    }
+    const lib = this.libraries.get(key);
+    if (!lib) {
+      return {
+        owner: profile,
+        library: null,
+        readingStats: {
+          total: 0,
+          reading: 0,
+          read: 0,
+          unread: 0,
+          dnf: 0,
+        },
+      };
+    }
+    return lib;
+  }
+
+  async followUser(handle: string): Promise<FollowActionResult> {
+    const key = handle.toLowerCase();
+    const profile = this.profiles.get(key);
+    if (!profile) {
+      throw new ApiClientError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    if (profile.relationship === 'self') {
+      throw new ApiClientError(
+        400,
+        'CANNOT_FOLLOW_SELF',
+        'You cannot follow yourself.',
+      );
+    }
+    const nextRel =
+      profile.visibility === 'public' ? 'following' : 'pending';
+    const updated: UserProfileDetail = {
+      ...profile,
+      relationship: nextRel,
+      followerCount:
+        nextRel === 'following'
+          ? profile.followerCount + 1
+          : profile.followerCount,
+      canViewLibrary:
+        profile.visibility === 'public' || nextRel === 'following',
+    };
+    this.profiles.set(key, updated);
+    if (nextRel === 'following' && !this.following.some((u) => u.handle === key)) {
+      this.following.push(updated);
+    } else if (
+      nextRel === 'pending' &&
+      !this.outgoingRequests.some((r) => r.followee.handle === key)
+    ) {
+      this.outgoingRequests = [
+        {
+          followee: updated,
+          createdAt: new Date().toISOString(),
+        },
+        ...this.outgoingRequests,
+      ];
+    }
+    return { handle: key, relationship: nextRel };
+  }
+
+  async unfollowUser(handle: string): Promise<FollowActionResult> {
+    const key = handle.toLowerCase();
+    const profile = this.profiles.get(key);
+    if (!profile) {
+      throw new ApiClientError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    const wasFollowing = profile.relationship === 'following';
+    this.profiles.set(key, {
+      ...profile,
+      relationship: 'none',
+      followerCount: wasFollowing
+        ? Math.max(0, profile.followerCount - 1)
+        : profile.followerCount,
+      canViewLibrary: profile.visibility === 'public',
+    });
+    this.following = this.following.filter((u) => u.handle !== key);
+    this.outgoingRequests = this.outgoingRequests.filter(
+      (r) => r.followee.handle !== key,
+    );
+    return { handle: key, relationship: 'none' };
+  }
+
+  async listFollowing(): Promise<readonly UserSummary[]> {
+    return [...this.following];
+  }
+
+  async listFollowers(): Promise<readonly UserSummary[]> {
+    return [...this.followers];
+  }
+
+  async listFollowRequests(): Promise<FollowRequestsSnapshot> {
+    return {
+      incoming: [...this.requests],
+      outgoing: [...this.outgoingRequests],
+    };
+  }
+
+  async acceptFollowRequest(followerId: string): Promise<void> {
+    const item = this.requests.find((r) => r.follower.id === followerId);
+    if (!item) {
+      throw new ApiClientError(404, 'REQUEST_NOT_FOUND', 'Request not found.');
+    }
+    this.requests = this.requests.filter((r) => r.follower.id !== followerId);
+    if (!this.followers.some((f) => f.id === followerId)) {
+      this.followers = [item.follower, ...this.followers];
+    }
+  }
+
+  async rejectFollowRequest(followerId: string): Promise<void> {
+    const item = this.requests.find((r) => r.follower.id === followerId);
+    if (!item) {
+      throw new ApiClientError(404, 'REQUEST_NOT_FOUND', 'Request not found.');
+    }
+    this.requests = this.requests.filter((r) => r.follower.id !== followerId);
+  }
+
+  async removeFollower(followerId: string): Promise<void> {
+    this.followers = this.followers.filter((f) => f.id !== followerId);
+  }
+}
+
+export class InMemoryPostsAdapter implements PostsPort {
+  private posts: ActivityPost[] = [];
+  private counter = 0;
+  public currentAuthor: PostAuthorSummary = {
+    id: 'dev-alice',
+    handle: 'alice',
+    displayName: 'Alice Reader',
+    avatarUrl: null,
+    bio: '',
+    visibility: 'public',
+    relationship: 'self',
+    followsViewer: false,
+  };
+
+  seedPosts(posts: readonly ActivityPost[]): void {
+    this.posts = [...posts];
+  }
+
+  async getFeed(cursor?: string | null, limit = 20): Promise<FeedPage> {
+    const startIdx = cursor
+      ? Math.max(0, this.posts.findIndex((p) => p.id === cursor) + 1)
+      : 0;
+    const slice = this.posts.slice(startIdx, startIdx + limit);
+    const hasMore = startIdx + limit < this.posts.length;
+    return {
+      posts: slice,
+      nextCursor: hasMore ? (slice[slice.length - 1]?.id ?? null) : null,
+    };
+  }
+
+  async getUserPosts(
+    handle: string,
+    cursor?: string | null,
+    limit = 20,
+  ): Promise<FeedPage> {
+    const userPosts = this.posts.filter(
+      (p) => p.author.handle.toLowerCase() === handle.toLowerCase(),
+    );
+    const startIdx = cursor
+      ? Math.max(0, userPosts.findIndex((p) => p.id === cursor) + 1)
+      : 0;
+    const slice = userPosts.slice(startIdx, startIdx + limit);
+    const hasMore = startIdx + limit < userPosts.length;
+    return {
+      posts: slice,
+      nextCursor: hasMore ? (slice[slice.length - 1]?.id ?? null) : null,
+    };
+  }
+
+  async createPost(input: CreatePostInput): Promise<CreatePostResult> {
+    if (input.clientSessionKey) {
+      const existing = this.posts.find(
+        (p) =>
+          p.author.id === this.currentAuthor.id &&
+          p.clientSessionKey === input.clientSessionKey,
+      );
+      if (existing) {
+        const updated: ActivityPost = {
+          ...existing,
+          payload: input.payload,
+          note: input.note !== undefined ? input.note : existing.note,
+          visibility: input.visibility ?? existing.visibility,
+          updatedAt: new Date(Date.UTC(2026, 0, 1, 0, ++this.counter)).toISOString(),
+        };
+        this.posts = this.posts.map((p) => (p.id === existing.id ? updated : p));
+        return { post: updated, coalesced: true };
+      }
+    }
+
+    this.counter += 1;
+    const now = new Date(Date.UTC(2026, 0, 1, 0, this.counter)).toISOString();
+    const created: ActivityPost = {
+      id: `post-${this.counter}`,
+      author: this.currentAuthor,
+      type: input.type,
+      libraryId: input.libraryId ?? null,
+      libraryBookId: input.libraryBookId ?? null,
+      book: input.book,
+      payload: input.payload,
+      note: input.note ?? null,
+      visibility: input.visibility ?? 'inherit',
+      clientSessionKey: input.clientSessionKey ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.posts = [created, ...this.posts];
+    return { post: created, coalesced: false };
+  }
+
+  async updatePost(
+    postId: string,
+    input: UpdatePostInput,
+  ): Promise<ActivityPost> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const updated: ActivityPost = {
+      ...existing,
+      note: input.note !== undefined ? input.note : existing.note,
+      visibility: input.visibility ?? existing.visibility,
+      updatedAt: new Date(Date.UTC(2026, 0, 1, 0, ++this.counter)).toISOString(),
+    };
+    this.posts = this.posts.map((p) => (p.id === postId ? updated : p));
+    return updated;
+  }
+
+  async deletePost(postId: string): Promise<void> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    this.posts = this.posts.filter((p) => p.id !== postId);
   }
 }
 

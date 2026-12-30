@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AuthService } from '../../../application/AuthService';
+import type { LibrarySyncService } from '../../../application/LibrarySyncService';
 import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
+import type { AuthUser } from '../../../domain/auth';
 import type { Library } from '../../../domain/models';
+import { createEmptyTombstones } from '../../../domain/sync';
 import type { AppUpdateCheckResult, AppUpdatePort } from '../../../ports/AppUpdatePort';
+import type { AuthPort } from '../../../ports/AuthPort';
 import { SettingsView } from '../SettingsView';
 
 const TEST_LIBRARY: Library = {
@@ -18,14 +23,91 @@ const TEST_LIBRARY: Library = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+function createMockAuthPort(): AuthPort & { deletedCount: number } {
+  let user: AuthUser | null = null;
+  const port: AuthPort & { deletedCount: number } = {
+    deletedCount: 0,
+    getSession: async () => ({
+      authenticated: user !== null,
+      user,
+      needsOnboarding: false,
+      providers: { google: false, dev: true },
+    }),
+    startOAuthSignIn: vi.fn(),
+    devLogin: async () => {
+      user = {
+        id: 'dev-alice',
+        handle: 'alice',
+        displayName: 'Alice Reader',
+        avatarUrl: null,
+        bio: '',
+        visibility: 'public',
+        onboardedAt: '2026-01-01T00:00:00.000Z',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+      return {
+        authenticated: true,
+        user,
+        needsOnboarding: false,
+        providers: { google: false, dev: true },
+      };
+    },
+    completeOnboarding: vi.fn(),
+    updateProfile: async (input) => {
+      user = {
+        ...user!,
+        handle: input.handle ?? user!.handle,
+        displayName: input.displayName ?? user!.displayName,
+        bio: input.bio ?? user!.bio,
+        visibility: input.visibility ?? user!.visibility,
+      };
+      return user;
+    },
+    logout: async () => {
+      user = null;
+    },
+    deleteAccount: async () => {
+      user = null;
+      port.deletedCount += 1;
+    },
+  };
+  return port;
+}
+
 function createTestContainer(
   appUpdater: AppUpdatePort,
   options?: {
     readonly isPreview?: boolean;
     readonly seededLibrary?: Library;
+    readonly authPort?: AuthPort;
     readonly unlockedThemes?: ReadonlySet<'dark-academia' | 'pixel-rpg'>;
   },
 ) {
+  const authPort = options?.authPort ?? createMockAuthPort();
+  const authService = new AuthService(authPort);
+  const syncNow = vi.fn(async () => ({}));
+  const signOutWithChoice = vi.fn(async () => {
+    await authService.logout();
+  });
+  const mockSyncState = {
+    status: 'synced' as const,
+    userId: 'dev-alice',
+    lastSyncedRevision: 2,
+    dirty: false,
+    pendingTombstones: createEmptyTombstones(),
+    lastSyncedAt: '2026-01-01T00:00:00.000Z',
+    lastError: null,
+    reconciliation: null,
+  };
+  const syncService = {
+    getState: () => mockSyncState,
+    subscribe: () => () => {},
+    syncNow,
+    flush: vi.fn(),
+    resolveReconciliation: vi.fn(),
+    signOutWithChoice,
+  } as unknown as LibrarySyncService;
   const renameLibrary = vi.fn();
   const seedPreviewLibrary = vi.fn(
     () =>
@@ -74,6 +156,8 @@ function createTestContainer(
 
   const container: AppContainer = {
     libraryService,
+    authService,
+    syncService,
     themeService: new ThemeService({
       preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
       entitlementPort: {
@@ -114,7 +198,16 @@ function createTestContainer(
     isPreview: options?.isPreview ?? false,
   };
 
-  return { container, renameLibrary, seedPreviewLibrary };
+  return {
+    container,
+    renameLibrary,
+    seedPreviewLibrary,
+    authService,
+    authPort,
+    syncService,
+    syncNow,
+    signOutWithChoice,
+  };
 }
 
 describe('SettingsView', () => {
@@ -382,5 +475,62 @@ describe('SettingsView', () => {
 
     expect(panel.classList.contains('danger-zone-panel')).toBe(true);
     expect(panel.classList.contains('theme-panel')).toBe(false);
+  });
+
+  it('supports dev persona sign-in, inline profile edit, sign out, and account deletion keeping local books', async () => {
+    const authPort = createMockAuthPort();
+    const { container } = createTestContainer(
+      { checkForUpdate: vi.fn(async () => ({ status: 'up_to_date' as const })) },
+      { authPort },
+    );
+
+    render(
+      <AppProvider container={container}>
+        <SettingsView onLibraryDeleted={vi.fn()} />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-dev-personas')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId('auth-dev-login-alice'));
+    await waitFor(() => {
+      expect(screen.getByTestId('settings-profile-card')).toBeTruthy();
+    });
+    expect(screen.getByTestId('settings-profile-handle').textContent).toBe('@alice');
+    expect(screen.getByTestId('settings-cloud-sync-status').textContent).toBe(
+      'Synced (rev 2)',
+    );
+    fireEvent.click(screen.getByTestId('settings-sync-now-button'));
+    expect(container.syncService).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('settings-edit-profile-button'));
+    fireEvent.change(screen.getByTestId('settings-profile-bio-input'), {
+      target: { value: 'Updated bio' },
+    });
+    fireEvent.click(screen.getByTestId('settings-profile-visibility-private'));
+    fireEvent.click(screen.getByTestId('settings-profile-save-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('settings-profile-bio').textContent).toBe(
+        'Updated bio',
+      );
+    });
+    expect(
+      screen.getByTestId('settings-profile-visibility-badge').textContent,
+    ).toContain('Private');
+
+    fireEvent.click(screen.getByTestId('danger-delete-account-trigger'));
+    fireEvent.change(screen.getByTestId('danger-delete-account-phrase-input'), {
+      target: { value: 'delete my account' },
+    });
+    fireEvent.click(screen.getByTestId('danger-delete-account-confirm-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-dev-personas')).toBeTruthy();
+    });
+    expect(authPort.deletedCount).toBe(1);
+    expect(container.libraryService.resetLibrary).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,7 @@
+import { HttpAuthAdapter } from '../adapters/api/HttpAuthAdapter';
+import { HttpCloudLibrarySyncAdapter } from '../adapters/api/HttpCloudLibrarySyncAdapter';
+import { HttpPostsAdapter } from '../adapters/api/HttpPostsAdapter';
+import { HttpSocialAdapter } from '../adapters/api/HttpSocialAdapter';
 import { BrowserCoverCacheAdapter } from '../adapters/cache/BrowserCoverCacheAdapter';
 import { CompositeBookCatalogAdapter } from '../adapters/catalog/CompositeBookCatalogAdapter';
 import { GoogleBooksCatalogAdapter } from '../adapters/catalog/GoogleBooksCatalogAdapter';
@@ -5,6 +9,7 @@ import { IsbnIoCatalogAdapter } from '../adapters/catalog/IsbnIoCatalogAdapter';
 import { OpenLibraryCatalogAdapter } from '../adapters/catalog/OpenLibraryCatalogAdapter';
 import { WasmBarcodeScannerAdapter } from '../adapters/scanner/WasmBarcodeScannerAdapter';
 import { LocalStorageLibraryRepository } from '../adapters/storage/LocalStorageLibraryRepository';
+import { LocalStorageSyncStateAdapter } from '../adapters/storage/LocalStorageSyncStateAdapter';
 import { BrowserHapticsAdapter } from '../adapters/system/BrowserHapticsAdapter';
 import { CryptoIdGeneratorAdapter } from '../adapters/system/CryptoIdGeneratorAdapter';
 import { LocalStorageAppMetadataAdapter } from '../adapters/system/LocalStorageAppMetadataAdapter';
@@ -14,7 +19,11 @@ import {
 } from '../adapters/system/LocalStorageThemeAdapter';
 import { PwaAppUpdateAdapter } from '../adapters/system/PwaAppUpdateAdapter';
 import { SystemClockAdapter } from '../adapters/system/SystemClockAdapter';
+import { AuthService } from '../application/AuthService';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
+import { LibrarySyncService } from '../application/LibrarySyncService';
+import { PostsService } from '../application/PostsService';
+import { SocialService } from '../application/SocialService';
 import { ThemeService } from '../application/ThemeService';
 import { createPreviewSeedLibrary } from '../domain/previewSeed';
 import type { AppBuildInfo, AppMetadataPort } from '../ports/AppMetadataPort';
@@ -27,6 +36,10 @@ import { isPreviewEnvironment } from './previewEnvironment';
 export interface AppContainer {
   readonly libraryService: LibraryService;
   readonly themeService: ThemeService;
+  readonly authService?: AuthService;
+  readonly syncService?: LibrarySyncService;
+  readonly socialService?: SocialService;
+  readonly postsService?: PostsService;
   readonly barcodeScanner: BarcodeScannerPort;
   readonly haptics: HapticsPort;
   readonly appMetadata: AppMetadataPort;
@@ -79,10 +92,31 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     ownerId: DEFAULT_OWNER_ID,
     createInitialLibrary: isPreview ? createPreviewSeedLibrary : undefined,
   });
+  const authService = new AuthService(new HttpAuthAdapter());
+  const syncService = new LibrarySyncService({
+    authService,
+    libraryService,
+    syncPort: new HttpCloudLibrarySyncAdapter(),
+    syncStateStorage: new LocalStorageSyncStateAdapter(),
+    clock,
+    idGenerator,
+  });
+  const socialService = new SocialService({
+    socialPort: new HttpSocialAdapter(),
+    authService,
+  });
+  const postsService = new PostsService({
+    postsPort: new HttpPostsAdapter(),
+    authService,
+  });
 
   return {
     libraryService,
     themeService,
+    authService,
+    syncService,
+    socialService,
+    postsService,
     barcodeScanner,
     haptics,
     appMetadata,

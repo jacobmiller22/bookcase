@@ -1,33 +1,39 @@
 {
   "name": "bookcase",
   "private": true,
-  "version": "0.30.0",
+  "version": "0.31.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "dev:https": "VITE_HTTPS=1 vite --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build",
     "cf:dev": "pnpm run build && cf dev",
-    "cf:deploy": "pnpm run build && cf deploy ./dist",
-    "cf:dry-run": "pnpm run build && cf deploy ./dist --dry-run",
-    "cf:preview": "pnpm run build && cf previews deploy ./dist"
+    "cf:deploy": "pnpm run build && cf deploy",
+    "cf:dry-run": "pnpm run build && cf deploy --dry-run",
+    "cf:preview": "pnpm run build && cf previews deploy"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^6.0.1",
     "@fontsource/silkscreen": "^6.0.0",
+    "arctic": "^3.7.0",
     "barcode-detector": "^3.0.4",
+    "hono": "^5.0.6",
+    "jose": "^6.3.1",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/vitest-pool-workers": "^0.12.21",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@eslint/js": "^9.20.0",
     "@playwright/test": "^1.50.1",
     "@tailwindcss/vite": "^4.0.6",
@@ -36,8 +42,8 @@
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@types/three": "^0.188.0",
-    "@vitejs/plugin-basic-ssl": "^1.2.0",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
     "cf": "^1.4.0",
     "eslint": "^9.20.1",
     "eslint-plugin-react-hooks": "^5.1.0",
@@ -45,8 +51,8 @@
     "tailwindcss": "^4.0.6",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.24.1",
-    "vite": "^6.1.0",
-    "vite-plugin-pwa": "^0.21.1",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^3.0.5"
   }
 }

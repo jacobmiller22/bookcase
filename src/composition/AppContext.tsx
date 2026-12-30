@@ -6,9 +6,29 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { LibraryService } from '../application/LibraryService';
+import {
+  FakeBookCatalog,
+  FixedClock,
+  InMemoryAuthAdapter,
+  InMemoryCloudLibrarySyncAdapter,
+  InMemoryLibraryRepository,
+  InMemoryPostsAdapter,
+  InMemorySocialAdapter,
+  InMemorySyncStateStorage,
+  SequentialIdGenerator,
+} from '../adapters/inMemory/InMemoryAdapters';
+import { AuthService } from '../application/AuthService';
+import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
+import { LibrarySyncService } from '../application/LibrarySyncService';
+import { PostsService, type FeedState } from '../application/PostsService';
+import {
+  SocialService,
+  type SocialInboxState,
+} from '../application/SocialService';
 import type { ThemeService } from '../application/ThemeService';
+import type { AuthState } from '../domain/auth';
 import type { Library } from '../domain/models';
+import type { SyncState } from '../domain/sync';
 import { getThemeDefinition, type ThemeDefinition, type ThemeId } from '../domain/themes';
 import type { AppInstallMetadata } from '../ports/AppMetadataPort';
 import type { AppUpdatePort } from '../ports/AppUpdatePort';
@@ -18,6 +38,29 @@ import type { HapticsPort } from '../ports/HapticsPort';
 import { createAppContainer, type AppContainer } from './createAppContainer';
 
 const AppContainerContext = createContext<AppContainer | null>(null);
+const fallbackAuthService = new AuthService(new InMemoryAuthAdapter());
+const fallbackSyncService = new LibrarySyncService({
+  authService: fallbackAuthService,
+  libraryService: new LibraryService({
+    repository: new InMemoryLibraryRepository(),
+    catalog: new FakeBookCatalog(),
+    clock: new FixedClock(),
+    idGenerator: new SequentialIdGenerator(),
+    ownerId: DEFAULT_OWNER_ID,
+  }),
+  syncPort: new InMemoryCloudLibrarySyncAdapter(),
+  syncStateStorage: new InMemorySyncStateStorage(),
+  clock: new FixedClock(),
+  idGenerator: new SequentialIdGenerator(),
+});
+const fallbackSocialService = new SocialService({
+  socialPort: new InMemorySocialAdapter(),
+  authService: fallbackAuthService,
+});
+const fallbackPostsService = new PostsService({
+  postsPort: new InMemoryPostsAdapter(),
+  authService: fallbackAuthService,
+});
 
 export interface AppProviderProps {
   readonly children: ReactNode;
@@ -56,6 +99,38 @@ function ThemeDocumentSync({ themeService }: { readonly themeService: ThemeServi
 
 export function AppProvider({ children, container }: AppProviderProps) {
   const value = useMemo(() => container ?? createAppContainer(), [container]);
+
+  useEffect(() => {
+    void value.authService?.refresh();
+  }, [value]);
+
+  useEffect(() => {
+    const syncService = value.syncService;
+    if (!syncService) return;
+
+    const handleOnline = () => {
+      void syncService.syncNow();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void syncService.flush();
+      }
+    };
+    const handlePageHide = () => {
+      void syncService.flush();
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [value]);
+
   return (
     <AppContainerContext.Provider value={value}>
       <ThemeDocumentSync themeService={value.themeService} />
@@ -74,6 +149,22 @@ function useAppContainer(): AppContainer {
 
 export function useLibraryService(): LibraryService {
   return useAppContainer().libraryService;
+}
+
+export function useAuthService(): AuthService {
+  return useAppContainer().authService ?? fallbackAuthService;
+}
+
+export function useSyncService(): LibrarySyncService {
+  return useAppContainer().syncService ?? fallbackSyncService;
+}
+
+export function useSocialService(): SocialService {
+  return useAppContainer().socialService ?? fallbackSocialService;
+}
+
+export function usePostsService(): PostsService {
+  return useAppContainer().postsService ?? fallbackPostsService;
 }
 
 export function useThemeService(): ThemeService {
@@ -122,5 +213,37 @@ export function useLibrary(): Library {
   return useSyncExternalStore(
     (onStoreChange) => libraryService.subscribe(onStoreChange),
     () => libraryService.getLibrary(),
+  );
+}
+
+export function useAuth(): AuthState {
+  const authService = useAuthService();
+  return useSyncExternalStore(
+    (onStoreChange) => authService.subscribe(onStoreChange),
+    () => authService.getState(),
+  );
+}
+
+export function useSyncState(): SyncState {
+  const syncService = useSyncService();
+  return useSyncExternalStore(
+    (onStoreChange) => syncService.subscribe(onStoreChange),
+    () => syncService.getState(),
+  );
+}
+
+export function useSocialInbox(): SocialInboxState {
+  const socialService = useSocialService();
+  return useSyncExternalStore(
+    (onStoreChange) => socialService.subscribe(onStoreChange),
+    () => socialService.getInboxState(),
+  );
+}
+
+export function useFeedState(): FeedState {
+  const postsService = usePostsService();
+  return useSyncExternalStore(
+    (onStoreChange) => postsService.subscribe(onStoreChange),
+    () => postsService.getFeedState(),
   );
 }

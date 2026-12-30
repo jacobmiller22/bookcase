@@ -1,0 +1,155 @@
+export const USER_VISIBILITIES = ['public', 'private'] as const;
+export type UserVisibility = (typeof USER_VISIBILITIES)[number];
+
+export const OAUTH_PROVIDERS = ['google'] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+
+export const FOLLOW_STATUSES = ['pending', 'accepted'] as const;
+export type FollowStatus = (typeof FOLLOW_STATUSES)[number];
+
+export const POST_TYPES = [
+  'reading_progress',
+  'book_started',
+  'book_finished',
+  'book_dnf',
+  'book_added',
+] as const;
+export type PostType = (typeof POST_TYPES)[number];
+
+export const POST_VISIBILITIES = ['inherit', 'followers', 'private'] as const;
+export type PostVisibility = (typeof POST_VISIBILITIES)[number];
+
+export const READING_STATUSES = ['unread', 'reading', 'read', 'dnf'] as const;
+export type ReadingStatus = (typeof READING_STATUSES)[number];
+
+export const READING_PROGRESS_UNITS = ['percentage', 'page'] as const;
+export type ReadingProgressUnit = (typeof READING_PROGRESS_UNITS)[number];
+
+export const CORE_SCHEMA_TABLES = [
+  'users',
+  'oauth_accounts',
+  'sessions',
+  'libraries',
+  'book_cases',
+  'shelves',
+  'library_books',
+  'follows',
+  'posts',
+] as const;
+export type CoreSchemaTable = (typeof CORE_SCHEMA_TABLES)[number];
+
+export interface UserRow {
+  readonly id: string;
+  readonly handle: string | null;
+  readonly display_name: string;
+  readonly avatar_url: string | null;
+  readonly bio: string;
+  readonly visibility: UserVisibility;
+  readonly onboarded_at: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface OAuthAccountRow {
+  readonly id: string;
+  readonly user_id: string;
+  readonly provider: OAuthProvider;
+  readonly provider_subject: string;
+  readonly email: string | null;
+  readonly email_verified: number;
+  readonly created_at: string;
+}
+
+export interface SessionRow {
+  readonly token_hash: string;
+  readonly user_id: string;
+  readonly expires_at: string;
+  readonly created_at: string;
+  readonly last_seen_at: string;
+  readonly user_agent: string | null;
+}
+
+export interface LibraryRow {
+  readonly id: string;
+  readonly owner_id: string;
+  readonly name: string;
+  readonly default_case_name: string | null;
+  readonly revision: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface BookCaseRow {
+  readonly id: string;
+  readonly library_id: string;
+  readonly name: string;
+  readonly sort_order: number;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface ShelfRow {
+  readonly id: string;
+  readonly library_id: string;
+  readonly case_id: string;
+  readonly name: string;
+  readonly sort_order: number;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface LibraryBookRow {
+  readonly id: string;
+  readonly library_id: string;
+  readonly isbn13: string | null;
+  readonly isbn10: string | null;
+  readonly title: string;
+  readonly authors_json: string;
+  readonly cover_url: string | null;
+  readonly published_year: number | null;
+  readonly page_count: number | null;
+  readonly case_id: string | null;
+  readonly shelf_id: string | null;
+  readonly position: number | null;
+  readonly reading_status: ReadingStatus;
+  readonly reading_progress_unit: ReadingProgressUnit | null;
+  readonly reading_progress_value: number | null;
+  readonly reading_progress_total: number | null;
+  readonly reading_started_at: string | null;
+  readonly reading_finished_at: string | null;
+  readonly reading_updated_at: string | null;
+  readonly added_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface FollowRow {
+  readonly follower_id: string;
+  readonly followee_id: string;
+  readonly status: FollowStatus;
+  readonly created_at: string;
+  readonly responded_at: string | null;
+}
+
+export interface PostRow {
+  readonly id: string;
+  readonly author_id: string;
+  readonly type: PostType;
+  readonly library_id: string | null;
+  readonly library_book_id: string | null;
+  readonly book_snapshot_json: string;
+  readonly payload_json: string;
+  readonly note: string | null;
+  readonly visibility: PostVisibility;
+  readonly client_session_key: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface DatabaseHealthResult {
+  readonly ok: boolean;
+  readonly latencyMs: number;
+  readonly missingTables: readonly string[];
+  readonly error?: string;
+}

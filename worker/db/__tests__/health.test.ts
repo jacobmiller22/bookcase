@@ -1,0 +1,215 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { checkDatabaseHealth, CORE_SCHEMA_TABLES } from '../index';
+
+const MIGRATION_PATH = resolve(process.cwd(), 'migrations/0001_initial_online_mode.sql');
+const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
+
+/**
+ * Minimal D1Database adapter backed by Node's built-in `node:sqlite` so tests
+ * execute real SQLite queries against the exact migration DDL.
+ */
+function createSqliteD1Adapter(sqlite: DatabaseSync): D1Database {
+  return {
+    prepare(query: string) {
+      let boundParams: unknown[] = [];
+      const stmt = {
+        bind(...values: unknown[]) {
+          boundParams = values;
+          return stmt;
+        },
+        async all<T = Record<string, unknown>>() {
+          const compiled = sqlite.prepare(query);
+          const results = compiled.all(...(boundParams as never[])) as T[];
+          return {
+            results,
+            success: true,
+            meta: {
+              duration: 0,
+              size_after: 0,
+              rows_read: results.length,
+              rows_written: 0,
+              last_row_id: 0,
+              changed_db: false,
+              changes: 0,
+            },
+          };
+        },
+      };
+      return stmt as unknown as D1PreparedStatement;
+    },
+  } as unknown as D1Database;
+}
+
+describe('0001_initial_online_mode.sql & checkDatabaseHealth', () => {
+  it('applies the migration cleanly and creates all 9 normalized tables and indexes', () => {
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+    sqlite.exec(migrationSql);
+
+    const tables = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as Array<{ name: string }>;
+    const tableNames = new Set(tables.map((t) => t.name));
+
+    for (const expectedTable of CORE_SCHEMA_TABLES) {
+      expect(tableNames.has(expectedTable)).toBe(true);
+    }
+
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'")
+      .all() as Array<{ name: string }>;
+    const indexNames = new Set(indexes.map((idx) => idx.name));
+
+    expect(indexNames).toEqual(
+      new Set([
+        'idx_users_handle_lower',
+        'idx_oauth_accounts_user',
+        'idx_sessions_user',
+        'idx_sessions_expires',
+        'idx_book_cases_library_active',
+        'idx_shelves_case_active',
+        'idx_library_books_active',
+        'idx_library_books_isbn13',
+        'idx_library_books_reading',
+        'idx_follows_followee_status',
+        'idx_follows_follower_status',
+        'idx_posts_author_feed',
+        'idx_posts_session_coalesce',
+      ]),
+    );
+
+    sqlite.close();
+  });
+
+  it('enforces key constraints, defaults, tombstones, and partial unique indexes', () => {
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+    sqlite.exec(migrationSql);
+
+    const now = '2026-12-28T00:00:00.000Z';
+
+    sqlite
+      .prepare(
+        `INSERT INTO users (id, handle, display_name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run('u1', 'alice', 'Alice', now, now);
+
+    // Invalid visibility fails CHECK constraint
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO users (id, handle, display_name, visibility, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run('u2', 'bob', 'Bob', 'friends', now, now),
+    ).toThrow();
+
+    // Self-follow fails CHECK (follower_id != followee_id)
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO follows (follower_id, followee_id, status, created_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run('u1', 'u1', 'accepted', now),
+    ).toThrow();
+
+    // libraries.revision defaults to 1
+    sqlite
+      .prepare(
+        `INSERT INTO libraries (id, owner_id, name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run('lib1', 'u1', 'My Library', now, now);
+
+    const libRow = sqlite
+      .prepare('SELECT revision FROM libraries WHERE id = ?')
+      .get('lib1') as { revision: number };
+    expect(libRow.revision).toBe(1);
+
+    // Partial unique index on posts (author_id, client_session_key) WHERE deleted_at IS NULL
+    sqlite
+      .prepare(
+        `INSERT INTO posts (id, author_id, type, book_snapshot_json, payload_json, client_session_key, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('p1', 'u1', 'reading_progress', '{"title":"Dune"}', '{}', 'b1:100', now, now);
+
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO posts (id, author_id, type, book_snapshot_json, payload_json, client_session_key, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('p2', 'u1', 'reading_progress', '{"title":"Dune"}', '{}', 'b1:100', now, now),
+    ).toThrow();
+
+    // Soft-deleting p1 allows inserting a new active post with the same client_session_key
+    sqlite.prepare('UPDATE posts SET deleted_at = ? WHERE id = ?').run(now, 'p1');
+    sqlite
+      .prepare(
+        `INSERT INTO posts (id, author_id, type, book_snapshot_json, payload_json, client_session_key, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('p2', 'u1', 'reading_progress', '{"title":"Dune"}', '{}', 'b1:100', now, now);
+
+    sqlite.close();
+  });
+
+  it('checkDatabaseHealth returns ok: true when all core schema tables exist', async () => {
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec(migrationSql);
+    const db = createSqliteD1Adapter(sqlite);
+
+    const result = await checkDatabaseHealth(db);
+
+    expect(result.ok).toBe(true);
+    expect(result.missingTables).toEqual([]);
+    expect(result.error).toBeUndefined();
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+
+    sqlite.close();
+  });
+
+  it('checkDatabaseHealth returns ok: false with missingTables when schema is incomplete', async () => {
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec('CREATE TABLE users (id TEXT PRIMARY KEY);');
+    const db = createSqliteD1Adapter(sqlite);
+
+    const result = await checkDatabaseHealth(db);
+
+    expect(result.ok).toBe(false);
+    expect(result.missingTables).toContain('libraries');
+    expect(result.missingTables).toContain('posts');
+    expect(result.missingTables).not.toContain('users');
+    expect(result.error).toContain('Missing core schema tables');
+
+    sqlite.close();
+  });
+
+  it('checkDatabaseHealth returns ok: false when D1 query throws', async () => {
+    const brokenDb = {
+      prepare() {
+        return {
+          bind() {
+            return {
+              async all() {
+                throw new Error('D1 connection failed');
+              },
+            };
+          },
+        };
+      },
+    } as unknown as D1Database;
+
+    const result = await checkDatabaseHealth(brokenDb);
+
+    expect(result.ok).toBe(false);
+    expect(result.missingTables).toEqual([...CORE_SCHEMA_TABLES]);
+    expect(result.error).toBe('D1 connection failed');
+  });
+});
