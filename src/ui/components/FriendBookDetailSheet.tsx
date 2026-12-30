@@ -73,20 +73,19 @@ export const FriendBookDetailSheet: React.FC<FriendBookDetailSheetProps> = ({
                 width={96}
                 defaultPose="angled"
                 interactive
-                tone="light"
                 testId="friend-book-detail-3d"
               />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <h3 className="type-title text-slate-900">
+              <h3 className="type-title text-[var(--theme-text-primary)]">
                 {book.title}
               </h3>
-              <p className="type-body text-slate-700">
+              <p className="type-body text-[var(--theme-text-secondary)]">
                 {book.authors.length > 0
                   ? book.authors.join(', ')
                   : 'Unknown author'}
               </p>
-              <div className="type-caption flex flex-wrap gap-x-3 gap-y-1 pt-1 text-slate-500">
+              <div className="type-caption flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[var(--theme-text-muted)]">
                 {book.publishedYear && (
                   <span>Published {book.publishedYear}</span>
                 )}
@@ -98,33 +97,33 @@ export const FriendBookDetailSheet: React.FC<FriendBookDetailSheetProps> = ({
           </div>
 
           <div
-            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3"
+            className="theme-card flex items-center gap-2 px-3.5 py-3"
             data-testid="friend-book-detail-location"
           >
-            <MapPin className="h-4 w-4 shrink-0 text-slate-700" />
-            <span className="type-item font-medium text-slate-900">
+            <MapPin className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
+            <span className="type-item font-medium text-[var(--theme-text-primary)]">
               {locationLabel}
             </span>
           </div>
 
           <div
-            className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3"
+            className="theme-card space-y-2 px-3.5 py-3"
             data-testid="friend-book-detail-reading"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="type-overline flex items-center gap-2 text-slate-500">
+              <div className="type-overline flex items-center gap-2 text-[var(--theme-text-muted)]">
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>Reading Status</span>
               </div>
-              <span className="type-caption font-semibold text-slate-900">
+              <span className="type-caption font-semibold text-[var(--theme-text-primary)]">
                 {getReadingStatusLabel(book.reading.status)}
                 {progressPct !== null ? ` · ${progressPct}%` : ''}
               </span>
             </div>
             {book.reading.status === 'reading' && progressPct !== null && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className="h-1.5 w-full overflow-hidden rounded-full border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)]">
                 <div
-                  className="h-full rounded-full bg-slate-900"
+                  className="h-full rounded-full bg-[var(--theme-accent-primary)]"
                   style={{ width: `${Math.max(4, progressPct)}%` }}
                 />
               </div>

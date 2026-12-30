@@ -115,27 +115,27 @@ export const SocialView: React.FC<SocialViewProps> = ({
 
   return (
     <div
-      className="flex min-h-full flex-col bg-[#F2F2F7] px-4 py-4"
+      className="flex min-h-full flex-col bg-[var(--theme-bg-canvas)] px-4 py-4 text-[var(--theme-text-primary)]"
       data-testid="social-view"
     >
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] text-[var(--theme-accent-primary)]">
             <Users className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="type-title text-slate-900">
+            <h2 className="type-title text-[var(--theme-text-primary)]">
               Social
             </h2>
             {auth.status === 'signed_in' && auth.user.handle ? (
               <p
-                className="type-caption font-medium text-indigo-700"
+                className="type-caption font-medium text-[var(--theme-accent-primary)]"
                 data-testid="social-signed-in-handle"
               >
                 Signed in as @{auth.user.handle}
               </p>
             ) : (
-              <p className="type-caption text-slate-500">
+              <p className="type-caption text-[var(--theme-text-secondary)]">
                 Browse public readers or sign in to follow
               </p>
             )}
@@ -146,7 +146,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
           type="button"
           onClick={onBackToLibrary}
           data-testid="social-back-to-library"
-          className="type-control-sm min-h-[36px] rounded-xl px-3 text-[#007AFF] hover:bg-[#007AFF]/10"
+          className="type-control-sm min-h-[36px] rounded-[var(--theme-radius-button)] px-3 text-[var(--theme-accent-primary)] hover:bg-[var(--theme-bg-elevated)]"
         >
           Back to {libraryName}
         </button>
@@ -155,7 +155,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
       <div
         role="tablist"
         aria-label="Social sections"
-        className="mb-4 grid grid-cols-4 gap-1 rounded-2xl bg-slate-200/80 p-1"
+        className="mb-4 grid grid-cols-4 gap-1 rounded-[var(--theme-radius-panel)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] p-1"
       >
         <button
           type="button"
@@ -163,10 +163,10 @@ export const SocialView: React.FC<SocialViewProps> = ({
           aria-selected={activeTab === 'feed'}
           onClick={() => setActiveTab('feed')}
           data-testid="social-tab-feed"
-          className={`type-control-sm min-h-[38px] rounded-xl px-2 transition-colors ${
+          className={`type-control-sm min-h-[38px] rounded-[var(--theme-radius-button)] px-2 transition-colors ${
             activeTab === 'feed'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+              : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
           }`}
         >
           Feed
@@ -178,10 +178,10 @@ export const SocialView: React.FC<SocialViewProps> = ({
           aria-selected={activeTab === 'discover'}
           onClick={() => setActiveTab('discover')}
           data-testid="social-tab-discover"
-          className={`type-control-sm min-h-[38px] rounded-xl px-2 transition-colors ${
+          className={`type-control-sm min-h-[38px] rounded-[var(--theme-radius-button)] px-2 transition-colors ${
             activeTab === 'discover'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+              : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
           }`}
         >
           Discover
@@ -193,10 +193,10 @@ export const SocialView: React.FC<SocialViewProps> = ({
           aria-selected={activeTab === 'following'}
           onClick={() => setActiveTab('following')}
           data-testid="social-tab-following"
-          className={`type-control-sm min-h-[38px] rounded-xl px-2 transition-colors ${
+          className={`type-control-sm min-h-[38px] rounded-[var(--theme-radius-button)] px-2 transition-colors ${
             activeTab === 'following'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+              : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
           }`}
         >
           Following ({inbox.following.length})
@@ -208,17 +208,21 @@ export const SocialView: React.FC<SocialViewProps> = ({
           aria-selected={activeTab === 'requests'}
           onClick={() => setActiveTab('requests')}
           data-testid="social-tab-requests"
-          className={`type-control-sm flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 transition-colors ${
+          className={`type-control-sm flex min-h-[38px] items-center justify-center gap-1 rounded-[var(--theme-radius-button)] px-2 transition-colors ${
             activeTab === 'requests'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+              : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
           }`}
         >
           <span>Requests</span>
           {inbox.pendingRequestCount > 0 && (
             <span
               data-testid="social-requests-badge"
-              className="type-badge rounded-full bg-indigo-600 px-1.5 py-0.5 font-bold text-white"
+              className={`type-badge rounded-[var(--theme-radius-pill)] px-1.5 py-0.5 font-bold ${
+                activeTab === 'requests'
+                  ? 'bg-[var(--theme-bg-canvas)] text-[var(--theme-accent-primary)]'
+                  : 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+              }`}
             >
               {inbox.pendingRequestCount}
             </span>
@@ -229,11 +233,11 @@ export const SocialView: React.FC<SocialViewProps> = ({
       {activeTab === 'feed' && (
         <div className="space-y-3" data-testid="social-feed-panel">
           {auth.status !== 'signed_in' ? (
-            <div className="rounded-2xl border border-black/[0.06] bg-white p-6 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <p className="type-item text-slate-900">
+            <div className="theme-panel p-6 text-center">
+              <p className="type-item text-[var(--theme-text-primary)]">
                 Sign in to see your reading feed
               </p>
-              <p className="type-caption mt-1 text-slate-500">
+              <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
                 Follow friends in Discover to see their reading progress and
                 notes.
               </p>
@@ -242,7 +246,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                   type="button"
                   onClick={onOpenSettings}
                   data-testid="social-feed-sign-in-cta"
-                  className="type-control mt-4 min-h-[42px] rounded-xl bg-slate-900 px-4 text-white hover:bg-slate-800"
+                  className="theme-button-primary type-control mt-4 min-h-[42px] px-4"
                 >
                   Sign in via Settings
                 </button>
@@ -251,7 +255,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
           ) : (
             <>
               <div className="flex items-center justify-between px-1">
-                <span className="type-overline text-slate-500">
+                <span className="type-overline text-[var(--theme-text-muted)]">
                   Recent Activity
                 </span>
                 <button
@@ -259,7 +263,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                   disabled={feedState.isLoading}
                   onClick={() => void postsService.refreshFeed()}
                   data-testid="social-feed-refresh"
-                  className="type-control-sm flex min-h-[32px] items-center gap-1 rounded-lg px-2 text-slate-600 hover:bg-slate-200/60 disabled:opacity-40"
+                  className="type-control-sm flex min-h-[32px] items-center gap-1 rounded-[var(--theme-radius-button)] px-2 text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)] disabled:opacity-40"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Refresh
@@ -267,18 +271,18 @@ export const SocialView: React.FC<SocialViewProps> = ({
               </div>
 
               {feedState.isLoading && feedState.posts.length === 0 ? (
-                <p className="type-caption py-6 text-center font-medium text-slate-500">
+                <p className="type-caption py-6 text-center font-medium text-[var(--theme-text-muted)]">
                   Loading activity feed...
                 </p>
               ) : feedState.posts.length === 0 ? (
                 <div
-                  className="rounded-2xl border border-black/[0.06] bg-white p-6 text-center"
+                  className="theme-panel p-6 text-center"
                   data-testid="social-feed-empty"
                 >
-                  <p className="type-body font-medium text-slate-700">
+                  <p className="type-body font-medium text-[var(--theme-text-primary)]">
                     No activity yet
                   </p>
-                  <p className="type-caption mt-1 text-slate-500">
+                  <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
                     Log reading progress or follow readers in Discover to fill
                     your feed.
                   </p>
@@ -306,7 +310,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                       disabled={feedState.isLoadingMore}
                       onClick={() => void postsService.loadMoreFeed()}
                       data-testid="social-feed-load-more"
-                      className="type-control-sm min-h-[42px] w-full rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+                      className="theme-button-secondary type-control-sm min-h-[42px] w-full disabled:opacity-40"
                     >
                       {feedState.isLoadingMore ? 'Loading...' : 'Load More'}
                     </button>
@@ -320,34 +324,34 @@ export const SocialView: React.FC<SocialViewProps> = ({
 
       {activeTab === 'discover' && (
         <div className="space-y-3" data-testid="social-discover-panel">
-          <div className="flex min-h-[44px] items-center gap-2 rounded-2xl border border-black/[0.06] bg-white px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+          <div className="theme-input flex min-h-[44px] items-center gap-2 px-3 focus-within:border-[var(--theme-accent-primary)]">
+            <Search className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search readers by @handle or name..."
               data-testid="social-search-input"
-              className="type-body w-full bg-transparent text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="type-body w-full bg-transparent text-[var(--theme-text-primary)] placeholder:text-[var(--theme-text-muted)] focus:outline-none"
             />
           </div>
 
           {isSearching ? (
-            <p className="type-caption py-6 text-center font-medium text-slate-500">
+            <p className="type-caption py-6 text-center font-medium text-[var(--theme-text-muted)]">
               Searching readers...
             </p>
           ) : searchResults.length === 0 ? (
-            <div className="rounded-2xl border border-black/[0.06] bg-white p-6 text-center">
-              <p className="type-body font-medium text-slate-700">
+            <div className="theme-panel p-6 text-center">
+              <p className="type-body font-medium text-[var(--theme-text-primary)]">
                 No readers found
               </p>
-              <p className="type-caption mt-1 text-slate-500">
+              <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
                 Try another @handle or display name.
               </p>
             </div>
           ) : (
             <div
-              className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+              className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden"
               data-testid="social-search-results"
             >
               {searchResults.map((user) => (
@@ -363,22 +367,22 @@ export const SocialView: React.FC<SocialViewProps> = ({
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="type-item truncate text-slate-900">
+                      <span className="type-item truncate text-[var(--theme-text-primary)]">
                         {user.displayName}
                       </span>
                       {user.visibility === 'private' && (
-                        <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                        <Lock className="h-3 w-3 shrink-0 text-[var(--theme-text-muted)]" />
                       )}
                       {user.followsViewer && (
                         <span
                           data-testid={`social-follows-you-${user.handle}`}
-                          className="type-badge shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-slate-600"
+                          className="type-badge shrink-0 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
                         >
                           Follows you
                         </span>
                       )}
                     </div>
-                    <p className="type-caption truncate text-slate-500">
+                    <p className="type-caption truncate text-[var(--theme-text-secondary)]">
                       @{user.handle}
                     </p>
                   </button>
@@ -388,12 +392,12 @@ export const SocialView: React.FC<SocialViewProps> = ({
                     disabled={busyId === user.id}
                     onClick={() => void handleFollowAction(user)}
                     data-testid={`social-follow-button-${user.handle}`}
-                    className={`type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl px-3 transition-colors disabled:opacity-40 ${
+                    className={`type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 px-3 transition-colors disabled:opacity-40 ${
                       user.relationship === 'following'
-                        ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                        ? 'theme-button-secondary'
                         : user.relationship === 'pending'
-                          ? 'border border-amber-300 bg-amber-50 text-amber-800'
-                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                          ? 'rounded-[var(--theme-radius-button)] border border-[var(--theme-accent-primary)]/50 bg-[var(--theme-accent-primary)]/15 text-[var(--theme-accent-primary)]'
+                          : 'theme-button-primary'
                     }`}
                   >
                     {user.relationship === 'following' ? (
@@ -423,11 +427,11 @@ export const SocialView: React.FC<SocialViewProps> = ({
       {activeTab !== 'discover' &&
         activeTab !== 'feed' &&
         auth.status !== 'signed_in' && (
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-6 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <p className="type-item text-slate-900">
+        <div className="theme-panel p-6 text-center">
+          <p className="type-item text-[var(--theme-text-primary)]">
             Sign in to connect with readers
           </p>
-          <p className="type-caption mt-1 text-slate-500">
+          <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
             Your local library stays private on this device until you sign in.
           </p>
           {onOpenSettings && (
@@ -435,7 +439,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
               type="button"
               onClick={onOpenSettings}
               data-testid="social-sign-in-cta"
-              className="type-control mt-4 min-h-[42px] rounded-xl bg-slate-900 px-4 text-white hover:bg-slate-800"
+              className="theme-button-primary type-control mt-4 min-h-[42px] px-4"
             >
               Sign in via Settings
             </button>
@@ -446,16 +450,16 @@ export const SocialView: React.FC<SocialViewProps> = ({
       {activeTab === 'following' && auth.status === 'signed_in' && (
         <div className="space-y-3" data-testid="social-following-panel">
           {inbox.following.length === 0 ? (
-            <div className="rounded-2xl border border-black/[0.06] bg-white p-6 text-center">
-              <p className="type-body font-medium text-slate-700">
+            <div className="theme-panel p-6 text-center">
+              <p className="type-body font-medium text-[var(--theme-text-primary)]">
                 Not following anyone yet
               </p>
-              <p className="type-caption mt-1 text-slate-500">
+              <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
                 Search for readers in Discover to follow their shelves.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
               {inbox.following.map((user) => (
                 <div
                   key={user.id}
@@ -467,19 +471,19 @@ export const SocialView: React.FC<SocialViewProps> = ({
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <p className="type-item truncate text-slate-900">
+                      <p className="type-item truncate text-[var(--theme-text-primary)]">
                         {user.displayName}
                       </p>
                       {user.followsViewer && (
                         <span
                           data-testid={`social-follows-you-${user.handle}`}
-                          className="type-badge shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-slate-600"
+                          className="type-badge shrink-0 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
                         >
                           Follows you
                         </span>
                       )}
                     </div>
-                    <p className="type-caption truncate text-slate-500">
+                    <p className="type-caption truncate text-[var(--theme-text-secondary)]">
                       @{user.handle}
                     </p>
                   </button>
@@ -487,7 +491,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                     type="button"
                     onClick={() => void socialService.unfollowUser(user.handle)}
                     data-testid={`social-unfollow-${user.handle}`}
-                    className="type-control-sm min-h-[36px] rounded-xl border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-50"
+                    className="theme-button-secondary type-control-sm min-h-[36px] px-3"
                   >
                     Unfollow
                   </button>
@@ -501,15 +505,15 @@ export const SocialView: React.FC<SocialViewProps> = ({
       {activeTab === 'requests' && auth.status === 'signed_in' && (
         <div className="space-y-5" data-testid="social-requests-panel">
           <section className="space-y-2">
-            <h3 className="type-overline px-2 text-slate-500">
+            <h3 className="type-overline px-2 text-[var(--theme-text-muted)]">
               Incoming Requests ({inbox.requests.length})
             </h3>
             {inbox.requests.length === 0 ? (
-              <div className="type-caption rounded-2xl border border-black/[0.06] bg-white p-4 text-center text-slate-500">
+              <div className="theme-panel type-caption p-4 text-center text-[var(--theme-text-secondary)]">
                 No pending follow requests.
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
                 {inbox.requests.map((req) => (
                   <div
                     key={req.follower.id}
@@ -521,10 +525,10 @@ export const SocialView: React.FC<SocialViewProps> = ({
                       onClick={() => onOpenProfile?.(req.follower.handle)}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className="type-item truncate text-slate-900">
+                      <p className="type-item truncate text-[var(--theme-text-primary)]">
                         {req.follower.displayName}
                       </p>
-                      <p className="type-caption truncate text-slate-500">
+                      <p className="type-caption truncate text-[var(--theme-text-secondary)]">
                         @{req.follower.handle}
                       </p>
                     </button>
@@ -535,7 +539,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                           void socialService.acceptFollowRequest(req.follower.id)
                         }
                         data-testid={`social-accept-request-${req.follower.handle}`}
-                        className="type-control-sm flex min-h-[36px] items-center gap-1 rounded-xl bg-slate-900 px-3 text-white hover:bg-slate-800"
+                        className="theme-button-primary type-control-sm flex min-h-[36px] items-center gap-1 px-3"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Accept
@@ -546,7 +550,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                           void socialService.rejectFollowRequest(req.follower.id)
                         }
                         data-testid={`social-reject-request-${req.follower.handle}`}
-                        className="type-control-sm flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-50"
+                        className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1 px-3"
                       >
                         <X className="h-3.5 w-3.5" />
                         Decline
@@ -559,15 +563,15 @@ export const SocialView: React.FC<SocialViewProps> = ({
           </section>
 
           <section className="space-y-2">
-            <h3 className="type-overline px-2 text-slate-500">
+            <h3 className="type-overline px-2 text-[var(--theme-text-muted)]">
               Sent Requests ({inbox.outgoingRequests.length})
             </h3>
             {inbox.outgoingRequests.length === 0 ? (
-              <div className="type-caption rounded-2xl border border-black/[0.06] bg-white p-4 text-center text-slate-500">
+              <div className="theme-panel type-caption p-4 text-center text-[var(--theme-text-secondary)]">
                 No pending outgoing requests.
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
                 {inbox.outgoingRequests.map((req) => (
                   <div
                     key={req.followee.id}
@@ -580,22 +584,22 @@ export const SocialView: React.FC<SocialViewProps> = ({
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className="type-item truncate text-slate-900">
+                        <span className="type-item truncate text-[var(--theme-text-primary)]">
                           {req.followee.displayName}
                         </span>
                         {req.followee.visibility === 'private' && (
-                          <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                          <Lock className="h-3 w-3 shrink-0 text-[var(--theme-text-muted)]" />
                         )}
                         {req.followee.followsViewer && (
                           <span
                             data-testid={`social-follows-you-${req.followee.handle}`}
-                            className="type-badge shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-slate-600"
+                            className="type-badge shrink-0 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
                           >
                             Follows you
                           </span>
                         )}
                       </div>
-                      <p className="type-caption truncate text-slate-500">
+                      <p className="type-caption truncate text-[var(--theme-text-secondary)]">
                         @{req.followee.handle}
                       </p>
                     </button>
@@ -605,7 +609,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                         void socialService.unfollowUser(req.followee.handle)
                       }
                       data-testid={`social-cancel-request-${req.followee.handle}`}
-                      className="type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-50"
+                      className="theme-button-secondary type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 px-3"
                     >
                       <X className="h-3.5 w-3.5" />
                       Cancel
@@ -617,15 +621,15 @@ export const SocialView: React.FC<SocialViewProps> = ({
           </section>
 
           <section className="space-y-2">
-            <h3 className="type-overline px-2 text-slate-500">
+            <h3 className="type-overline px-2 text-[var(--theme-text-muted)]">
               Followers ({inbox.followers.length})
             </h3>
             {inbox.followers.length === 0 ? (
-              <div className="type-caption rounded-2xl border border-black/[0.06] bg-white p-4 text-center text-slate-500">
+              <div className="theme-panel type-caption p-4 text-center text-[var(--theme-text-secondary)]">
                 No followers yet.
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
                 {inbox.followers.map((follower) => (
                   <div
                     key={follower.id}
@@ -636,10 +640,10 @@ export const SocialView: React.FC<SocialViewProps> = ({
                       onClick={() => onOpenProfile?.(follower.handle)}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className="type-item truncate text-slate-900">
+                      <p className="type-item truncate text-[var(--theme-text-primary)]">
                         {follower.displayName}
                       </p>
-                      <p className="type-caption truncate text-slate-500">
+                      <p className="type-caption truncate text-[var(--theme-text-secondary)]">
                         @{follower.handle}
                       </p>
                     </button>
@@ -649,7 +653,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                         void socialService.removeFollower(follower.id)
                       }
                       data-testid={`social-remove-follower-${follower.handle}`}
-                      className="type-control-sm flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-50"
+                      className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1 px-3"
                     >
                       <UserMinus className="h-3.5 w-3.5" />
                       Remove

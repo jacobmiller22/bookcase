@@ -166,10 +166,10 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   if (isLoading) {
     return (
       <div
-        className="flex min-h-[60dvh] items-center justify-center px-6 py-12"
+        className="flex min-h-[60dvh] items-center justify-center bg-[var(--theme-bg-canvas)] px-6 py-12"
         data-testid="public-profile-loading"
       >
-        <p className="type-body font-medium text-slate-500">
+        <p className="type-body font-medium text-[var(--theme-text-muted)]">
           Loading @{handle}...
         </p>
       </div>
@@ -179,20 +179,20 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   if (errorCode === 'USER_NOT_FOUND' || !profile) {
     return (
       <div
-        className="flex min-h-[60dvh] flex-col items-center justify-center px-6 py-12 text-center"
+        className="flex min-h-[60dvh] flex-col items-center justify-center bg-[var(--theme-bg-canvas)] px-6 py-12 text-center"
         data-testid="public-profile-not-found"
       >
-        <h2 className="type-title text-slate-900">
+        <h2 className="type-title text-[var(--theme-text-primary)]">
           Reader not found
         </h2>
-        <p className="type-body mt-1 text-slate-600">
+        <p className="type-body mt-1 text-[var(--theme-text-secondary)]">
           {errorMessage ?? `No profile found for @${handle}.`}
         </p>
         <button
           type="button"
           onClick={onBack}
           data-testid="public-profile-back-button"
-          className="type-control mt-5 flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-white hover:bg-slate-800"
+          className="theme-button-primary type-control mt-5 flex min-h-[44px] items-center gap-1.5 px-4"
         >
           <ArrowLeft className="h-4 w-4" />
           Back
@@ -203,11 +203,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
   return (
     <div
-      className="flex flex-1 flex-col bg-[#F2F2F7]"
+      className="flex flex-1 flex-col bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)]"
       data-testid="public-profile-view"
     >
       <div
-        className="border-b border-black/[0.06] bg-white px-4 py-4"
+        className="border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel)] px-4 py-4"
         data-testid="public-profile-header"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -215,7 +215,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             type="button"
             onClick={onBack}
             data-testid="public-profile-back-button"
-            className="type-control-sm flex min-h-[36px] items-center gap-1 rounded-xl px-2.5 text-slate-700 hover:bg-slate-100"
+            className="type-control-sm flex min-h-[36px] items-center gap-1 rounded-[var(--theme-radius-button)] px-2.5 text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
           >
             <ArrowLeft className="h-4 w-4" />
             Back
@@ -225,11 +225,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             type="button"
             onClick={() => void handleCopyLink()}
             data-testid="public-profile-copy-link"
-            className="type-control-sm flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-700 hover:bg-slate-100"
+            className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-3"
           >
             {copiedLink ? (
               <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <Check className="h-3.5 w-3.5 text-[var(--theme-status-completed)]" />
                 Copied
               </>
             ) : (
@@ -244,14 +244,14 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
             <h2
-              className="type-title truncate text-slate-900"
+              className="type-title truncate text-[var(--theme-text-primary)]"
               data-testid="public-profile-display-name"
             >
               {profile.displayName}
             </h2>
             <div className="flex flex-wrap items-center gap-1.5">
               <p
-                className="type-caption font-semibold text-slate-500"
+                className="type-caption font-semibold text-[var(--theme-text-secondary)]"
                 data-testid="public-profile-handle"
               >
                 @{profile.handle}
@@ -259,7 +259,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               {profile.followsViewer && (
                 <span
                   data-testid="public-profile-follows-you"
-                  className="type-badge rounded-full bg-slate-100 px-2 py-0.5 text-slate-600"
+                  className="type-badge rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
                 >
                   Follows you
                 </span>
@@ -268,7 +268,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           </div>
           <span
             data-testid="public-profile-visibility-pill"
-            className="type-badge inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-slate-700"
+            className="type-badge inline-flex shrink-0 items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2.5 py-1 text-[var(--theme-text-secondary)]"
           >
             {profile.visibility === 'private' ? (
               <>
@@ -286,29 +286,29 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
         {profile.bio && (
           <p
-            className="type-caption mt-2 leading-relaxed text-slate-600"
+            className="type-caption mt-2 leading-relaxed text-[var(--theme-text-secondary)]"
             data-testid="public-profile-bio"
           >
             {profile.bio}
           </p>
         )}
 
-        <div className="type-caption mt-3 flex flex-wrap items-center gap-4 text-slate-600">
+        <div className="type-caption mt-3 flex flex-wrap items-center gap-4 text-[var(--theme-text-secondary)]">
           <span data-testid="public-profile-follower-count">
-            <strong className="font-semibold text-slate-900">
+            <strong className="font-semibold text-[var(--theme-text-primary)]">
               {profile.followerCount}
             </strong>{' '}
             {profile.followerCount === 1 ? 'follower' : 'followers'}
           </span>
           <span data-testid="public-profile-following-count">
-            <strong className="font-semibold text-slate-900">
+            <strong className="font-semibold text-[var(--theme-text-primary)]">
               {profile.followingCount}
             </strong>{' '}
             following
           </span>
           {profile.bookCount !== null && (
             <span data-testid="public-profile-book-count">
-              <strong className="font-semibold text-slate-900">
+              <strong className="font-semibold text-[var(--theme-text-primary)]">
                 {profile.bookCount}
               </strong>{' '}
               {profile.bookCount === 1 ? 'book' : 'books'}
@@ -320,7 +320,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           {profile.relationship === 'self' ? (
             <span
               data-testid="public-profile-self-badge"
-              className="type-control-sm inline-flex min-h-[38px] items-center rounded-xl bg-slate-100 px-3 text-slate-700"
+              className="type-control-sm inline-flex min-h-[38px] items-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-3 text-[var(--theme-text-secondary)]"
             >
               Your Profile
             </span>
@@ -329,7 +329,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               type="button"
               onClick={onOpenSettings}
               data-testid="public-profile-signin-to-follow"
-              className="type-control flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-white hover:bg-slate-800"
+              className="theme-button-primary type-control flex min-h-[42px] w-full items-center justify-center gap-1.5 px-4"
             >
               <UserPlus className="h-4 w-4" />
               Sign in to Follow
@@ -340,12 +340,12 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               disabled={isFollowBusy}
               onClick={() => void handleFollowToggle()}
               data-testid="public-profile-follow-button"
-              className={`type-control flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-4 transition-colors disabled:opacity-40 ${
+              className={`type-control flex min-h-[42px] w-full items-center justify-center gap-1.5 px-4 transition-colors disabled:opacity-40 ${
                 profile.relationship === 'following'
-                  ? 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-50'
+                  ? 'theme-button-secondary'
                   : profile.relationship === 'pending'
-                    ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                    ? 'rounded-[var(--theme-radius-button)] border border-[var(--theme-accent-primary)]/50 bg-[var(--theme-accent-primary)]/15 text-[var(--theme-accent-primary)] hover:bg-[var(--theme-accent-primary)]/20'
+                    : 'theme-button-primary'
               }`}
             >
               {profile.relationship === 'following' ? (
@@ -374,13 +374,13 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center"
           data-testid="public-profile-private-lock"
         >
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-200/80 text-slate-700">
+          <div className="theme-card flex h-14 w-14 items-center justify-center text-[var(--theme-accent-primary)]">
             <Lock className="h-7 w-7" />
           </div>
-          <h3 className="type-title mt-4 text-slate-900">
+          <h3 className="type-title mt-4 text-[var(--theme-text-primary)]">
             This library is private
           </h3>
-          <p className="type-caption mt-1 max-w-xs leading-relaxed text-slate-600">
+          <p className="type-caption mt-1 max-w-xs leading-relaxed text-[var(--theme-text-secondary)]">
             {profile.relationship === 'pending'
               ? `Your follow request to @${profile.handle} is pending approval.`
               : `Follow @${profile.handle} to see their bookshelves and reading activity.`}
@@ -390,28 +390,28 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         <div className="flex flex-1 flex-col">
           {remoteLibrary && (
             <div
-              className="grid grid-cols-3 divide-x divide-slate-200 border-b border-black/[0.06] bg-white py-2.5 text-center"
+              className="grid grid-cols-3 divide-x divide-[var(--theme-border-subtle)] border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] py-2.5 text-center"
               data-testid="public-profile-reading-stats"
             >
               <div>
-                <p className="type-item font-bold tabular-nums text-slate-900">
+                <p className="type-item font-bold tabular-nums text-[var(--theme-text-primary)]">
                   {remoteLibrary.readingStats.total}
                 </p>
-                <p className="type-badge font-medium text-slate-500">Books</p>
+                <p className="type-badge font-medium text-[var(--theme-text-muted)]">Books</p>
               </div>
               <div>
-                <p className="type-item font-bold tabular-nums text-slate-900">
+                <p className="type-item font-bold tabular-nums text-[var(--theme-text-primary)]">
                   {remoteLibrary.readingStats.reading}
                 </p>
-                <p className="type-badge font-medium text-slate-500">
+                <p className="type-badge font-medium text-[var(--theme-text-muted)]">
                   Reading
                 </p>
               </div>
               <div>
-                <p className="type-item font-bold tabular-nums text-slate-900">
+                <p className="type-item font-bold tabular-nums text-[var(--theme-text-primary)]">
                   {remoteLibrary.readingStats.read}
                 </p>
-                <p className="type-badge font-medium text-slate-500">
+                <p className="type-badge font-medium text-[var(--theme-text-muted)]">
                   Finished
                 </p>
               </div>
@@ -421,7 +421,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           <div
             role="tablist"
             aria-label="Profile sections"
-            className="grid grid-cols-2 border-b border-black/[0.06] bg-white px-4 py-2"
+            className="grid grid-cols-2 border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] px-4 py-2"
           >
             <button
               type="button"
@@ -429,10 +429,10 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               aria-selected={profileTab === 'shelves'}
               onClick={() => setProfileTab('shelves')}
               data-testid="public-profile-tab-shelves"
-              className={`type-control-sm min-h-[36px] rounded-xl transition-colors ${
+              className={`type-control-sm min-h-[36px] rounded-[var(--theme-radius-button)] transition-colors ${
                 profileTab === 'shelves'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+                  : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
               }`}
             >
               Shelves
@@ -443,10 +443,10 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               aria-selected={profileTab === 'activity'}
               onClick={() => setProfileTab('activity')}
               data-testid="public-profile-tab-activity"
-              className={`type-control-sm min-h-[36px] rounded-xl transition-colors ${
+              className={`type-control-sm min-h-[36px] rounded-[var(--theme-radius-button)] transition-colors ${
                 profileTab === 'activity'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--theme-accent-primary)] text-[var(--theme-text-inverse)]'
+                  : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
               }`}
             >
               Activity
@@ -459,15 +459,15 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               data-testid="public-profile-activity-panel"
             >
               {isLoadingPosts ? (
-                <p className="type-caption py-8 text-center font-medium text-slate-500">
+                <p className="type-caption py-8 text-center font-medium text-[var(--theme-text-muted)]">
                   Loading activity...
                 </p>
               ) : userPosts.length === 0 ? (
                 <div
-                  className="rounded-2xl border border-black/[0.06] bg-white p-6 text-center"
+                  className="theme-panel p-6 text-center"
                   data-testid="public-profile-activity-empty"
                 >
-                  <p className="type-body font-medium text-slate-700">
+                  <p className="type-body font-medium text-[var(--theme-text-secondary)]">
                     No activity yet
                   </p>
                 </div>
@@ -520,7 +520,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                           });
                       }}
                       data-testid="public-profile-activity-load-more"
-                      className="type-control-sm min-h-[42px] w-full rounded-xl border border-slate-300 bg-white text-slate-800"
+                      className="theme-button-secondary type-control-sm min-h-[42px] w-full"
                     >
                       Load More
                     </button>
@@ -542,7 +542,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               className="flex flex-1 items-center justify-center px-6 py-12 text-center"
               data-testid="public-profile-empty-library"
             >
-              <p className="type-body text-slate-500">
+              <p className="type-body text-[var(--theme-text-muted)]">
                 @{profile.handle} hasn&apos;t synced any books yet.
               </p>
             </div>

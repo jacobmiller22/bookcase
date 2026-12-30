@@ -120,6 +120,9 @@ describe('OnboardingSheet', () => {
       </AppProvider>,
     );
 
+    expect(screen.queryByTestId('onboarding-sheet-close')).toBeNull();
+    expect(screen.getByTestId('onboarding-sign-out-button')).toBeTruthy();
+
     const handleInput = screen.getByTestId('onboarding-handle-input');
     fireEvent.change(handleInput, { target: { value: 'ab' } });
     expect(screen.getByTestId('onboarding-handle-error').textContent).toContain(

@@ -86,7 +86,7 @@ export const BookshelfToggleButton: React.FC<BookshelfToggleButtonProps> = ({
       aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
       data-testid="sidebar-toggle-button"
       data-state={isOpen ? 'open' : 'closed'}
-      className={`pointer-events-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] transition-all active:scale-95 ${
+      className={`pointer-events-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/70 active:scale-95 ${
         isOpen
           ? 'bg-white/[0.08] text-[var(--theme-accent-primary)] hover:bg-white/[0.12]'
           : 'text-[var(--theme-text-primary)] hover:bg-white/[0.08] active:bg-white/[0.12]'

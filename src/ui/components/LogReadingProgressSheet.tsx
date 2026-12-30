@@ -296,17 +296,17 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
 
           {isOnlineUser && (
             <div
-              className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              className="theme-card space-y-2.5 p-3"
               data-testid="log-progress-share-section"
             >
-              <label className="type-caption flex cursor-pointer items-center justify-between gap-2 font-semibold text-slate-800">
+              <label className="type-caption flex cursor-pointer items-center justify-between gap-2 font-semibold text-[var(--theme-text-primary)]">
                 <span>Share to activity feed</span>
                 <input
                   type="checkbox"
                   checked={shareToFeed}
                   onChange={(e) => setShareToFeed(e.target.checked)}
                   data-testid="log-progress-share-toggle"
-                  className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                  className="h-4 w-4 rounded border-[var(--theme-border-subtle)] accent-[var(--theme-accent-primary)]"
                 />
               </label>
 
@@ -319,10 +319,10 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
                     onChange={(e) => setPostNote(e.target.value)}
                     placeholder="Add a note..."
                     data-testid="log-progress-note-input"
-                    className="type-caption min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                    className="theme-input type-caption min-h-[40px] w-full px-3"
                   />
                   <div className="flex items-center justify-between gap-2">
-                    <span className="type-badge font-medium text-slate-500">
+                    <span className="type-badge font-medium text-[var(--theme-text-secondary)]">
                       Visibility
                     </span>
                     <select
@@ -331,7 +331,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
                         setPostVisibility(e.target.value as PostVisibility)
                       }
                       data-testid="log-progress-visibility-select"
-                      className="type-control-sm min-h-[34px] rounded-lg border border-slate-300 bg-white px-2 font-medium text-slate-700"
+                      className="theme-input type-control-sm min-h-[34px] px-2 font-medium"
                     >
                       <option value="inherit">Default</option>
                       <option value="followers">Followers</option>

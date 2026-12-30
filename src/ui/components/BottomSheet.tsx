@@ -9,6 +9,7 @@ interface BottomSheetProps {
   children: React.ReactNode;
   testId?: string;
   closeIcon?: 'x' | 'minus';
+  dismissible?: boolean;
 }
 
 function findScrollableAncestor(
@@ -48,6 +49,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children,
   testId,
   closeIcon = 'x',
+  dismissible = true,
 }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -56,7 +58,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   useBodyScrollLock(isOpen);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !dismissible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -64,7 +66,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, dismissible, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -161,7 +163,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       ref={dialogRef}
       className="fixed inset-0 z-50 flex items-end justify-center overscroll-none"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (dismissible && e.target === e.currentTarget) {
           onClose();
         }
       }}
@@ -172,7 +174,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     >
       <div
         className="absolute inset-0 bg-[var(--theme-bg-backdrop)] backdrop-blur-[1px] touch-none"
-        onClick={onClose}
+        onClick={dismissible ? onClose : undefined}
         aria-hidden="true"
         data-testid={testId ? `${testId}-backdrop` : 'sheet-backdrop'}
       />
@@ -188,20 +190,22 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           >
             {title}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            data-testid={testId ? `${testId}-close` : 'sheet-close'}
-            data-close-icon={closeIcon}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)] active:bg-[var(--theme-bg-panel-muted)]"
-          >
-            {closeIcon === 'minus' ? (
-              <Minus className="h-5 w-5" />
-            ) : (
-              <X className="h-5 w-5" />
-            )}
-          </button>
+          {dismissible && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              data-testid={testId ? `${testId}-close` : 'sheet-close'}
+              data-close-icon={closeIcon}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)] active:bg-[var(--theme-bg-panel-muted)]"
+            >
+              {closeIcon === 'minus' ? (
+                <Minus className="h-5 w-5" />
+              ) : (
+                <X className="h-5 w-5" />
+              )}
+            </button>
+          )}
         </div>
         <div
           ref={scrollContainerRef}

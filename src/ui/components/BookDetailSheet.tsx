@@ -151,17 +151,17 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
 
           {isOnlineUser && (pendingPost || sharedForSession) && (
             <div
-              className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              className="theme-card space-y-2 p-3"
               data-testid="book-detail-share-panel"
             >
               {sharedForSession ? (
-                <div className="type-caption flex items-center gap-1.5 font-semibold text-emerald-700">
+                <div className="type-caption flex items-center gap-1.5 font-semibold text-[var(--theme-status-completed)]">
                   <Check className="h-4 w-4" />
                   <span>Shared update to feed</span>
                 </div>
               ) : (
                 <>
-                  <p className="type-caption font-semibold text-slate-800">
+                  <p className="type-caption font-semibold text-[var(--theme-text-primary)]">
                     Share update to feed
                   </p>
                   <input
@@ -171,7 +171,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                     onChange={(e) => setShareNote(e.target.value)}
                     placeholder="Add a note..."
                     data-testid="book-detail-share-note"
-                    className="type-caption min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                    className="theme-input type-caption min-h-[38px] w-full px-3"
                   />
                   <div className="flex items-center gap-2">
                     <select
@@ -180,7 +180,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                         setShareVisibility(e.target.value as PostVisibility)
                       }
                       data-testid="book-detail-share-visibility"
-                      className="type-control-sm min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 font-medium text-slate-700"
+                      className="theme-input type-control-sm min-h-[36px] px-2 font-medium"
                     >
                       <option value="inherit">Default</option>
                       <option value="followers">Followers</option>
@@ -191,7 +191,7 @@ export const BookDetailSheet: React.FC<BookDetailSheetProps> = ({
                       disabled={isSharing}
                       onClick={() => void handleShareUpdate()}
                       data-testid="book-detail-share-button"
-                      className="type-control-sm ml-auto flex min-h-[36px] items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-white hover:bg-slate-800 disabled:opacity-40"
+                      className="theme-button-primary type-control-sm ml-auto flex min-h-[36px] items-center gap-1.5 px-3 disabled:opacity-40"
                     >
                       <Share2 className="h-3.5 w-3.5" />
                       {isSharing ? 'Sharing...' : 'Share'}

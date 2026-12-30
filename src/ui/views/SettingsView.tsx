@@ -412,7 +412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         disabled={authBusy}
                         onClick={() => handleDevLogin(persona.id)}
                         data-testid={`auth-dev-login-${persona.id}`}
-                        className="flex min-h-[44px] flex-col items-start justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition-colors hover:bg-slate-100 disabled:opacity-40"
+                        className="theme-card flex min-h-[44px] flex-col items-start justify-center px-3 py-2 text-left transition-colors hover:border-[var(--theme-border-strong)] hover:bg-[var(--theme-bg-panel-muted)] disabled:opacity-40"
                       >
                         <span className="type-caption font-semibold text-[var(--theme-text-primary)]">
                           {persona.label}
@@ -431,7 +431,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <UserCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <UserCheck className="h-4 w-4 shrink-0 text-[var(--theme-status-completed)]" />
                     <span
                       className="type-item truncate text-[var(--theme-text-primary)]"
                       data-testid="settings-profile-display-name"
@@ -596,7 +596,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <p
                       role="alert"
                       data-testid="settings-profile-error"
-                      className="type-caption font-medium text-red-400"
+                      className="type-caption font-medium text-[var(--theme-danger)]"
                     >
                       {profileError}
                     </p>
@@ -655,7 +655,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <div className="min-w-0">
                   <div className="type-caption flex items-center gap-1.5 font-semibold text-[var(--theme-text-primary)]">
-                    <Cloud className="h-3.5 w-3.5 text-sky-400" />
+                    <Cloud className="h-3.5 w-3.5 text-[var(--theme-accent-primary)]" />
                     <span>Cloud Sync</span>
                   </div>
                   <p
@@ -698,7 +698,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {profileFeedback && (
                 <p
-                  className="type-caption font-medium text-emerald-400"
+                  className="type-caption font-medium text-[var(--theme-status-completed)]"
                   data-testid="settings-profile-feedback"
                 >
                   {profileFeedback}
@@ -709,7 +709,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {authFeedback && (
             <p
-              className="type-caption font-medium text-emerald-700"
+              className="type-caption font-medium text-[var(--theme-status-completed)]"
               data-testid="settings-auth-feedback"
             >
               {authFeedback}
@@ -718,7 +718,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {authError && (
             <p
               role="alert"
-              className="type-caption font-medium text-red-600"
+              className="type-caption font-medium text-[var(--theme-danger)]"
               data-testid="settings-auth-error"
             >
               {authError}
