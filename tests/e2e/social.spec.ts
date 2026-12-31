@@ -137,14 +137,17 @@ test.describe('Social & Follow Graph', () => {
     await bobPage.getByTestId('sidebar-settings-button').click();
     await bobPage.getByTestId('auth-dev-login-bob_private').click();
     await expect(bobPage.getByTestId('settings-profile-card')).toBeVisible();
+    await expect(bobPage.getByTestId('sidebar-toggle-badge')).toHaveText('1');
 
     await bobPage.getByTestId('sidebar-toggle-button').click();
+    await expect(bobPage.getByTestId('sidebar-toggle-badge')).toBeHidden();
     await expect(bobPage.getByTestId('sidebar-social-badge')).toHaveText('1');
     await bobPage.getByTestId('sidebar-nav-social').click();
 
     await bobPage.getByTestId('social-tab-requests').click();
     await bobPage.getByTestId('social-accept-request-alice').click();
     await expect(bobPage.getByTestId('social-request-row-alice')).toBeHidden();
+    await expect(bobPage.getByTestId('sidebar-toggle-badge')).toBeHidden();
 
     // Bob switches to Discover -> sees "Follows you" badge and "Follow Back" for @alice
     await bobPage.getByTestId('social-tab-discover').click();

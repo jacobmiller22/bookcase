@@ -47,4 +47,45 @@ describe('BookshelfToggleIcon', () => {
     expect(button.getAttribute('aria-label')).toBe('Close navigation menu');
     expect(button.getAttribute('data-state')).toBe('open');
   });
+
+  it('shows pending request badge when closed and badgeCount > 0, and hides it when open or 0', () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <BookshelfToggleButton isOpen={false} onToggle={onToggle} badgeCount={0} />,
+    );
+
+    expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
+    expect(
+      screen.getByTestId('sidebar-toggle-button').getAttribute('aria-label'),
+    ).toBe('Open navigation menu');
+
+    rerender(
+      <BookshelfToggleButton isOpen={false} onToggle={onToggle} badgeCount={1} />,
+    );
+    expect(screen.getByTestId('sidebar-toggle-badge').textContent).toBe('1');
+    expect(
+      screen.getByTestId('sidebar-toggle-button').getAttribute('aria-label'),
+    ).toBe('Open navigation menu (1 pending follow request)');
+
+    rerender(
+      <BookshelfToggleButton isOpen={false} onToggle={onToggle} badgeCount={3} />,
+    );
+    expect(screen.getByTestId('sidebar-toggle-badge').textContent).toBe('3');
+    expect(
+      screen.getByTestId('sidebar-toggle-button').getAttribute('aria-label'),
+    ).toBe('Open navigation menu (3 pending follow requests)');
+
+    rerender(
+      <BookshelfToggleButton isOpen={false} onToggle={onToggle} badgeCount={120} />,
+    );
+    expect(screen.getByTestId('sidebar-toggle-badge').textContent).toBe('99+');
+
+    rerender(
+      <BookshelfToggleButton isOpen={true} onToggle={onToggle} badgeCount={3} />,
+    );
+    expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
+    expect(
+      screen.getByTestId('sidebar-toggle-button').getAttribute('aria-label'),
+    ).toBe('Close navigation menu');
+  });
 });

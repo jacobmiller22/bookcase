@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Lock, Pencil, Trash2, Users } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Lock, MoreHorizontal, Pencil, Trash2, Users } from 'lucide-react';
 import {
   formatActivityHeadline,
   POST_NOTE_MAX_LENGTH,
@@ -48,6 +48,38 @@ export const ActivityPostCard: React.FC<ActivityPostCardProps> = ({
     post.visibility,
   );
   const [isBusy, setIsBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const hasMenuActions = Boolean(isAuthor && !isEditing && (onUpdate || onDelete));
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const headline = formatActivityHeadline(post);
   const progressPct =
@@ -124,6 +156,72 @@ export const ActivityPostCard: React.FC<ActivityPostCardProps> = ({
           <span className="type-badge text-[var(--theme-text-muted)]">
             {formatRelativeTime(post.createdAt)}
           </span>
+          {hasMenuActions && (
+            <div ref={menuContainerRef} className="relative">
+              <button
+                ref={menuButtonRef}
+                type="button"
+                disabled={isBusy}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label="Post actions"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-controls={`post-actions-menu-${post.id}`}
+                data-testid={`post-menu-button-${post.id}`}
+                className="-my-1.5 -mr-1.5 flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/70 disabled:opacity-40"
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  id={`post-actions-menu-${post.id}`}
+                  role="menu"
+                  aria-label="Post actions"
+                  data-testid={`post-menu-${post.id}`}
+                  className="absolute top-full right-0 z-20 mt-1 min-w-[144px] overflow-hidden rounded-[var(--theme-radius-card)] border border-[var(--theme-border-strong)] bg-[var(--theme-bg-elevated)] py-1 shadow-[var(--theme-shadow-panel)]"
+                >
+                  {onUpdate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setEditNote(post.note ?? '');
+                        setEditVisibility(post.visibility);
+                        setIsEditing(true);
+                      }}
+                      data-testid={`post-edit-button-${post.id}`}
+                      className="type-control-sm flex min-h-[40px] w-full items-center gap-2 px-3 py-2 text-left text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-panel-muted)] disabled:opacity-40"
+                    >
+                      <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Edit
+                    </button>
+                  )}
+                  {onUpdate && onDelete && (
+                    <div className="my-0.5 border-t border-[var(--theme-border-subtle)]" />
+                  )}
+                  {onDelete && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void handleDelete();
+                      }}
+                      data-testid={`post-delete-button-${post.id}`}
+                      className="type-control-sm flex min-h-[40px] w-full items-center gap-2 px-3 py-2 text-left text-[var(--theme-danger)] transition-colors hover:bg-[var(--theme-danger)]/15 disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Delete
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -218,39 +316,6 @@ export const ActivityPostCard: React.FC<ActivityPostCardProps> = ({
             </div>
           </div>
         </form>
-      )}
-
-      {isAuthor && !isEditing && (onUpdate || onDelete) && (
-        <div className="flex justify-end gap-2 border-t border-[var(--theme-border-subtle)] pt-2">
-          {onUpdate && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => {
-                setEditNote(post.note ?? '');
-                setEditVisibility(post.visibility);
-                setIsEditing(true);
-              }}
-              data-testid={`post-edit-button-${post.id}`}
-              className="type-control-sm flex min-h-[32px] items-center gap-1 rounded-[var(--theme-radius-button)] px-2.5 text-[var(--theme-text-secondary)] hover:bg-[var(--theme-bg-elevated)] hover:text-[var(--theme-text-primary)]"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              Edit
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void handleDelete()}
-              data-testid={`post-delete-button-${post.id}`}
-              className="type-control-sm flex min-h-[32px] items-center gap-1 rounded-[var(--theme-radius-button)] px-2.5 text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/15"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </button>
-          )}
-        </div>
       )}
     </article>
   );

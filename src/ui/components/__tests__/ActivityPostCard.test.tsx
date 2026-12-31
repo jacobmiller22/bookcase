@@ -113,7 +113,18 @@ describe('ActivityPostCard', () => {
     fireEvent.click(screen.getByTestId('post-author-post-1'));
     expect(onOpenProfile).toHaveBeenCalledWith('alice');
 
+    expect(screen.queryByTestId('post-edit-button-post-1')).toBeNull();
+    expect(screen.queryByTestId('post-delete-button-post-1')).toBeNull();
+
+    const menuButton = screen.getByTestId('post-menu-button-post-1');
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(menuButton);
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('post-menu-post-1')).toBeTruthy();
+
     fireEvent.click(screen.getByTestId('post-edit-button-post-1'));
+    expect(screen.queryByTestId('post-menu-post-1')).toBeNull();
+
     fireEvent.change(screen.getByTestId('post-edit-note-input-post-1'), {
       target: { value: 'Updated note' },
     });
@@ -126,9 +137,55 @@ describe('ActivityPostCard', () => {
       });
     });
 
+    fireEvent.click(screen.getByTestId('post-menu-button-post-1'));
     fireEvent.click(screen.getByTestId('post-delete-button-post-1'));
     await waitFor(() => {
       expect(onDelete).toHaveBeenCalledWith('post-1');
     });
+  });
+
+  it('closes overflow menu on Escape or outside pointerdown and omits menu for non-authors', () => {
+    const onUpdate = vi.fn(async () => SAMPLE_POST);
+    const onDelete = vi.fn(async () => undefined);
+
+    const { rerender } = render(
+      <AppProvider container={TEST_CONTAINER}>
+        <ActivityPostCard
+          post={SAMPLE_POST}
+          isAuthor={true}
+          onUpdate={onUpdate}
+          onDelete={onDelete}
+        />
+      </AppProvider>,
+    );
+
+    const menuButton = screen.getByTestId('post-menu-button-post-1');
+    fireEvent.click(menuButton);
+    expect(screen.getByTestId('post-menu-post-1')).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('post-menu-post-1')).toBeNull();
+
+    fireEvent.click(menuButton);
+    expect(screen.getByTestId('post-menu-post-1')).toBeTruthy();
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('post-menu-post-1')).toBeNull();
+
+    rerender(
+      <AppProvider container={TEST_CONTAINER}>
+        <ActivityPostCard
+          post={{
+            ...SAMPLE_POST,
+            author: { ...SAMPLE_POST.author, relationship: 'following' },
+          }}
+          isAuthor={false}
+          onUpdate={onUpdate}
+          onDelete={onDelete}
+        />
+      </AppProvider>,
+    );
+
+    expect(screen.queryByTestId('post-menu-button-post-1')).toBeNull();
   });
 });

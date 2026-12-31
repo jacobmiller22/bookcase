@@ -89,13 +89,21 @@ test.describe('Activity Feed & Reading Posts', () => {
       .fill('The Shrike chapters are gripping.');
     await page.getByTestId('log-progress-done').click();
 
-    // 3. Verify post appears in @alice's Social Feed
+    // 3. Verify post appears in @alice's Social Feed with overflow menu (not exposed footer buttons)
     await page.getByTestId('sidebar-toggle-button').click();
     await page.getByTestId('sidebar-nav-social').click();
     await expect(page.getByTestId('social-feed-list')).toBeVisible();
     await expect(page.getByTestId('post-note').first()).toHaveText(
       'The Shrike chapters are gripping.',
     );
+    const aliceMenuButton = page.locator('[data-testid^="post-menu-button-"]').first();
+    await expect(aliceMenuButton).toBeVisible();
+    await expect(page.locator('[data-testid^="post-edit-button-"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="post-delete-button-"]')).toHaveCount(0);
+    await aliceMenuButton.click();
+    await expect(page.locator('[data-testid^="post-edit-button-"]').first()).toBeVisible();
+    await expect(page.locator('[data-testid^="post-delete-button-"]').first()).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // 4. Verify post appears in /u/alice Activity tab
     await page.goto('/u/alice');
@@ -124,6 +132,7 @@ test.describe('Activity Feed & Reading Posts', () => {
     await expect(bobPage.getByTestId('post-note').first()).toHaveText(
       'The Shrike chapters are gripping.',
     );
+    await expect(bobPage.locator('[data-testid^="post-menu-button-"]')).toHaveCount(0);
     await bobContext.close();
 
     // 6. @alice removes the book; historical post still displays cleanly

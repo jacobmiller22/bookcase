@@ -8,6 +8,7 @@ import {
   useCoverCache,
   useLibrary,
   useLibraryService,
+  useSocialInbox,
   useSyncState,
   useThemeId,
 } from '../composition/AppContext';
@@ -58,6 +59,7 @@ interface ToastState {
 
 export const App: React.FC = () => {
   const auth = useAuth();
+  const socialInbox = useSocialInbox();
   const syncState = useSyncState();
   const library = useLibrary();
   const libraryService = useLibraryService();
@@ -411,6 +413,7 @@ export const App: React.FC = () => {
             <BookshelfToggleButton
               isOpen={sidebarOpen}
               themeId={themeId}
+              badgeCount={socialInbox.pendingRequestCount}
               onToggle={() => setSidebarOpen((prev) => !prev)}
             />
           </div>

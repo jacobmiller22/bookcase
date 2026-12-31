@@ -106,18 +106,33 @@ export function AppProvider({ children, container }: AppProviderProps) {
 
   useEffect(() => {
     const syncService = value.syncService;
-    if (!syncService) return;
+    const socialService = value.socialService;
+    if (!syncService && !socialService) return;
+
+    const refreshSocialIfSignedIn = () => {
+      const authState = value.authService?.getState();
+      if (
+        authState?.status === 'signed_in' &&
+        !authState.needsOnboarding &&
+        typeof socialService?.refreshInbox === 'function'
+      ) {
+        void socialService.refreshInbox();
+      }
+    };
 
     const handleOnline = () => {
-      void syncService.syncNow();
+      void syncService?.syncNow();
+      refreshSocialIfSignedIn();
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        void syncService.flush();
+        void syncService?.flush();
+      } else if (document.visibilityState === 'visible') {
+        refreshSocialIfSignedIn();
       }
     };
     const handlePageHide = () => {
-      void syncService.flush();
+      void syncService?.flush();
     };
 
     window.addEventListener('online', handleOnline);

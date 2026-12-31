@@ -70,29 +70,48 @@ interface BookshelfToggleButtonProps {
   isOpen: boolean;
   onToggle: () => void;
   themeId?: ThemeId;
+  badgeCount?: number;
 }
 
 export const BookshelfToggleButton: React.FC<BookshelfToggleButtonProps> = ({
   isOpen,
   onToggle,
   themeId = 'dark-academia',
+  badgeCount = 0,
 }) => {
+  const showBadge = !isOpen && badgeCount > 0;
+  const badgeLabel = badgeCount > 99 ? '99+' : String(badgeCount);
+  const ariaLabel = isOpen
+    ? 'Close navigation menu'
+    : badgeCount > 0
+      ? `Open navigation menu (${badgeCount} pending follow ${badgeCount === 1 ? 'request' : 'requests'})`
+      : 'Open navigation menu';
+
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-expanded={isOpen}
       aria-controls="app-sidebar"
-      aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+      aria-label={ariaLabel}
       data-testid="sidebar-toggle-button"
       data-state={isOpen ? 'open' : 'closed'}
-      className={`pointer-events-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/70 active:scale-95 ${
+      className={`pointer-events-auto relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/70 active:scale-95 ${
         isOpen
           ? 'bg-white/[0.08] text-[var(--theme-accent-primary)] hover:bg-white/[0.12]'
           : 'text-[var(--theme-text-primary)] hover:bg-white/[0.08] active:bg-white/[0.12]'
       }`}
     >
       <BookshelfToggleIcon isOpen={isOpen} themeId={themeId} />
+      {showBadge && (
+        <span
+          data-testid="sidebar-toggle-badge"
+          aria-hidden="true"
+          className="type-badge pointer-events-none absolute top-1 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-[var(--theme-radius-pill)] bg-[var(--theme-accent-primary)] px-1 leading-none tabular-nums text-[var(--theme-text-inverse)] ring-2 ring-[var(--theme-bg-panel-muted)]"
+        >
+          {badgeLabel}
+        </span>
+      )}
     </button>
   );
 };
