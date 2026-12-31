@@ -1,4 +1,5 @@
 import type {
+  DiscoverUserSummary,
   FollowActionResult,
   FollowRequestItem,
   FollowRequestsSnapshot,
@@ -34,12 +35,12 @@ export class HttpSocialAdapter implements SocialPort {
     query: string,
     limit = 20,
     signal?: AbortSignal,
-  ): Promise<readonly UserSummary[]> {
+  ): Promise<readonly DiscoverUserSummary[]> {
     const params = new URLSearchParams({
       q: query,
       limit: String(limit),
     });
-    const data = await this.requestJson<{ readonly users: UserSummary[] }>(
+    const data = await this.requestJson<{ readonly users: DiscoverUserSummary[] }>(
       `/api/users/search?${params.toString()}`,
       { method: 'GET', signal },
     );

@@ -15,6 +15,12 @@ export interface UserSummary {
   readonly followsViewer: boolean;
 }
 
+export interface DiscoverUserSummary extends UserSummary {
+  readonly bookCount: number | null;
+  readonly commonBookCount: number | null;
+  readonly currentlyReadingTitle: string | null;
+}
+
 export interface UserProfileDetail extends UserSummary {
   readonly followerCount: number;
   readonly followingCount: number;

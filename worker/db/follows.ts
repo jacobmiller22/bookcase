@@ -1,4 +1,5 @@
 import type {
+  DiscoverUserSummary,
   FollowActionResult,
   FollowRelationship,
   FollowRequestItem,
@@ -45,6 +46,12 @@ type UserWithRelationshipRow = UserRow & {
   readonly follows_viewer: number;
 };
 
+type DiscoverUserRow = UserWithRelationshipRow & {
+  readonly book_count: number | null;
+  readonly common_book_count: number | null;
+  readonly currently_reading_title: string | null;
+};
+
 type FollowRequestJoinedRow = UserWithRelationshipRow & {
   readonly request_created_at: string;
 };
@@ -83,30 +90,111 @@ function toUserSummary(row: UserWithRelationshipRow, viewerId: string | null): U
   };
 }
 
+function toDiscoverUserSummary(
+  row: DiscoverUserRow,
+  viewerId: string | null,
+): DiscoverUserSummary {
+  return {
+    ...toUserSummary(row, viewerId),
+    bookCount: row.book_count !== null ? Number(row.book_count) : null,
+    commonBookCount:
+      row.common_book_count !== null ? Number(row.common_book_count) : null,
+    currentlyReadingTitle: row.currently_reading_title ?? null,
+  };
+}
+
 export async function searchOnboardedUsers(
   db: D1Database,
   input: SearchOnboardedUsersInput,
-): Promise<UserSummary[]> {
+): Promise<DiscoverUserSummary[]> {
   const limit = Math.max(1, Math.min(50, input.limit ?? 20));
   const trimmed = (input.query ?? '').trim().replace(/^@+/, '').toLowerCase();
 
   if (trimmed.length === 0) {
     const result = await db
       .prepare(
-        `SELECT u.*, f.status AS follow_status,
-           CASE
-             WHEN ? IS NOT NULL AND EXISTS (
-               SELECT 1 FROM follows fv
-               WHERE fv.follower_id = u.id AND fv.followee_id = ? AND fv.status = 'accepted'
-             ) THEN 1 ELSE 0
-           END AS follows_viewer
-         FROM users u
-         LEFT JOIN follows f
-           ON f.followee_id = u.id AND f.follower_id = ?
-         WHERE u.handle IS NOT NULL
-           AND u.onboarded_at IS NOT NULL
-           AND (? IS NULL OR u.id != ?)
-         ORDER BY u.created_at DESC, u.handle ASC
+        `WITH viewer_books AS (
+           SELECT lb.isbn13, LOWER(TRIM(lb.title)) AS norm_title
+           FROM library_books lb
+           INNER JOIN libraries l ON l.id = lb.library_id
+           WHERE ? IS NOT NULL
+             AND l.owner_id = ?
+             AND lb.deleted_at IS NULL
+         ),
+         candidates AS (
+           SELECT
+             u.id,
+             u.handle,
+             u.display_name,
+             u.avatar_url,
+             u.bio,
+             u.visibility,
+             u.onboarded_at,
+             u.created_at,
+             u.updated_at,
+             f.status AS follow_status,
+             CASE
+               WHEN ? IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM follows fv
+                 WHERE fv.follower_id = u.id AND fv.followee_id = ? AND fv.status = 'accepted'
+               ) THEN 1 ELSE 0
+             END AS follows_viewer,
+             CASE
+               WHEN u.visibility = 'public' OR f.status = 'accepted' THEN (
+                 SELECT COUNT(*)
+                 FROM library_books tb
+                 INNER JOIN libraries tl ON tl.id = tb.library_id
+                 WHERE tl.owner_id = u.id AND tb.deleted_at IS NULL
+               )
+               ELSE NULL
+             END AS book_count,
+             CASE
+               WHEN u.visibility = 'public' OR f.status = 'accepted' THEN (
+                 CASE
+                   WHEN ? IS NULL THEN 0
+                   ELSE (
+                     SELECT COUNT(DISTINCT COALESCE(NULLIF(LOWER(TRIM(tb.title)), ''), tb.isbn13))
+                     FROM library_books tb
+                     INNER JOIN libraries tl ON tl.id = tb.library_id
+                     WHERE tl.owner_id = u.id
+                       AND tb.deleted_at IS NULL
+                       AND EXISTS (
+                         SELECT 1 FROM viewer_books vb
+                         WHERE (tb.isbn13 IS NOT NULL AND vb.isbn13 = tb.isbn13)
+                            OR (TRIM(tb.title) != '' AND vb.norm_title = LOWER(TRIM(tb.title)))
+                       )
+                   )
+                 END
+               )
+               ELSE NULL
+             END AS common_book_count,
+             CASE
+               WHEN u.visibility = 'public' OR f.status = 'accepted' THEN (
+                 SELECT lb.title
+                 FROM library_books lb
+                 INNER JOIN libraries l ON l.id = lb.library_id
+                 WHERE l.owner_id = u.id
+                   AND lb.deleted_at IS NULL
+                   AND lb.reading_status = 'reading'
+                 ORDER BY COALESCE(lb.reading_updated_at, lb.reading_started_at, lb.updated_at, lb.added_at) DESC, lb.id ASC
+                 LIMIT 1
+               )
+               ELSE NULL
+             END AS currently_reading_title
+           FROM users u
+           LEFT JOIN follows f
+             ON f.followee_id = u.id AND f.follower_id = ?
+           WHERE u.handle IS NOT NULL
+             AND u.onboarded_at IS NOT NULL
+             AND (? IS NULL OR u.id != ?)
+         )
+         SELECT *
+         FROM candidates
+         ORDER BY
+           COALESCE(common_book_count, 0) DESC,
+           CASE WHEN COALESCE(book_count, 0) > 0 THEN 0 ELSE 1 END ASC,
+           created_at DESC,
+           handle ASC
          LIMIT ?`,
       )
       .bind(
@@ -115,39 +203,109 @@ export async function searchOnboardedUsers(
         input.viewerId,
         input.viewerId,
         input.viewerId,
+        input.viewerId,
+        input.viewerId,
+        input.viewerId,
         limit,
       )
-      .all<UserWithRelationshipRow>();
+      .all<DiscoverUserRow>();
 
-    return (result.results ?? []).map((row) => toUserSummary(row, input.viewerId));
+    return (result.results ?? []).map((row) => toDiscoverUserSummary(row, input.viewerId));
   }
 
   const pattern = `%${escapeLikePattern(trimmed)}%`;
   const result = await db
     .prepare(
-      `SELECT u.*, f.status AS follow_status,
-         CASE
-           WHEN ? IS NOT NULL AND EXISTS (
-             SELECT 1 FROM follows fv
-             WHERE fv.follower_id = u.id AND fv.followee_id = ? AND fv.status = 'accepted'
-           ) THEN 1 ELSE 0
-         END AS follows_viewer
-       FROM users u
-       LEFT JOIN follows f
-         ON f.followee_id = u.id AND f.follower_id = ?
-       WHERE u.handle IS NOT NULL
-         AND u.onboarded_at IS NOT NULL
-         AND (? IS NULL OR u.id != ?)
-         AND (
-           LOWER(u.handle) LIKE ? ESCAPE '\\'
-           OR LOWER(u.display_name) LIKE ? ESCAPE '\\'
-         )
+      `WITH viewer_books AS (
+         SELECT lb.isbn13, LOWER(TRIM(lb.title)) AS norm_title
+         FROM library_books lb
+         INNER JOIN libraries l ON l.id = lb.library_id
+         WHERE ? IS NOT NULL
+           AND l.owner_id = ?
+           AND lb.deleted_at IS NULL
+       ),
+       candidates AS (
+         SELECT
+           u.id,
+           u.handle,
+           u.display_name,
+           u.avatar_url,
+           u.bio,
+           u.visibility,
+           u.onboarded_at,
+           u.created_at,
+           u.updated_at,
+           f.status AS follow_status,
+           CASE
+             WHEN ? IS NOT NULL AND EXISTS (
+               SELECT 1 FROM follows fv
+               WHERE fv.follower_id = u.id AND fv.followee_id = ? AND fv.status = 'accepted'
+             ) THEN 1 ELSE 0
+           END AS follows_viewer,
+           CASE
+             WHEN u.visibility = 'public' OR f.status = 'accepted' THEN (
+               SELECT COUNT(*)
+               FROM library_books tb
+               INNER JOIN libraries tl ON tl.id = tb.library_id
+               WHERE tl.owner_id = u.id AND tb.deleted_at IS NULL
+             )
+             ELSE NULL
+           END AS book_count,
+           CASE
+             WHEN u.visibility = 'public' OR f.status = 'accepted' THEN (
+               CASE
+                 WHEN ? IS NULL THEN 0
+                 ELSE (
+                   SELECT COUNT(DISTINCT COALESCE(NULLIF(LOWER(TRIM(tb.title)), ''), tb.isbn13))
+                   FROM library_books tb
+                   INNER JOIN libraries tl ON tl.id = tb.library_id
+                   WHERE tl.owner_id = u.id
+                     AND tb.deleted_at IS NULL
+                     AND EXISTS (
+                       SELECT 1 FROM viewer_books vb
+                       WHERE (tb.isbn13 IS NOT NULL AND vb.isbn13 = tb.isbn13)
+                          OR (TRIM(tb.title) != '' AND vb.norm_title = LOWER(TRIM(tb.title)))
+                     )
+                 )
+               END
+             )
+             ELSE NULL
+           END AS common_book_count,
+           CASE
+             WHEN u.visibility = 'public' OR f.status = 'accepted' THEN (
+               SELECT lb.title
+               FROM library_books lb
+               INNER JOIN libraries l ON l.id = lb.library_id
+               WHERE l.owner_id = u.id
+                 AND lb.deleted_at IS NULL
+                 AND lb.reading_status = 'reading'
+               ORDER BY COALESCE(lb.reading_updated_at, lb.reading_started_at, lb.updated_at, lb.added_at) DESC, lb.id ASC
+               LIMIT 1
+             )
+             ELSE NULL
+           END AS currently_reading_title
+         FROM users u
+         LEFT JOIN follows f
+           ON f.followee_id = u.id AND f.follower_id = ?
+         WHERE u.handle IS NOT NULL
+           AND u.onboarded_at IS NOT NULL
+           AND (? IS NULL OR u.id != ?)
+           AND (
+             LOWER(u.handle) LIKE ? ESCAPE '\\'
+             OR LOWER(u.display_name) LIKE ? ESCAPE '\\'
+           )
+       )
+       SELECT *
+       FROM candidates
        ORDER BY
-         CASE WHEN LOWER(u.handle) = ? THEN 0 WHEN LOWER(u.handle) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
-         u.handle ASC
+         CASE WHEN LOWER(handle) = ? THEN 0 WHEN LOWER(handle) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
+         handle ASC
        LIMIT ?`,
     )
     .bind(
+      input.viewerId,
+      input.viewerId,
+      input.viewerId,
       input.viewerId,
       input.viewerId,
       input.viewerId,
@@ -159,9 +317,9 @@ export async function searchOnboardedUsers(
       `${escapeLikePattern(trimmed)}%`,
       limit,
     )
-    .all<UserWithRelationshipRow>();
+    .all<DiscoverUserRow>();
 
-  return (result.results ?? []).map((row) => toUserSummary(row, input.viewerId));
+  return (result.results ?? []).map((row) => toDiscoverUserSummary(row, input.viewerId));
 }
 
 export async function getFollowStatus(

@@ -306,6 +306,27 @@ export function deriveReadingActivityPost(
     };
   }
 
+  const trimmedNote = note?.trim() ?? '';
+  if (trimmedNote.length > 0 && final.status === 'reading') {
+    const type: PostType = 'reading_progress';
+    return {
+      type,
+      libraryId,
+      libraryBookId: book.id,
+      book: snapshot,
+      payload: {
+        type,
+        from: initial.progress,
+        to: final.progress ?? { unit: 'percentage', value: 0 },
+        deltaPages: 0,
+        deltaPct: 0,
+      },
+      note: trimmedNote,
+      visibility: visibility ?? 'inherit',
+      clientSessionKey: buildSessionCoalesceKey(book.id, type, nowMs),
+    };
+  }
+
   return null;
 }
 

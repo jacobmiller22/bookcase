@@ -322,4 +322,277 @@ describe('worker/db/follows & worker/auth/permissions', () => {
       }),
     ).toBe(true);
   });
+
+  it('searchOnboardedUsers enriches public/accepted users with bookCount, commonBookCount, currentlyReadingTitle and redacts unfollowed private users', async () => {
+    const dora = await createOnboardedUser(handle.db, {
+      subject: 'sub-dora',
+      handle: 'dora_reads',
+      displayName: 'Dora Reads',
+      visibility: 'public',
+    });
+
+    // Alice has 2 active books: Dune (ISBN 9780441172719) and Project Hail Mary
+    await saveCloudLibraryForUser(handle.db, {
+      userId: alice.id,
+      baseRevision: 0,
+      library: {
+        id: 'lib-alice',
+        ownerId: alice.id,
+        name: 'Alice Library',
+        cases: [],
+        books: [
+          {
+            id: 'a1',
+            isbn13: '9780441172719',
+            isbn10: '0441172717',
+            title: 'Dune',
+            authors: ['Frank Herbert'],
+            coverUrl: null,
+            publishedYear: 1965,
+            pageCount: 412,
+            placement: null,
+            reading: { status: 'read', progress: null, startedAt: null, finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            id: 'a2',
+            isbn13: null,
+            isbn10: null,
+            title: 'Project Hail Mary',
+            authors: ['Andy Weir'],
+            coverUrl: null,
+            publishedYear: 2021,
+            pageCount: 496,
+            placement: null,
+            reading: { status: 'reading', progress: null, startedAt: '2026-12-02T00:00:00.000Z', finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-02T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-02T00:00:00.000Z',
+      },
+      tombstones: createEmptyTombstones(),
+    });
+
+    // Dora (public) has 3 active books (2 in common: Dune by ISBN, Project Hail Mary by case-insensitive title) + 1 soft-deleted book, currently reading "Hyperion" (latest)
+    await saveCloudLibraryForUser(handle.db, {
+      userId: dora.id,
+      baseRevision: 0,
+      library: {
+        id: 'lib-dora',
+        ownerId: dora.id,
+        name: 'Dora Library',
+        cases: [],
+        books: [
+          {
+            id: 'd1',
+            isbn13: '9780441172719',
+            isbn10: '0441172717',
+            title: 'Dune (Deluxe Edition)',
+            authors: ['Frank Herbert'],
+            coverUrl: null,
+            publishedYear: 1965,
+            pageCount: 412,
+            placement: null,
+            reading: { status: 'reading', progress: null, startedAt: '2026-12-01T00:00:00.000Z', finishedAt: null, updatedAt: '2026-12-01T10:00:00.000Z' },
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            id: 'd2',
+            isbn13: null,
+            isbn10: null,
+            title: '  project hail mary ',
+            authors: ['Andy Weir'],
+            coverUrl: null,
+            publishedYear: 2021,
+            pageCount: 496,
+            placement: null,
+            reading: { status: 'unread', progress: null, startedAt: null, finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-02T00:00:00.000Z',
+          },
+          {
+            id: 'd3',
+            isbn13: null,
+            isbn10: null,
+            title: 'Hyperion',
+            authors: ['Dan Simmons'],
+            coverUrl: null,
+            publishedYear: 1989,
+            pageCount: 482,
+            placement: null,
+            reading: { status: 'reading', progress: null, startedAt: '2026-12-03T00:00:00.000Z', finishedAt: null, updatedAt: '2026-12-05T12:00:00.000Z' },
+            addedAt: '2026-12-03T00:00:00.000Z',
+          },
+          {
+            id: 'd-deleted',
+            isbn13: null,
+            isbn10: null,
+            title: 'Deleted Book',
+            authors: ['Nobody'],
+            coverUrl: null,
+            publishedYear: 2020,
+            pageCount: 100,
+            placement: null,
+            reading: { status: 'unread', progress: null, startedAt: null, finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-05T12:00:00.000Z',
+      },
+      tombstones: createEmptyTombstones(),
+    });
+    await saveCloudLibraryForUser(handle.db, {
+      userId: dora.id,
+      baseRevision: 1,
+      library: {
+        id: 'lib-dora',
+        ownerId: dora.id,
+        name: 'Dora Library',
+        cases: [],
+        books: [
+          {
+            id: 'd1',
+            isbn13: '9780441172719',
+            isbn10: '0441172717',
+            title: 'Dune (Deluxe Edition)',
+            authors: ['Frank Herbert'],
+            coverUrl: null,
+            publishedYear: 1965,
+            pageCount: 412,
+            placement: null,
+            reading: { status: 'reading', progress: null, startedAt: '2026-12-01T00:00:00.000Z', finishedAt: null, updatedAt: '2026-12-01T10:00:00.000Z' },
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+          {
+            id: 'd2',
+            isbn13: null,
+            isbn10: null,
+            title: '  project hail mary ',
+            authors: ['Andy Weir'],
+            coverUrl: null,
+            publishedYear: 2021,
+            pageCount: 496,
+            placement: null,
+            reading: { status: 'unread', progress: null, startedAt: null, finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-02T00:00:00.000Z',
+          },
+          {
+            id: 'd3',
+            isbn13: null,
+            isbn10: null,
+            title: 'Hyperion',
+            authors: ['Dan Simmons'],
+            coverUrl: null,
+            publishedYear: 1989,
+            pageCount: 482,
+            placement: null,
+            reading: { status: 'reading', progress: null, startedAt: '2026-12-03T00:00:00.000Z', finishedAt: null, updatedAt: '2026-12-05T12:00:00.000Z' },
+            addedAt: '2026-12-03T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-06T00:00:00.000Z',
+      },
+      tombstones: { cases: {}, shelves: {}, books: { 'd-deleted': '2026-12-06T00:00:00.000Z' } },
+    });
+
+    // Charlie (public) has 1 book not in common
+    await saveCloudLibraryForUser(handle.db, {
+      userId: charlieUnderscore.id,
+      baseRevision: 0,
+      library: {
+        id: 'lib-charlie',
+        ownerId: charlieUnderscore.id,
+        name: 'Charlie Library',
+        cases: [],
+        books: [
+          {
+            id: 'c1',
+            isbn13: null,
+            isbn10: null,
+            title: 'Foundation',
+            authors: ['Isaac Asimov'],
+            coverUrl: null,
+            publishedYear: 1951,
+            pageCount: 255,
+            placement: null,
+            reading: { status: 'unread', progress: null, startedAt: null, finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      tombstones: createEmptyTombstones(),
+    });
+
+    // Bob (private) has Dune in common & is reading Dune, but Alice does NOT follow him yet
+    await saveCloudLibraryForUser(handle.db, {
+      userId: bobPrivate.id,
+      baseRevision: 0,
+      library: {
+        id: 'lib-bob',
+        ownerId: bobPrivate.id,
+        name: 'Bob Library',
+        cases: [],
+        books: [
+          {
+            id: 'b1',
+            isbn13: '9780441172719',
+            isbn10: '0441172717',
+            title: 'Dune',
+            authors: ['Frank Herbert'],
+            coverUrl: null,
+            publishedYear: 1965,
+            pageCount: 412,
+            placement: null,
+            reading: { status: 'reading', progress: null, startedAt: '2026-12-01T00:00:00.000Z', finishedAt: null, updatedAt: null },
+            addedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      tombstones: createEmptyTombstones(),
+    });
+
+    const results = await searchOnboardedUsers(handle.db, { viewerId: alice.id });
+    // Dora has 2 books in common so she is ranked first; Charlie has 1 book so before empty/private Bob
+    expect(results.map((u) => u.handle)).toEqual(['dora_reads', 'charlie_100%', 'bob_private']);
+    expect(results[0]).toMatchObject({
+      handle: 'dora_reads',
+      bookCount: 3,
+      commonBookCount: 2,
+      currentlyReadingTitle: 'Hyperion',
+    });
+    expect(results[1]).toMatchObject({
+      handle: 'charlie_100%',
+      bookCount: 1,
+      commonBookCount: 0,
+      currentlyReadingTitle: null,
+    });
+    expect(results[2]).toMatchObject({
+      handle: 'bob_private',
+      bookCount: null,
+      commonBookCount: null,
+      currentlyReadingTitle: null,
+    });
+
+    // Once Bob accepts Alice's follow request, his library enrichment unlocks
+    await followUser(handle.db, { followerId: alice.id, targetUser: bobPrivate });
+    await acceptFollowRequest(handle.db, { followeeId: bobPrivate.id, followerId: alice.id });
+
+    const afterAccept = await searchOnboardedUsers(handle.db, {
+      query: 'bob_private',
+      viewerId: alice.id,
+    });
+    expect(afterAccept[0]).toMatchObject({
+      handle: 'bob_private',
+      relationship: 'following',
+      bookCount: 1,
+      commonBookCount: 1,
+      currentlyReadingTitle: 'Dune',
+    });
+  });
 });

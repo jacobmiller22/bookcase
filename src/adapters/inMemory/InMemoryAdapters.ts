@@ -20,6 +20,7 @@ import type {
   UpdatePostInput,
 } from '../../domain/posts';
 import type {
+  DiscoverUserSummary,
   FollowActionResult,
   FollowRequestItem,
   FollowRequestsSnapshot,
@@ -481,7 +482,10 @@ export class InMemorySocialAdapter implements SocialPort {
     }
   }
 
-  async searchUsers(query: string, limit = 20): Promise<readonly UserSummary[]> {
+  async searchUsers(
+    query: string,
+    limit = 20,
+  ): Promise<readonly DiscoverUserSummary[]> {
     const q = query.trim().toLowerCase();
     const list = Array.from(this.profiles.values()).filter(
       (p) =>
@@ -490,7 +494,30 @@ export class InMemorySocialAdapter implements SocialPort {
           p.handle.toLowerCase().includes(q) ||
           p.displayName.toLowerCase().includes(q)),
     );
-    return list.slice(0, limit);
+    return list.slice(0, limit).map((p) => {
+      if (!p.canViewLibrary) {
+        return {
+          ...p,
+          bookCount: null,
+          commonBookCount: null,
+          currentlyReadingTitle: null,
+        };
+      }
+      const lib = this.libraries.get(p.handle.toLowerCase())?.library ?? null;
+      const readingBooks = (lib?.books ?? [])
+        .filter((b) => b.reading.status === 'reading')
+        .sort((a, b) => {
+          const aKey = a.reading.updatedAt ?? a.reading.startedAt ?? a.addedAt;
+          const bKey = b.reading.updatedAt ?? b.reading.startedAt ?? b.addedAt;
+          return bKey.localeCompare(aKey);
+        });
+      return {
+        ...p,
+        bookCount: p.bookCount ?? lib?.books.length ?? 0,
+        commonBookCount: 0,
+        currentlyReadingTitle: readingBooks[0]?.title ?? null,
+      };
+    });
   }
 
   async getProfile(handle: string): Promise<UserProfileDetail> {

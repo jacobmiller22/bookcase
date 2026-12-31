@@ -13,6 +13,8 @@ import type { SocialService } from '../../../application/SocialService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { AuthUser } from '../../../domain/auth';
+import type { ActivityPost } from '../../../domain/posts';
+import type { DiscoverUserSummary, UserSummary } from '../../../domain/social';
 import type { AuthPort } from '../../../ports/AuthPort';
 import { SocialView } from '../SocialView';
 
@@ -31,6 +33,11 @@ const ALICE_USER: AuthUser = {
 function createTestContainer(
   socialServiceOverrides: Partial<SocialService>,
   user: AuthUser | null = ALICE_USER,
+  options?: {
+    following?: readonly UserSummary[];
+    posts?: readonly ActivityPost[];
+    searchResults?: readonly DiscoverUserSummary[];
+  },
 ): AppContainer {
   const authPort: AuthPort = {
     getSession: async () => ({
@@ -49,7 +56,7 @@ function createTestContainer(
 
   const inbox = {
     pendingRequestCount: 1,
-    following: [
+    following: options?.following ?? [
       {
         id: 'dev-carol',
         handle: 'carol',
@@ -108,7 +115,7 @@ function createTestContainer(
   };
 
   const feedState = {
-    posts: [
+    posts: options?.posts ?? [
       {
         id: 'post-1',
         author: {
@@ -158,18 +165,23 @@ function createTestContainer(
     socialService: {
       getInboxState: () => inbox,
       subscribe: () => () => {},
-      searchUsers: vi.fn(async () => [
-        {
-          id: 'dev-bob',
-          handle: 'bob_private',
-          displayName: 'Bob Private',
-          avatarUrl: null,
-          bio: '',
-          visibility: 'private' as const,
-          relationship: 'none' as const,
-          followsViewer: true,
-        },
-      ]),
+      searchUsers: vi.fn(async () =>
+        options?.searchResults ?? [
+          {
+            id: 'dev-bob',
+            handle: 'bob_private',
+            displayName: 'Bob Private',
+            avatarUrl: null,
+            bio: '',
+            visibility: 'private' as const,
+            relationship: 'none' as const,
+            followsViewer: true,
+            bookCount: null,
+            commonBookCount: null,
+            currentlyReadingTitle: null,
+          },
+        ],
+      ),
       followUser: vi.fn(async () => ({
         handle: 'bob_private',
         relationship: 'pending' as const,
@@ -288,5 +300,160 @@ describe('SocialView', () => {
 
     fireEvent.click(screen.getByTestId('social-remove-follower-dave'));
     expect(removeFollower).toHaveBeenCalledWith('dev-dave');
+  });
+
+  it('shows empty-feed Log a Progress Note CTA, Discover Readers CTA, and Invite Friends card when following < 3', async () => {
+    const onLogProgress = vi.fn();
+    const onShowToast = vi.fn();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'share', {
+      value: undefined,
+      configurable: true,
+    });
+
+    const container = createTestContainer(
+      {},
+      ALICE_USER,
+      {
+        following: [],
+        posts: [],
+        searchResults: [
+          {
+            id: 'u-maren',
+            handle: 'maren_reads',
+            displayName: 'Maren Lindqvist',
+            avatarUrl: null,
+            bio: '',
+            visibility: 'public',
+            relationship: 'none',
+            followsViewer: false,
+            bookCount: 8,
+            commonBookCount: 2,
+            currentlyReadingTitle: 'Piranesi',
+          },
+          {
+            id: 'u-bob',
+            handle: 'bob_private',
+            displayName: 'Bob Private',
+            avatarUrl: null,
+            bio: '',
+            visibility: 'private',
+            relationship: 'none',
+            followsViewer: false,
+            bookCount: null,
+            commonBookCount: null,
+            currentlyReadingTitle: null,
+          },
+        ],
+      },
+    );
+
+    render(
+      <AppProvider container={container}>
+        <SocialView
+          libraryName="My Library"
+          onBackToLibrary={vi.fn()}
+          onLogProgress={onLogProgress}
+          onShowToast={onShowToast}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('social-feed-empty')).toBeTruthy();
+    });
+    expect(screen.getByTestId('social-invite-card')).toBeTruthy();
+    expect(screen.getByTestId('social-invite-url-preview').textContent).toContain(
+      '/u/alice',
+    );
+
+    fireEvent.click(screen.getByTestId('social-feed-log-progress-cta'));
+    expect(onLogProgress).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('social-invite-copy-link'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/u/alice'));
+    });
+    expect(onShowToast).toHaveBeenCalledWith('Profile link copied');
+
+    // Switch to Discover via CTA
+    fireEvent.click(screen.getByTestId('social-feed-discover-cta'));
+    expect(screen.getByTestId('social-discover-panel')).toBeTruthy();
+    expect(screen.getByTestId('social-invite-card')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('social-user-row-maren_reads')).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId('social-user-book-count-maren_reads').textContent,
+    ).toContain('8 books');
+    expect(
+      screen.getByTestId('social-common-books-maren_reads').textContent,
+    ).toContain('2 books in common');
+    expect(
+      screen.getByTestId('social-currently-reading-maren_reads').textContent,
+    ).toContain('Currently reading Piranesi');
+
+    // Private user omits enrichment chips and book count
+    expect(screen.queryByTestId('social-user-book-count-bob_private')).toBeNull();
+    expect(screen.queryByTestId('social-common-books-bob_private')).toBeNull();
+    expect(
+      screen.queryByTestId('social-currently-reading-bob_private'),
+    ).toBeNull();
+  });
+
+  it('uses navigator.share when available and hides Invite Friends card when following >= 3', async () => {
+    const shareMock = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'share', {
+      value: shareMock,
+      configurable: true,
+    });
+
+    const containerWithOneFollow = createTestContainer({}, ALICE_USER);
+    const { unmount } = render(
+      <AppProvider container={containerWithOneFollow}>
+        <SocialView libraryName="My Library" onBackToLibrary={vi.fn()} />
+      </AppProvider>,
+    );
+
+    const shareBtn = await screen.findByTestId('social-invite-share-button');
+    fireEvent.click(shareBtn);
+    await waitFor(() => {
+      expect(shareMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: expect.stringContaining('/u/alice'),
+        }),
+      );
+    });
+    unmount();
+
+    const threeFollowing: UserSummary[] = [1, 2, 3].map((n) => ({
+      id: `u-${n}`,
+      handle: `reader_${n}`,
+      displayName: `Reader ${n}`,
+      avatarUrl: null,
+      bio: '',
+      visibility: 'public',
+      relationship: 'following',
+      followsViewer: false,
+    }));
+    const containerWithThreeFollows = createTestContainer({}, ALICE_USER, {
+      following: threeFollowing,
+    });
+
+    render(
+      <AppProvider container={containerWithThreeFollows}>
+        <SocialView libraryName="My Library" onBackToLibrary={vi.fn()} />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('activity-post-card-post-1')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('social-invite-card')).toBeNull();
   });
 });

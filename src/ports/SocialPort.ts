@@ -1,4 +1,5 @@
 import type {
+  DiscoverUserSummary,
   FollowActionResult,
   FollowRequestsSnapshot,
   RemoteUserLibrary,
@@ -11,7 +12,7 @@ export interface SocialPort {
     query: string,
     limit?: number,
     signal?: AbortSignal,
-  ): Promise<readonly UserSummary[]>;
+  ): Promise<readonly DiscoverUserSummary[]>;
   getProfile(handle: string, signal?: AbortSignal): Promise<UserProfileDetail>;
   getUserLibrary(
     handle: string,

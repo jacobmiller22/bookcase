@@ -133,6 +133,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
   const handleDone = () => {
     const title = selectedBook?.title;
     const updated = didUpdate;
+    let publishedPost = false;
 
     if (isOnlineUser && shareToFeed && selectedBook && initialReading) {
       const postInput = deriveReadingActivityPost({
@@ -144,6 +145,7 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
         visibility: postVisibility,
       });
       if (postInput) {
+        publishedPost = true;
         void postsService.publishPost(postInput).catch(() => {});
       }
     }
@@ -151,6 +153,8 @@ export const LogReadingProgressSheet: React.FC<LogReadingProgressSheetProps> = (
     onClose();
     if (updated && title) {
       onShowToast(`Updated progress for "${title}"`);
+    } else if (publishedPost && title) {
+      onShowToast(`Posted note for "${title}"`);
     }
   };
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Library } from '../../src/domain/models';
 import type {
+  DiscoverUserSummary,
   FollowActionResult,
   FollowRequestItem,
   OutgoingFollowRequestItem,
@@ -445,5 +446,50 @@ describe('Social & Follow Graph routes (/api/users/*, /api/me/*)', () => {
     );
     const underscoreBody = (await underscoreSearch.json()) as { data: { users: UserSummary[] } };
     expect(underscoreBody.data.users.map((u) => u.handle)).toEqual(['bob_private']);
+  });
+
+  it('returns enriched bookCount, commonBookCount, and currentlyReadingTitle on /api/users/search while redacting private accounts', async () => {
+    const env = setupEnv();
+    const alice = await loginAs(env, 'alice');
+    const bob = await loginAs(env, 'bob_private');
+    await seedLibrary(env, alice.cookie, alice.userId, 'Dune');
+    await seedLibrary(env, bob.cookie, bob.userId, 'Dune');
+
+    // Bob (private) searches for Alice (public) -> sees Alice's bookCount, commonBookCount=1, currentlyReadingTitle='Dune'
+    const bobSearchRes = await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/users/search?q=alice', {
+        headers: { Cookie: bob.cookie },
+      }),
+      env,
+    );
+    expect(bobSearchRes.status).toBe(200);
+    const bobSearchRaw = await bobSearchRes.text();
+    expect(bobSearchRaw).not.toContain('is_bot');
+    expect(bobSearchRaw).not.toContain('isBot');
+    const bobSearchBody = JSON.parse(bobSearchRaw) as { data: { users: DiscoverUserSummary[] } };
+    expect(bobSearchBody.data.users[0]).toMatchObject({
+      handle: 'alice',
+      bookCount: 1,
+      commonBookCount: 1,
+      currentlyReadingTitle: 'Dune',
+    });
+
+    // Alice searches for unfollowed Bob (private) -> all three fields are null
+    const aliceSearchRes = await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/users/search?q=bob_private', {
+        headers: { Cookie: alice.cookie },
+      }),
+      env,
+    );
+    expect(aliceSearchRes.status).toBe(200);
+    const aliceSearchBody = (await aliceSearchRes.json()) as {
+      data: { users: DiscoverUserSummary[] };
+    };
+    expect(aliceSearchBody.data.users[0]).toMatchObject({
+      handle: 'bob_private',
+      bookCount: null,
+      commonBookCount: null,
+      currentlyReadingTitle: null,
+    });
   });
 });

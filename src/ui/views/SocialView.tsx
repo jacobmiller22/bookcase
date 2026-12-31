@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
+  BookOpenCheck,
   Check,
   Clock,
+  Copy,
   Lock,
   RefreshCw,
   Search,
+  Share2,
+  Sparkles,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -18,7 +23,10 @@ import {
   useSocialInbox,
   useSocialService,
 } from '../../composition/AppContext';
-import type { UserSummary } from '../../domain/social';
+import {
+  buildProfilePath,
+  type DiscoverUserSummary,
+} from '../../domain/social';
 import { ActivityPostCard } from '../components/ActivityPostCard';
 
 type SocialTabId = 'feed' | 'discover' | 'following' | 'requests';
@@ -28,6 +36,8 @@ interface SocialViewProps {
   readonly onBackToLibrary: () => void;
   readonly onOpenSettings?: () => void;
   readonly onOpenProfile?: (handle: string) => void;
+  readonly onLogProgress?: () => void;
+  readonly onShowToast?: (message: string) => void;
 }
 
 export const SocialView: React.FC<SocialViewProps> = ({
@@ -35,6 +45,8 @@ export const SocialView: React.FC<SocialViewProps> = ({
   onBackToLibrary,
   onOpenSettings,
   onOpenProfile,
+  onLogProgress,
+  onShowToast,
 }) => {
   const auth = useAuth();
   const socialService = useSocialService();
@@ -44,11 +56,12 @@ export const SocialView: React.FC<SocialViewProps> = ({
 
   const [activeTab, setActiveTab] = useState<SocialTabId>('feed');
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<readonly UserSummary[]>(
-    [],
-  );
+  const [searchResults, setSearchResults] = useState<
+    readonly DiscoverUserSummary[]
+  >([]);
   const [isSearching, setIsSearching] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
 
   useEffect(() => {
     if (
@@ -90,7 +103,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
     };
   }, [activeTab, searchQuery, socialService, auth.status]);
 
-  const handleFollowAction = async (user: UserSummary) => {
+  const handleFollowAction = async (user: DiscoverUserSummary) => {
     if (auth.status !== 'signed_in') {
       onOpenSettings?.();
       return;
@@ -111,6 +124,137 @@ export const SocialView: React.FC<SocialViewProps> = ({
     } finally {
       setBusyId(null);
     }
+  };
+
+  const ownHandle =
+    auth.status === 'signed_in' && !auth.needsOnboarding ? auth.user.handle : null;
+  const showInviteCard =
+    Boolean(ownHandle) && !inbox.isLoading && inbox.following.length < 3;
+  const canNativeShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const handleCopyInviteLink = async (handle: string) => {
+    const url = `${window.location.origin}${buildProfilePath(handle)}`;
+    try {
+      await navigator.clipboard?.writeText(url);
+      setCopiedInviteLink(true);
+      onShowToast?.('Profile link copied');
+      window.setTimeout(() => setCopiedInviteLink(false), 2000);
+    } catch {
+      setCopiedInviteLink(false);
+    }
+  };
+
+  const handleNativeInviteShare = async (handle: string) => {
+    const url = `${window.location.origin}${buildProfilePath(handle)}`;
+    try {
+      await navigator.share({
+        title: `Follow @${handle} on Bookcase`,
+        text: `Check out my bookshelves on Bookcase (@${handle})`,
+        url,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      await handleCopyInviteLink(handle);
+    }
+  };
+
+  const renderInviteCard = () => {
+    if (!showInviteCard || !ownHandle || auth.status !== 'signed_in') {
+      return null;
+    }
+    const profilePath = buildProfilePath(ownHandle);
+    const displayHost =
+      typeof window !== 'undefined' && window.location.host
+        ? `${window.location.host}${profilePath}`
+        : profilePath;
+
+    return (
+      <div
+        className="theme-panel space-y-3 p-4"
+        data-testid="social-invite-card"
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] text-[var(--theme-accent-primary)]">
+            <Share2 className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h3 className="type-item text-[var(--theme-text-primary)]">
+              Invite Friends
+            </h3>
+            <p className="type-caption text-[var(--theme-text-secondary)]">
+              {auth.user.visibility === 'private'
+                ? `Share @${ownHandle} so friends can request to follow your shelves.`
+                : `Share @${ownHandle} with reading friends to swap shelves and notes.`}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-[var(--theme-radius-input)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-input)] px-3 py-2">
+          <p
+            className="type-mono truncate text-[var(--theme-text-secondary)]"
+            data-testid="social-invite-url-preview"
+          >
+            {displayHost}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {canNativeShare ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleNativeInviteShare(ownHandle)}
+                data-testid="social-invite-share-button"
+                className="theme-button-primary type-control-sm flex min-h-[40px] flex-1 items-center justify-center gap-1.5 px-3"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Invite Friends
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink(ownHandle)}
+                data-testid="social-invite-copy-link"
+                className="theme-button-secondary type-control-sm flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 px-3"
+              >
+                {copiedInviteLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[var(--theme-status-completed)]" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Link
+                  </>
+                )}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink(ownHandle)}
+              data-testid="social-invite-copy-link"
+              className="theme-button-primary type-control-sm flex min-h-[40px] w-full items-center justify-center gap-1.5 px-3"
+            >
+              {copiedInviteLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Link Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Share Profile Link
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -275,17 +419,44 @@ export const SocialView: React.FC<SocialViewProps> = ({
                   Loading activity feed...
                 </p>
               ) : feedState.posts.length === 0 ? (
-                <div
-                  className="theme-panel p-6 text-center"
-                  data-testid="social-feed-empty"
-                >
-                  <p className="type-body font-medium text-[var(--theme-text-primary)]">
-                    No activity yet
-                  </p>
-                  <p className="type-caption mt-1 text-[var(--theme-text-secondary)]">
-                    Log reading progress or follow readers in Discover to fill
-                    your feed.
-                  </p>
+                <div className="space-y-3">
+                  <div
+                    className="theme-panel flex flex-col items-center p-6 text-center"
+                    data-testid="social-feed-empty"
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-[var(--theme-radius-panel)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] text-[var(--theme-accent-primary)]">
+                      <BookOpenCheck className="h-5 w-5" />
+                    </span>
+                    <p className="type-item mt-3 text-[var(--theme-text-primary)]">
+                      No activity yet
+                    </p>
+                    <p className="type-caption mt-1 max-w-xs text-[var(--theme-text-secondary)]">
+                      Share a reading update or follow friends to see what everyone is reading.
+                    </p>
+                    <div className="mt-4 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+                      {onLogProgress && (
+                        <button
+                          type="button"
+                          onClick={onLogProgress}
+                          data-testid="social-feed-log-progress-cta"
+                          className="theme-button-primary type-control-sm flex min-h-[42px] items-center justify-center gap-1.5 px-4"
+                        >
+                          <BookOpenCheck className="h-4 w-4" />
+                          Log a Progress Note
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('discover')}
+                        data-testid="social-feed-discover-cta"
+                        className="theme-button-secondary type-control-sm flex min-h-[42px] items-center justify-center gap-1.5 px-4"
+                      >
+                        <Search className="h-4 w-4" />
+                        Discover Readers
+                      </button>
+                    </div>
+                  </div>
+                  {renderInviteCard()}
                 </div>
               ) : (
                 <div className="space-y-3" data-testid="social-feed-list">
@@ -315,6 +486,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
                       {feedState.isLoadingMore ? 'Loading...' : 'Load More'}
                     </button>
                   )}
+                  {renderInviteCard()}
                 </div>
               )}
             </>
@@ -336,6 +508,8 @@ export const SocialView: React.FC<SocialViewProps> = ({
             />
           </div>
 
+          {searchQuery.trim() === '' && renderInviteCard()}
+
           {isSearching ? (
             <p className="type-caption py-6 text-center font-medium text-[var(--theme-text-muted)]">
               Searching readers...
@@ -354,71 +528,113 @@ export const SocialView: React.FC<SocialViewProps> = ({
               className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden"
               data-testid="social-search-results"
             >
-              {searchResults.map((user) => (
-                <div
-                  key={user.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
-                  data-testid={`social-user-row-${user.handle}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onOpenProfile?.(user.handle)}
-                    data-testid={`social-open-profile-${user.handle}`}
-                    className="min-w-0 flex-1 text-left"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="type-item truncate text-[var(--theme-text-primary)]">
-                        {user.displayName}
-                      </span>
-                      {user.visibility === 'private' && (
-                        <Lock className="h-3 w-3 shrink-0 text-[var(--theme-text-muted)]" />
-                      )}
-                      {user.followsViewer && (
-                        <span
-                          data-testid={`social-follows-you-${user.handle}`}
-                          className="type-badge shrink-0 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
-                        >
-                          Follows you
-                        </span>
-                      )}
-                    </div>
-                    <p className="type-caption truncate text-[var(--theme-text-secondary)]">
-                      @{user.handle}
-                    </p>
-                  </button>
+              {searchResults.map((user) => {
+                const hasCommonBooks =
+                  user.commonBookCount !== null && user.commonBookCount > 0;
+                const hasCurrentlyReading = Boolean(user.currentlyReadingTitle);
 
-                  <button
-                    type="button"
-                    disabled={busyId === user.id}
-                    onClick={() => void handleFollowAction(user)}
-                    data-testid={`social-follow-button-${user.handle}`}
-                    className={`type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 px-3 transition-colors disabled:opacity-40 ${
-                      user.relationship === 'following'
-                        ? 'theme-button-secondary'
-                        : user.relationship === 'pending'
-                          ? 'rounded-[var(--theme-radius-button)] border border-[var(--theme-accent-primary)]/50 bg-[var(--theme-accent-primary)]/15 text-[var(--theme-accent-primary)]'
-                          : 'theme-button-primary'
-                    }`}
+                return (
+                  <div
+                    key={user.id}
+                    className="px-4 py-3"
+                    data-testid={`social-user-row-${user.handle}`}
                   >
-                    {user.relationship === 'following' ? (
-                      <>
-                        <UserCheck className="h-3.5 w-3.5" />
-                        Following
-                      </>
-                    ) : user.relationship === 'pending' ? (
-                      <>
-                        <Clock className="h-3.5 w-3.5" />
-                        Requested
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="h-3.5 w-3.5" />
-                        {user.followsViewer ? 'Follow Back' : 'Follow'}
-                      </>
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onOpenProfile?.(user.handle)}
+                        data-testid={`social-open-profile-${user.handle}`}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="type-item truncate text-[var(--theme-text-primary)]">
+                            {user.displayName}
+                          </span>
+                          {user.visibility === 'private' && (
+                            <Lock className="h-3 w-3 shrink-0 text-[var(--theme-text-muted)]" />
+                          )}
+                          {user.followsViewer && (
+                            <span
+                              data-testid={`social-follows-you-${user.handle}`}
+                              className="type-badge shrink-0 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
+                            >
+                              Follows you
+                            </span>
+                          )}
+                        </div>
+                        <p className="type-caption truncate text-[var(--theme-text-secondary)]">
+                          @{user.handle}
+                          {user.bookCount !== null && (
+                            <span data-testid={`social-user-book-count-${user.handle}`}>
+                              {' '}
+                              · {user.bookCount}{' '}
+                              {user.bookCount === 1 ? 'book' : 'books'}
+                            </span>
+                          )}
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busyId === user.id}
+                        onClick={() => void handleFollowAction(user)}
+                        data-testid={`social-follow-button-${user.handle}`}
+                        className={`type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 px-3 transition-colors disabled:opacity-40 ${
+                          user.relationship === 'following'
+                            ? 'theme-button-secondary'
+                            : user.relationship === 'pending'
+                              ? 'rounded-[var(--theme-radius-button)] border border-[var(--theme-accent-primary)]/50 bg-[var(--theme-accent-primary)]/15 text-[var(--theme-accent-primary)]'
+                              : 'theme-button-primary'
+                        }`}
+                      >
+                        {user.relationship === 'following' ? (
+                          <>
+                            <UserCheck className="h-3.5 w-3.5" />
+                            Following
+                          </>
+                        ) : user.relationship === 'pending' ? (
+                          <>
+                            <Clock className="h-3.5 w-3.5" />
+                            Requested
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="h-3.5 w-3.5" />
+                            {user.followsViewer ? 'Follow Back' : 'Follow'}
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {(hasCommonBooks || hasCurrentlyReading) && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {hasCommonBooks && (
+                          <span
+                            data-testid={`social-common-books-${user.handle}`}
+                            className="type-badge inline-flex items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-accent-primary)]/40 bg-[var(--theme-accent-primary)]/15 px-2 py-0.5 text-[var(--theme-accent-primary)]"
+                          >
+                            <Sparkles className="h-3 w-3 shrink-0" />
+                            {user.commonBookCount === 1
+                              ? '1 book in common'
+                              : `${user.commonBookCount} books in common`}
+                          </span>
+                        )}
+                        {hasCurrentlyReading && (
+                          <span
+                            data-testid={`social-currently-reading-${user.handle}`}
+                            className="type-badge inline-flex max-w-full items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-text-secondary)]"
+                          >
+                            <BookOpen className="h-3 w-3 shrink-0 text-[var(--theme-accent-primary)]" />
+                            <span className="truncate">
+                              Currently reading {user.currentlyReadingTitle}
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     )}
-                  </button>
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

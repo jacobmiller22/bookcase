@@ -1,4 +1,5 @@
 import type {
+  DiscoverUserSummary,
   FollowActionResult,
   FollowRequestItem,
   OutgoingFollowRequestItem,
@@ -110,7 +111,7 @@ export class SocialService {
     query: string,
     limit = 20,
     signal?: AbortSignal,
-  ): Promise<readonly UserSummary[]> {
+  ): Promise<readonly DiscoverUserSummary[]> {
     return this.socialPort.searchUsers(query, limit, signal);
   }
 

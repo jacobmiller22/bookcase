@@ -472,6 +472,8 @@ export const App: React.FC = () => {
             onBackToLibrary={() => setActiveView('library')}
             onOpenSettings={handleNavigateSettings}
             onOpenProfile={handleOpenProfile}
+            onLogProgress={() => setLogProgressOpen(true)}
+            onShowToast={showToast}
           />
         ) : activeView === 'settings' ? (
           <SettingsView

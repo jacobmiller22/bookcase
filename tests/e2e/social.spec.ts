@@ -188,4 +188,87 @@ test.describe('Social & Follow Graph', () => {
       'Currently Reading',
     );
   });
+
+  test('cold-start feed shows Log a Progress Note & Invite Friends card, and Discover shows shared-taste chips', async ({
+    page,
+  }) => {
+    await resetSocialPersonas(page);
+
+    // Seed Bob as signed-in with the same book title ("Alice Public Book") so Bob sees 1 book in common with @alice
+    await page.goto('/');
+    const origin = new URL(page.url()).origin;
+    const bobLogin = await page.request.post('/api/auth/dev-login', {
+      headers: { Origin: origin },
+      data: { personaId: 'bob_private' },
+    });
+    expect(bobLogin.ok()).toBe(true);
+    const bobData = (await bobLogin.json()) as { data: { user: { id: string } } };
+    const now = '2026-01-02T00:00:00.000Z';
+    const putBobLib = await page.request.put('/api/me/library', {
+      headers: { Origin: origin },
+      data: {
+        baseRevision: 1,
+        tombstones: { cases: {}, shelves: {}, books: {} },
+        library: {
+          id: 'lib-bob_private',
+          ownerId: bobData.data.user.id,
+          name: 'bob_private Library',
+          defaultCaseName: 'Unorganized',
+          cases: [],
+          books: [
+            {
+              id: 'book-bob-shared',
+              isbn13: null,
+              isbn10: null,
+              title: 'Alice Public Book',
+              authors: ['Test Author'],
+              coverUrl: null,
+              publishedYear: 2024,
+              pageCount: 240,
+              placement: null,
+              reading: {
+                status: 'reading',
+                progress: { unit: 'page', current: 20, total: 240 },
+                startedAt: now,
+                finishedAt: null,
+                updatedAt: now,
+              },
+              addedAt: now,
+            },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    });
+    expect(putBobLib.ok()).toBe(true);
+
+    // Reload so AuthService & SocialService pick up @bob_private session
+    await page.reload();
+    await page.getByTestId('sidebar-toggle-button').click();
+    await page.getByTestId('sidebar-nav-social').click();
+
+    // Cold-start feed: empty feed shows Log a Progress Note CTA & Invite Friends card
+    await expect(page.getByTestId('social-feed-empty')).toBeVisible();
+    await expect(page.getByTestId('social-invite-card')).toBeVisible();
+    await expect(page.getByTestId('social-feed-log-progress-cta')).toBeVisible();
+
+    // Clicking Log a Progress Note opens LogReadingProgressSheet
+    await page.getByTestId('social-feed-log-progress-cta').click();
+    await expect(page.getByTestId('log-progress-sheet')).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).click();
+
+    // Discover tab shows Invite Friends card + enriched @alice card
+    await page.getByTestId('social-tab-discover').click();
+    await expect(page.getByTestId('social-invite-card')).toBeVisible();
+    await expect(page.getByTestId('social-user-book-count-alice')).toContainText(
+      '1 book',
+    );
+    await expect(page.getByTestId('social-common-books-alice')).toContainText(
+      '1 book in common',
+    );
+    await expect(
+      page.getByTestId('social-currently-reading-alice'),
+    ).toContainText('Currently reading Alice Public Book');
+  });
 });

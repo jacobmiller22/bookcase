@@ -84,7 +84,7 @@ describe('domain/posts', () => {
   it('deriveReadingActivityPost handles no-ops, unread resets, priority, and deltas', () => {
     const book = makeBook({ pageCount: 400 });
 
-    // No-op returns null
+    // No-op returns null when note is empty or whitespace
     expect(
       deriveReadingActivityPost({
         initial: makeReading({ status: 'reading' }),
@@ -93,6 +93,45 @@ describe('domain/posts', () => {
         libraryId: 'lib-1',
       }),
     ).toBeNull();
+    expect(
+      deriveReadingActivityPost({
+        initial: makeReading({ status: 'reading' }),
+        final: makeReading({ status: 'reading' }),
+        book,
+        libraryId: 'lib-1',
+        note: '   ',
+      }),
+    ).toBeNull();
+
+    // Standalone note on a currently-reading book creates a reading_progress post
+    const noteOnly = deriveReadingActivityPost({
+      initial: makeReading({
+        status: 'reading',
+        progress: { unit: 'page', current: 120, total: 400 },
+      }),
+      final: makeReading({
+        status: 'reading',
+        progress: { unit: 'page', current: 120, total: 400 },
+      }),
+      book,
+      libraryId: 'lib-1',
+      note: '  Loving the worldbuilding  ',
+      visibility: 'followers',
+      nowMs: 900_000 * 2,
+    });
+    expect(noteOnly).toMatchObject({
+      type: 'reading_progress',
+      note: 'Loving the worldbuilding',
+      visibility: 'followers',
+      clientSessionKey: 'book-1:reading_progress:2',
+      payload: {
+        type: 'reading_progress',
+        from: { unit: 'page', current: 120, total: 400 },
+        to: { unit: 'page', current: 120, total: 400 },
+        deltaPages: 0,
+        deltaPct: 0,
+      },
+    });
 
     // Reset to unread returns null
     expect(
