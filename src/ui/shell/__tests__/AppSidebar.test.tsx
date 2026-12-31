@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeService } from '../../../application/ThemeService';
+import type { BookClubsService } from '../../../application/BookClubsService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { Library, LibraryBook } from '../../../domain/models';
@@ -125,6 +126,7 @@ describe('AppSidebar', () => {
     const onNavigateLibrary = vi.fn();
     const onNavigateScan = vi.fn();
     const onNavigateSocial = vi.fn();
+    const onNavigateBookClub = vi.fn();
     const onNavigateSettings = vi.fn();
     const onNavigateFeedback = vi.fn();
 
@@ -137,6 +139,7 @@ describe('AppSidebar', () => {
           onNavigateLibrary={onNavigateLibrary}
           onNavigateScan={onNavigateScan}
           onNavigateSocial={onNavigateSocial}
+          onNavigateBookClub={onNavigateBookClub}
           onNavigateSettings={onNavigateSettings}
           onNavigateFeedback={onNavigateFeedback}
         />
@@ -154,6 +157,9 @@ describe('AppSidebar', () => {
     );
     expect(screen.getByTestId('sidebar-nav-social').textContent).toContain(
       'Social',
+    );
+    expect(screen.getByTestId('sidebar-nav-book-club').textContent).toContain(
+      'Book Club',
     );
     expect(screen.getByTestId('sidebar-settings-button').textContent).toContain(
       'Settings',
@@ -184,13 +190,61 @@ describe('AppSidebar', () => {
     expect(onNavigateSocial).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(3);
 
+    fireEvent.click(screen.getByTestId('sidebar-nav-book-club'));
+    expect(onNavigateBookClub).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(4);
+
     fireEvent.click(screen.getByTestId('sidebar-settings-button'));
     expect(onNavigateSettings).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(4);
+    expect(onClose).toHaveBeenCalledTimes(5);
 
     fireEvent.click(screen.getByTestId('sidebar-nav-feedback'));
     expect(onNavigateFeedback).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(5);
+    expect(onClose).toHaveBeenCalledTimes(6);
+  });
+
+  it('renders pending invite badge on Book Club when pendingInviteCount > 0', () => {
+    const library = createTestLibrary();
+    const inboxState = {
+      pendingInviteCount: 1,
+      invites: [],
+      myClubs: [],
+      discoverClubs: [],
+      discoverNextCursor: null,
+      isLoading: false,
+      isLoadingMoreDiscover: false,
+      lastError: null,
+    };
+    const bookClubsService = {
+      subscribe: () => () => undefined,
+      getInboxState: () => inboxState,
+    } as unknown as BookClubsService;
+
+    const container = {
+      ...createTestContainer(library),
+      bookClubsService,
+    };
+
+    render(
+      <AppProvider container={container}>
+        <AppSidebar
+          isOpen={true}
+          activeView="book-club"
+          onClose={vi.fn()}
+          onNavigateLibrary={vi.fn()}
+          onNavigateScan={vi.fn()}
+          onNavigateSocial={vi.fn()}
+          onNavigateBookClub={vi.fn()}
+          onNavigateSettings={vi.fn()}
+          onNavigateFeedback={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(screen.getByTestId('sidebar-book-club-badge').textContent).toBe('1');
+    expect(
+      screen.getByTestId('sidebar-nav-book-club').getAttribute('aria-current'),
+    ).toBe('page');
   });
 
   it('marks Scan, Settings, and Feedback as current page when active', () => {

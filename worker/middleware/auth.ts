@@ -39,3 +39,21 @@ export const requireAuth: MiddlewareHandler<AppBindings> = async (c, next) => {
   }
   await next();
 };
+
+/**
+ * Requires an authenticated and onboarded session, throwing `403 ONBOARDING_REQUIRED` otherwise.
+ */
+export const requireOnboarded: MiddlewareHandler<AppBindings> = async (c, next) => {
+  const user = c.get('authUser');
+  if (!user) {
+    throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
+  }
+  if (user.onboarded_at === null) {
+    throw new ApiError(
+      403,
+      'ONBOARDING_REQUIRED',
+      'Complete onboarding before performing this action',
+    );
+  }
+  await next();
+};

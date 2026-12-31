@@ -10,6 +10,7 @@ import {
   FakeBookCatalog,
   FixedClock,
   InMemoryAuthAdapter,
+  InMemoryBookClubsAdapter,
   InMemoryCloudLibrarySyncAdapter,
   InMemoryFeedbackAdapter,
   InMemoryLibraryRepository,
@@ -19,6 +20,10 @@ import {
   SequentialIdGenerator,
 } from '../adapters/inMemory/InMemoryAdapters';
 import { AuthService } from '../application/AuthService';
+import {
+  BookClubsService,
+  type BookClubsInboxState,
+} from '../application/BookClubsService';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
 import { LibrarySyncService } from '../application/LibrarySyncService';
 import { PostsService, type FeedState } from '../application/PostsService';
@@ -64,6 +69,10 @@ const fallbackPostsService = new PostsService({
   authService: fallbackAuthService,
 });
 const fallbackFeedbackPort = new InMemoryFeedbackAdapter();
+const fallbackBookClubsService = new BookClubsService({
+  bookClubsPort: new InMemoryBookClubsAdapter(),
+  authService: fallbackAuthService,
+});
 
 export interface AppProviderProps {
   readonly children: ReactNode;
@@ -110,16 +119,18 @@ export function AppProvider({ children, container }: AppProviderProps) {
   useEffect(() => {
     const syncService = value.syncService;
     const socialService = value.socialService;
-    if (!syncService && !socialService) return;
+    const bookClubsService = value.bookClubsService;
+    if (!syncService && !socialService && !bookClubsService) return;
 
     const refreshSocialIfSignedIn = () => {
       const authState = value.authService?.getState();
-      if (
-        authState?.status === 'signed_in' &&
-        !authState.needsOnboarding &&
-        typeof socialService?.refreshInbox === 'function'
-      ) {
-        void socialService.refreshInbox();
+      if (authState?.status === 'signed_in' && !authState.needsOnboarding) {
+        if (typeof socialService?.refreshInbox === 'function') {
+          void socialService.refreshInbox();
+        }
+        if (typeof bookClubsService?.refreshHub === 'function') {
+          void bookClubsService.refreshHub();
+        }
       }
     };
 
@@ -187,6 +198,10 @@ export function usePostsService(): PostsService {
 
 export function useFeedbackPort(): FeedbackPort {
   return useAppContainer().feedbackPort ?? fallbackFeedbackPort;
+}
+
+export function useBookClubsService(): BookClubsService {
+  return useAppContainer().bookClubsService ?? fallbackBookClubsService;
 }
 
 export function useThemeService(): ThemeService {
@@ -267,5 +282,13 @@ export function useFeedState(): FeedState {
   return useSyncExternalStore(
     (onStoreChange) => postsService.subscribe(onStoreChange),
     () => postsService.getFeedState(),
+  );
+}
+
+export function useBookClubsInbox(): BookClubsInboxState {
+  const bookClubsService = useBookClubsService();
+  return useSyncExternalStore(
+    (onStoreChange) => bookClubsService.subscribe(onStoreChange),
+    () => bookClubsService.getInboxState(),
   );
 }

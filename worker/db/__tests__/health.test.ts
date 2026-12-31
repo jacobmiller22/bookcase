@@ -91,6 +91,19 @@ describe('migrations & checkDatabaseHealth', () => {
         'idx_catalog_books_expires',
         'idx_feedback_submissions_created',
         'idx_feedback_submissions_user_created',
+        'idx_book_clubs_public_active',
+        'idx_book_clubs_owner',
+        'idx_book_club_members_user',
+        'idx_book_club_invites_pending_unique',
+        'idx_book_club_invites_invitee',
+        'idx_book_club_reads_single_active',
+        'idx_book_club_reads_club_history',
+        'idx_book_club_posts_club_active',
+        'idx_book_club_posts_read',
+        'idx_book_club_post_replies_post',
+        'idx_book_club_post_replies_parent',
+        'idx_book_club_post_reactions_post',
+        'idx_book_club_reply_likes_reply',
       ]),
     );
 
@@ -196,6 +209,50 @@ describe('migrations & checkDatabaseHealth', () => {
         .run('p2', 'u1', 'heart', now),
     ).toThrow();
 
+    // Book club visibility CHECK constraint
+    sqlite
+      .prepare(
+        `INSERT INTO book_clubs (id, slug, name, visibility, owner_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('club1', 'dune-club', 'Dune Club', 'public', 'u1', now, now);
+
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO book_clubs (id, slug, name, visibility, owner_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('club2', 'secret-club', 'Secret Club', 'secret', 'u1', now, now),
+    ).toThrow();
+
+    // Single active read per club partial unique index
+    sqlite
+      .prepare(
+        `INSERT INTO book_club_reads (id, club_id, title, authors_json, status, started_at, set_by_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('read1', 'club1', 'Dune', '["Frank Herbert"]', 'active', now, 'u1');
+
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO book_club_reads (id, club_id, title, authors_json, status, started_at, set_by_user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('read2', 'club1', 'Dune Messiah', '["Frank Herbert"]', 'active', now, 'u1'),
+    ).toThrow();
+
+    // Marking read1 completed allows a new active read
+    sqlite
+      .prepare(`UPDATE book_club_reads SET status = 'completed', ended_at = ? WHERE id = ?`)
+      .run(now, 'read1');
+    sqlite
+      .prepare(
+        `INSERT INTO book_club_reads (id, club_id, title, authors_json, status, started_at, set_by_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('read2', 'club1', 'Dune Messiah', '["Frank Herbert"]', 'active', now, 'u1');
     sqlite.close();
   });
 

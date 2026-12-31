@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Library as LibraryIcon,
   MessageSquarePlus,
+  MessagesSquare,
   ScanBarcode,
   Settings,
   Users,
@@ -10,6 +11,7 @@ import {
 import {
   useAppMetadata,
   useAuth,
+  useBookClubsInbox,
   useLibrary,
   useSocialInbox,
   useThemeId,
@@ -27,6 +29,7 @@ interface AppSidebarProps {
   onNavigateLibrary: () => void;
   onNavigateScan: () => void;
   onNavigateSocial: () => void;
+  onNavigateBookClub?: () => void;
   onNavigateSettings: () => void;
   onNavigateFeedback: () => void;
   onDragOffsetChange?: (offsetX: number | null) => void;
@@ -40,6 +43,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onNavigateLibrary,
   onNavigateScan,
   onNavigateSocial,
+  onNavigateBookClub,
   onNavigateSettings,
   onNavigateFeedback,
   onDragOffsetChange,
@@ -47,6 +51,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const auth = useAuth();
   const socialInbox = useSocialInbox();
+  const bookClubsInbox = useBookClubsInbox();
   const library = useLibrary();
   const appMetadata = useAppMetadata();
   const themeId = useThemeId();
@@ -121,6 +126,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const isLibraryActive = activeView === 'library';
   const isScanActive = activeView === 'scan';
   const isSocialActive = activeView === 'social';
+  const isBookClubActive = activeView === 'book-club';
   const isSettingsActive = activeView === 'settings';
   const isFeedbackActive = activeView === 'feedback';
 
@@ -325,6 +331,45 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   </span>
                 )}
                 {isSocialActive && renderActiveMarker()}
+              </button>
+
+              <div className="ml-14 border-t border-[var(--theme-border-subtle)]" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  onNavigateBookClub?.();
+                  onClose();
+                }}
+                data-testid="sidebar-nav-book-club"
+                aria-current={isBookClubActive ? 'page' : undefined}
+                className={`flex min-h-[48px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
+                  isBookClubActive
+                    ? 'bg-[var(--theme-bg-elevated)]'
+                    : 'hover:bg-[var(--theme-bg-elevated)]/60'
+                }`}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--theme-radius-button)] border border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)] text-[var(--theme-accent-primary)]">
+                  <MessagesSquare className="h-4 w-4" />
+                </span>
+                <span
+                  className={`type-item min-w-0 flex-1 truncate ${
+                    isBookClubActive
+                      ? 'text-[var(--theme-text-primary)]'
+                      : 'font-medium text-[var(--theme-text-secondary)]'
+                  }`}
+                >
+                  Book Club
+                </span>
+                {bookClubsInbox.pendingInviteCount > 0 && (
+                  <span
+                    data-testid="sidebar-book-club-badge"
+                    className="type-badge rounded-[var(--theme-radius-pill)] bg-[var(--theme-accent-primary)] px-2 py-0.5 tabular-nums text-[var(--theme-text-inverse)]"
+                  >
+                    {bookClubsInbox.pendingInviteCount}
+                  </span>
+                )}
+                {isBookClubActive && renderActiveMarker()}
               </button>
             </div>
           </section>

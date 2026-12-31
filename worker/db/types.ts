@@ -1,3 +1,10 @@
+import type {
+  ClubInviteStatus,
+  ClubReadStatus,
+  ClubRole,
+  ClubVisibility,
+} from '../../src/domain/bookClubs';
+
 export const USER_VISIBILITIES = ['public', 'private'] as const;
 export type UserVisibility = (typeof USER_VISIBILITIES)[number];
 
@@ -43,6 +50,14 @@ export const CORE_SCHEMA_TABLES = [
   'post_comment_likes',
   'catalog_books',
   'feedback_submissions',
+  'book_clubs',
+  'book_club_members',
+  'book_club_invites',
+  'book_club_reads',
+  'book_club_posts',
+  'book_club_post_replies',
+  'book_club_post_reactions',
+  'book_club_reply_likes',
 ] as const;
 export type CoreSchemaTable = (typeof CORE_SCHEMA_TABLES)[number];
 
@@ -276,12 +291,6 @@ export interface PostRow {
   readonly deleted_at: string | null;
 }
 
-export interface PostCommentLikeRow {
-  readonly comment_id: string;
-  readonly user_id: string;
-  readonly created_at: string;
-}
-
 export interface PostReactionRow {
   readonly post_id: string;
   readonly user_id: string;
@@ -298,6 +307,91 @@ export interface PostCommentRow {
   readonly created_at: string;
   readonly updated_at: string;
   readonly deleted_at: string | null;
+}
+
+export interface BookClubRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly visibility: ClubVisibility;
+  readonly owner_id: string;
+  readonly invite_code: string | null;
+  readonly active_read_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface BookClubMemberRow {
+  readonly club_id: string;
+  readonly user_id: string;
+  readonly role: ClubRole;
+  readonly joined_at: string;
+}
+
+export interface BookClubInviteRow {
+  readonly id: string;
+  readonly club_id: string;
+  readonly inviter_id: string;
+  readonly invitee_id: string;
+  readonly status: ClubInviteStatus;
+  readonly created_at: string;
+  readonly responded_at: string | null;
+}
+
+export interface BookClubReadRow {
+  readonly id: string;
+  readonly club_id: string;
+  readonly work_key: string | null;
+  readonly isbn13: string | null;
+  readonly title: string;
+  readonly authors_json: string;
+  readonly cover_url: string | null;
+  readonly published_year: number | null;
+  readonly page_count: number | null;
+  readonly pacing_note: string | null;
+  readonly target_finish_date: string | null;
+  readonly status: ClubReadStatus;
+  readonly started_at: string;
+  readonly ended_at: string | null;
+  readonly set_by_user_id: string;
+}
+
+export interface BookClubPostRow {
+  readonly id: string;
+  readonly club_id: string;
+  readonly author_id: string;
+  readonly read_id: string | null;
+  readonly body: string;
+  readonly contains_spoilers: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface BookClubPostReplyRow {
+  readonly id: string;
+  readonly post_id: string;
+  readonly author_id: string;
+  readonly parent_reply_id: string | null;
+  readonly body: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface BookClubPostReactionRow {
+  readonly post_id: string;
+  readonly user_id: string;
+  readonly reaction: ReactionKind;
+  readonly created_at: string;
+}
+
+export interface BookClubReplyLikeRow {
+  readonly reply_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
 }
 
 export interface PostCommentLikeRow {
@@ -320,7 +414,6 @@ export interface FeedbackSubmissionRow {
   readonly user_agent: string | null;
   readonly created_at: string;
 }
-
 export interface DatabaseHealthResult {
   readonly ok: boolean;
   readonly latencyMs: number;

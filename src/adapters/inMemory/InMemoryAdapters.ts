@@ -31,6 +31,7 @@ import {
   type PostComment,
   type PostReactionSummary,
   type ReactionKind,
+  REACTION_KINDS,
   type UpdatePostInput,
 } from '../../domain/posts';
 import type {
@@ -60,6 +61,29 @@ import type {
 import type { CoverCachePort } from '../../ports/CoverCachePort';
 import type { FeedbackPort } from '../../ports/FeedbackPort';
 import type { LibraryRepositoryPort } from '../../ports/LibraryRepositoryPort';
+import type {
+  BookClubDetail,
+  BookClubHubSnapshot,
+  BookClubInvite,
+  BookClubInvitePreview,
+  BookClubMember,
+  BookClubPost,
+  BookClubPostReply,
+  BookClubPostsPage,
+  BookClubRead,
+  ClubPostReactionResult,
+  ClubReplyLikeResult,
+  ClubUserSummary,
+  CreateClubInput,
+  CreateClubPostInput,
+  CreateClubReplyInput,
+  SetActiveBookInput,
+  UpdateActiveBookInput,
+  UpdateClubInput,
+  UpdateClubPostInput,
+} from '../../domain/bookClubs';
+import { slugifyClubName } from '../../domain/bookClubs';
+import type { BookClubsPort } from '../../ports/BookClubsPort';
 import type { PostsPort } from '../../ports/PostsPort';
 import type { SocialPort } from '../../ports/SocialPort';
 import type {
@@ -1053,5 +1077,672 @@ export class InMemoryFeedbackAdapter implements FeedbackPort {
     };
     this.submissions.push(receipt);
     return receipt;
+  }
+}
+
+export class InMemoryBookClubsAdapter implements BookClubsPort {
+  private viewer: ClubUserSummary = {
+    id: 'dev-alice',
+    handle: 'alice',
+    displayName: 'Alice Reader',
+    avatarUrl: null,
+  };
+  private clubs = new Map<string, BookClubDetail>();
+  private membersByClubId = new Map<string, BookClubMember[]>();
+  private invites: BookClubInvite[] = [];
+  private readsByClubId = new Map<string, BookClubRead[]>();
+  private postsByClubId = new Map<string, BookClubPost[]>();
+  private repliesByPostId = new Map<string, BookClubPostReply[]>();
+  private postReactionsByPostId = new Map<string, Map<ReactionKind, Set<string>>>();
+  private replyLikesByReplyId = new Map<string, Set<string>>();
+  private counter = 0;
+
+  setViewerUser(user: ClubUserSummary): void {
+    this.viewer = user;
+  }
+
+  seedClub(
+    club: BookClubDetail,
+    members?: readonly BookClubMember[],
+    reads?: readonly BookClubRead[],
+  ): void {
+    this.clubs.set(club.id, club);
+    if (members) {
+      this.membersByClubId.set(club.id, [...members]);
+    } else if (!this.membersByClubId.has(club.id)) {
+      this.membersByClubId.set(club.id, [
+        {
+          clubId: club.id,
+          user: club.owner,
+          role: 'owner',
+          joinedAt: club.createdAt,
+        },
+      ]);
+    }
+    if (reads) {
+      this.readsByClubId.set(club.id, [...reads]);
+    } else if (club.activeRead && !this.readsByClubId.has(club.id)) {
+      this.readsByClubId.set(club.id, [club.activeRead]);
+    }
+  }
+
+  seedInvite(invite: BookClubInvite): void {
+    this.invites = [invite, ...this.invites.filter((i) => i.id !== invite.id)];
+  }
+
+  seedPost(post: BookClubPost, replies?: readonly BookClubPostReply[]): void {
+    const existing = this.postsByClubId.get(post.clubId) ?? [];
+    this.postsByClubId.set(post.clubId, [
+      post,
+      ...existing.filter((p) => p.id !== post.id),
+    ]);
+    if (replies) {
+      this.repliesByPostId.set(post.id, [...replies]);
+    }
+  }
+
+  private nextTs(): string {
+    this.counter += 1;
+    return new Date(Date.UTC(2026, 0, 1, 0, this.counter)).toISOString();
+  }
+
+  private findClub(idOrSlug: string): BookClubDetail {
+    const byId = this.clubs.get(idOrSlug);
+    if (byId) return byId;
+    for (const club of this.clubs.values()) {
+      if (club.slug === idOrSlug) return club;
+    }
+    throw new ApiClientError(404, 'CLUB_NOT_FOUND', 'Book club not found.');
+  }
+
+  async getHub(
+    cursor?: string | null,
+    limit = 20,
+  ): Promise<BookClubHubSnapshot> {
+    const all = Array.from(this.clubs.values());
+    const myClubs = all.filter((c) => c.viewerRole !== null);
+    const discoverAll = all.filter(
+      (c) => c.visibility === 'public' && c.viewerRole === null,
+    );
+    const offset = cursor ? Number(cursor) || 0 : 0;
+    const discoverClubs = discoverAll.slice(offset, offset + limit);
+    const nextOffset = offset + discoverClubs.length;
+    const discoverNextCursor =
+      nextOffset < discoverAll.length ? String(nextOffset) : null;
+    const pendingInviteCount = this.invites.filter(
+      (i) => i.status === 'pending' && i.invitee.id === this.viewer.id,
+    ).length;
+
+    return {
+      myClubs,
+      discoverClubs,
+      discoverNextCursor,
+      pendingInviteCount,
+    };
+  }
+
+  async createClub(input: CreateClubInput): Promise<BookClubDetail> {
+    const now = this.nextTs();
+    const id = `mem-club-${this.counter}`;
+    const baseSlug = slugifyClubName(input.name) || id;
+    const slug = Array.from(this.clubs.values()).some((c) => c.slug === baseSlug)
+      ? `${baseSlug}-${this.counter}`
+      : baseSlug;
+    const club: BookClubDetail = {
+      id,
+      slug,
+      name: input.name.trim(),
+      description: input.description?.trim() ?? '',
+      visibility: input.visibility,
+      owner: this.viewer,
+      activeRead: null,
+      memberCount: 1,
+      viewerRole: 'owner',
+      inviteCode: input.visibility === 'private' ? `code-${this.counter}` : null,
+      pastReadCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.seedClub(club, [
+      {
+        clubId: club.id,
+        user: this.viewer,
+        role: 'owner',
+        joinedAt: now,
+      },
+    ]);
+    return club;
+  }
+
+  async getClub(slug: string): Promise<BookClubDetail> {
+    return this.findClub(slug);
+  }
+
+  async updateClub(
+    clubId: string,
+    input: UpdateClubInput,
+  ): Promise<BookClubDetail> {
+    const club = this.findClub(clubId);
+    const nextVisibility = input.visibility ?? club.visibility;
+    const updated: BookClubDetail = {
+      ...club,
+      name: input.name !== undefined ? input.name.trim() : club.name,
+      description:
+        input.description !== undefined
+          ? input.description.trim()
+          : club.description,
+      visibility: nextVisibility,
+      inviteCode:
+        nextVisibility === 'private'
+          ? (club.inviteCode ?? `code-${++this.counter}`)
+          : null,
+      updatedAt: this.nextTs(),
+    };
+    this.clubs.set(club.id, updated);
+    return updated;
+  }
+
+  async deleteClub(clubId: string): Promise<void> {
+    const club = this.findClub(clubId);
+    this.clubs.delete(club.id);
+    this.membersByClubId.delete(club.id);
+    this.readsByClubId.delete(club.id);
+    this.postsByClubId.delete(club.id);
+  }
+
+  async joinPublicClub(clubId: string): Promise<BookClubDetail> {
+    const club = this.findClub(clubId);
+    if (club.visibility !== 'public') {
+      throw new ApiClientError(403, 'CLUB_PRIVATE', 'Club is private.');
+    }
+    const members = this.membersByClubId.get(club.id) ?? [];
+    const already = members.some((m) => m.user.id === this.viewer.id);
+    if (!already) {
+      members.push({
+        clubId: club.id,
+        user: this.viewer,
+        role: 'member',
+        joinedAt: this.nextTs(),
+      });
+      this.membersByClubId.set(club.id, members);
+    }
+    const updated: BookClubDetail = {
+      ...club,
+      viewerRole: club.viewerRole ?? 'member',
+      memberCount: members.length,
+    };
+    this.clubs.set(club.id, updated);
+    return updated;
+  }
+
+  async leaveClub(clubId: string): Promise<void> {
+    const club = this.findClub(clubId);
+    const members = (this.membersByClubId.get(club.id) ?? []).filter(
+      (m) => m.user.id !== this.viewer.id,
+    );
+    this.membersByClubId.set(club.id, members);
+    this.clubs.set(club.id, {
+      ...club,
+      viewerRole: null,
+      memberCount: members.length,
+    });
+  }
+
+  async listMembers(clubId: string): Promise<readonly BookClubMember[]> {
+    const club = this.findClub(clubId);
+    return this.membersByClubId.get(club.id) ?? [];
+  }
+
+  async removeMember(clubId: string, userId: string): Promise<void> {
+    const club = this.findClub(clubId);
+    const members = (this.membersByClubId.get(club.id) ?? []).filter(
+      (m) => m.user.id !== userId && m.user.handle !== userId,
+    );
+    this.membersByClubId.set(club.id, members);
+    this.clubs.set(club.id, {
+      ...club,
+      memberCount: members.length,
+    });
+  }
+
+  async listIncomingInvites(): Promise<readonly BookClubInvite[]> {
+    return this.invites.filter(
+      (i) => i.status === 'pending' && i.invitee.id === this.viewer.id,
+    );
+  }
+
+  async inviteUserByHandle(
+    clubId: string,
+    handle: string,
+  ): Promise<BookClubInvite> {
+    const club = this.findClub(clubId);
+    const now = this.nextTs();
+    const cleanHandle = handle.replace(/^@/, '').trim().toLowerCase();
+    const invite: BookClubInvite = {
+      id: `invite-${this.counter}`,
+      club,
+      inviter: this.viewer,
+      invitee: {
+        id: `user-${cleanHandle}`,
+        handle: cleanHandle,
+        displayName: cleanHandle,
+        avatarUrl: null,
+      },
+      status: 'pending',
+      createdAt: now,
+      respondedAt: null,
+    };
+    this.invites = [invite, ...this.invites];
+    return invite;
+  }
+
+  async acceptInvite(inviteId: string): Promise<BookClubDetail> {
+    const invite = this.invites.find((i) => i.id === inviteId);
+    if (!invite) {
+      throw new ApiClientError(404, 'INVITE_NOT_FOUND', 'Invite not found.');
+    }
+    const now = this.nextTs();
+    this.invites = this.invites.map((i) =>
+      i.id === inviteId ? { ...i, status: 'accepted', respondedAt: now } : i,
+    );
+    const club = this.findClub(invite.club.id);
+    const members = this.membersByClubId.get(club.id) ?? [];
+    if (!members.some((m) => m.user.id === this.viewer.id)) {
+      members.push({
+        clubId: club.id,
+        user: this.viewer,
+        role: 'member',
+        joinedAt: now,
+      });
+      this.membersByClubId.set(club.id, members);
+    }
+    const updated: BookClubDetail = {
+      ...club,
+      viewerRole: club.viewerRole ?? 'member',
+      memberCount: members.length,
+    };
+    this.clubs.set(club.id, updated);
+    return updated;
+  }
+
+  async declineInvite(inviteId: string): Promise<void> {
+    const invite = this.invites.find((i) => i.id === inviteId);
+    if (!invite) {
+      throw new ApiClientError(404, 'INVITE_NOT_FOUND', 'Invite not found.');
+    }
+    const now = this.nextTs();
+    this.invites = this.invites.map((i) =>
+      i.id === inviteId ? { ...i, status: 'declined', respondedAt: now } : i,
+    );
+  }
+
+  async rotateInviteLink(clubId: string): Promise<BookClubDetail> {
+    const club = this.findClub(clubId);
+    const updated: BookClubDetail = {
+      ...club,
+      inviteCode: `code-${++this.counter}`,
+      updatedAt: this.nextTs(),
+    };
+    this.clubs.set(club.id, updated);
+    return updated;
+  }
+
+  async getInvitePreview(inviteCode: string): Promise<BookClubInvitePreview> {
+    for (const club of this.clubs.values()) {
+      if (club.inviteCode === inviteCode) {
+        return {
+          inviteCode,
+          club,
+          isMember: club.viewerRole !== null,
+        };
+      }
+    }
+    throw new ApiClientError(404, 'INVITE_NOT_FOUND', 'Invalid invite link.');
+  }
+
+  async joinByInviteCode(inviteCode: string): Promise<BookClubDetail> {
+    const preview = await this.getInvitePreview(inviteCode);
+    const club = this.findClub(preview.club.id);
+    const members = this.membersByClubId.get(club.id) ?? [];
+    if (!members.some((m) => m.user.id === this.viewer.id)) {
+      members.push({
+        clubId: club.id,
+        user: this.viewer,
+        role: 'member',
+        joinedAt: this.nextTs(),
+      });
+      this.membersByClubId.set(club.id, members);
+    }
+    const updated: BookClubDetail = {
+      ...club,
+      viewerRole: club.viewerRole ?? 'member',
+      memberCount: members.length,
+    };
+    this.clubs.set(club.id, updated);
+    return updated;
+  }
+
+  async setActiveBook(
+    clubId: string,
+    input: SetActiveBookInput,
+  ): Promise<BookClubRead> {
+    const club = this.findClub(clubId);
+    const now = this.nextTs();
+    const existingReads = this.readsByClubId.get(club.id) ?? [];
+    const rotated = existingReads.map((r) =>
+      r.status === 'active'
+        ? {
+            ...r,
+            status: input.previousReadStatus ?? 'completed',
+            endedAt: now,
+          }
+        : r,
+    );
+    const newRead: BookClubRead = {
+      ...input.book,
+      id: `read-${this.counter}`,
+      clubId: club.id,
+      pacingNote: input.pacingNote ?? null,
+      targetFinishDate: input.targetFinishDate ?? null,
+      status: 'active',
+      startedAt: now,
+      endedAt: null,
+      setByUserId: this.viewer.id,
+    };
+    this.readsByClubId.set(club.id, [newRead, ...rotated]);
+    this.clubs.set(club.id, {
+      ...club,
+      activeRead: newRead,
+      pastReadCount: rotated.length,
+      updatedAt: now,
+    });
+    return newRead;
+  }
+
+  async updateActiveBook(
+    clubId: string,
+    input: UpdateActiveBookInput,
+  ): Promise<BookClubRead> {
+    const club = this.findClub(clubId);
+    if (!club.activeRead) {
+      throw new ApiClientError(404, 'NO_ACTIVE_READ', 'No active book set.');
+    }
+    const updated: BookClubRead = {
+      ...club.activeRead,
+      pacingNote:
+        input.pacingNote !== undefined
+          ? input.pacingNote
+          : club.activeRead.pacingNote,
+      targetFinishDate:
+        input.targetFinishDate !== undefined
+          ? input.targetFinishDate
+          : club.activeRead.targetFinishDate,
+    };
+    const reads = (this.readsByClubId.get(club.id) ?? []).map((r) =>
+      r.id === updated.id ? updated : r,
+    );
+    this.readsByClubId.set(club.id, reads);
+    this.clubs.set(club.id, {
+      ...club,
+      activeRead: updated,
+      updatedAt: this.nextTs(),
+    });
+    return updated;
+  }
+
+  async clearActiveBook(
+    clubId: string,
+    status: 'completed' | 'archived' = 'completed',
+  ): Promise<void> {
+    const club = this.findClub(clubId);
+    const now = this.nextTs();
+    const reads = (this.readsByClubId.get(club.id) ?? []).map((r) =>
+      r.status === 'active' ? { ...r, status, endedAt: now } : r,
+    );
+    this.readsByClubId.set(club.id, reads);
+    this.clubs.set(club.id, {
+      ...club,
+      activeRead: null,
+      pastReadCount: reads.filter((r) => r.status !== 'active').length,
+      updatedAt: now,
+    });
+  }
+
+  async listReads(clubId: string): Promise<readonly BookClubRead[]> {
+    const club = this.findClub(clubId);
+    return this.readsByClubId.get(club.id) ?? [];
+  }
+
+  async listPosts(
+    clubId: string,
+    options?: {
+      readonly readId?: string | null;
+      readonly cursor?: string | null;
+      readonly limit?: number;
+    },
+  ): Promise<BookClubPostsPage> {
+    const club = this.findClub(clubId);
+    const all = this.postsByClubId.get(club.id) ?? [];
+    const filtered = options?.readId
+      ? all.filter((p) => p.read?.id === options.readId)
+      : all;
+    const offset = options?.cursor ? Number(options.cursor) || 0 : 0;
+    const limit = options?.limit ?? 20;
+    const posts = filtered.slice(offset, offset + limit).map((p) => ({
+      ...p,
+      reactions: this.buildPostReactions(p.id),
+    }));
+    const nextOffset = offset + posts.length;
+    return {
+      posts,
+      nextCursor: nextOffset < filtered.length ? String(nextOffset) : null,
+    };
+  }
+
+  async createPost(
+    clubId: string,
+    input: CreateClubPostInput,
+  ): Promise<BookClubPost> {
+    const club = this.findClub(clubId);
+    const now = this.nextTs();
+    const reads = this.readsByClubId.get(club.id) ?? [];
+    const taggedRead = input.readId
+      ? (reads.find((r) => r.id === input.readId) ?? null)
+      : null;
+    const post: BookClubPost = {
+      id: `club-post-${this.counter}`,
+      clubId: club.id,
+      author: this.viewer,
+      read: taggedRead,
+      body: input.body.trim(),
+      containsSpoilers: Boolean(input.containsSpoilers),
+      replyCount: 0,
+      reactions: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const existing = this.postsByClubId.get(club.id) ?? [];
+    this.postsByClubId.set(club.id, [post, ...existing]);
+    return post;
+  }
+
+  async updatePost(
+    clubId: string,
+    postId: string,
+    input: UpdateClubPostInput,
+  ): Promise<BookClubPost> {
+    const club = this.findClub(clubId);
+    const existing = this.postsByClubId.get(club.id) ?? [];
+    const target = existing.find((p) => p.id === postId);
+    if (!target) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const updated: BookClubPost = {
+      ...target,
+      body: input.body !== undefined ? input.body.trim() : target.body,
+      containsSpoilers:
+        input.containsSpoilers !== undefined
+          ? input.containsSpoilers
+          : target.containsSpoilers,
+      updatedAt: this.nextTs(),
+    };
+    this.postsByClubId.set(
+      club.id,
+      existing.map((p) => (p.id === postId ? updated : p)),
+    );
+    return updated;
+  }
+
+  async deletePost(clubId: string, postId: string): Promise<void> {
+    const club = this.findClub(clubId);
+    const existing = this.postsByClubId.get(club.id) ?? [];
+    this.postsByClubId.set(
+      club.id,
+      existing.filter((p) => p.id !== postId),
+    );
+    this.repliesByPostId.delete(postId);
+  }
+
+  async listReplies(
+    _clubId: string,
+    postId: string,
+  ): Promise<readonly BookClubPostReply[]> {
+    return (this.repliesByPostId.get(postId) ?? []).map((r) => {
+      const likes = this.replyLikesByReplyId.get(r.id);
+      return {
+        ...r,
+        likeCount: likes ? likes.size : r.likeCount,
+        viewerLiked: likes ? likes.has(this.viewer.id) : r.viewerLiked,
+      };
+    });
+  }
+
+  async createReply(
+    clubId: string,
+    postId: string,
+    input: CreateClubReplyInput,
+  ): Promise<BookClubPostReply> {
+    const club = this.findClub(clubId);
+    const now = this.nextTs();
+    const reply: BookClubPostReply = {
+      id: `reply-${this.counter}`,
+      postId,
+      author: this.viewer,
+      parentReplyId: input.parentReplyId ?? null,
+      body: input.body.trim(),
+      likeCount: 0,
+      viewerLiked: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const existing = this.repliesByPostId.get(postId) ?? [];
+    const nextReplies = [...existing, reply];
+    this.repliesByPostId.set(postId, nextReplies);
+    const posts = this.postsByClubId.get(club.id) ?? [];
+    this.postsByClubId.set(
+      club.id,
+      posts.map((p) =>
+        p.id === postId ? { ...p, replyCount: nextReplies.length } : p,
+      ),
+    );
+    return reply;
+  }
+
+  async deleteReply(
+    clubId: string,
+    postId: string,
+    replyId: string,
+  ): Promise<void> {
+    const club = this.findClub(clubId);
+    const existing = this.repliesByPostId.get(postId) ?? [];
+    const nextReplies = existing.filter((r) => r.id !== replyId);
+    this.repliesByPostId.set(postId, nextReplies);
+    const posts = this.postsByClubId.get(club.id) ?? [];
+    this.postsByClubId.set(
+      club.id,
+      posts.map((p) =>
+        p.id === postId ? { ...p, replyCount: nextReplies.length } : p,
+      ),
+    );
+  }
+
+  private buildPostReactions(postId: string): PostReactionSummary[] {
+    const byKind = this.postReactionsByPostId.get(postId);
+    if (!byKind) return [];
+    const result: PostReactionSummary[] = [];
+    for (const kind of REACTION_KINDS) {
+      const users = byKind.get(kind);
+      if (users && users.size > 0) {
+        result.push({
+          reaction: kind,
+          count: users.size,
+          viewerReacted: users.has(this.viewer.id),
+        });
+      }
+    }
+    return result;
+  }
+
+  async addPostReaction(
+    slug: string,
+    postId: string,
+    reaction: ReactionKind,
+  ): Promise<ClubPostReactionResult> {
+    this.findClub(slug);
+    let byKind = this.postReactionsByPostId.get(postId);
+    if (!byKind) {
+      byKind = new Map();
+      this.postReactionsByPostId.set(postId, byKind);
+    }
+    let users = byKind.get(reaction);
+    if (!users) {
+      users = new Set();
+      byKind.set(reaction, users);
+    }
+    users.add(this.viewer.id);
+    return { postId, reactions: this.buildPostReactions(postId) };
+  }
+
+  async removePostReaction(
+    slug: string,
+    postId: string,
+    reaction: ReactionKind,
+  ): Promise<ClubPostReactionResult> {
+    this.findClub(slug);
+    const byKind = this.postReactionsByPostId.get(postId);
+    byKind?.get(reaction)?.delete(this.viewer.id);
+    return { postId, reactions: this.buildPostReactions(postId) };
+  }
+
+  async likeReply(
+    slug: string,
+    replyId: string,
+  ): Promise<ClubReplyLikeResult> {
+    this.findClub(slug);
+    let users = this.replyLikesByReplyId.get(replyId);
+    if (!users) {
+      users = new Set();
+      this.replyLikesByReplyId.set(replyId, users);
+    }
+    users.add(this.viewer.id);
+    return {
+      replyId,
+      likeCount: users.size,
+      viewerLiked: true,
+    };
+  }
+
+  async unlikeReply(
+    slug: string,
+    replyId: string,
+  ): Promise<ClubReplyLikeResult> {
+    this.findClub(slug);
+    const users = this.replyLikesByReplyId.get(replyId);
+    users?.delete(this.viewer.id);
+    return {
+      replyId,
+      likeCount: users ? users.size : 0,
+      viewerLiked: false,
+    };
   }
 }

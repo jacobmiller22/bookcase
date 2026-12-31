@@ -1,4 +1,5 @@
 import { HttpAuthAdapter } from '../adapters/api/HttpAuthAdapter';
+import { HttpBookClubsAdapter } from '../adapters/api/HttpBookClubsAdapter';
 import { HttpCloudLibrarySyncAdapter } from '../adapters/api/HttpCloudLibrarySyncAdapter';
 import { HttpFeedbackAdapter } from '../adapters/api/HttpFeedbackAdapter';
 import { HttpPostsAdapter } from '../adapters/api/HttpPostsAdapter';
@@ -18,6 +19,7 @@ import {
 import { PwaAppUpdateAdapter } from '../adapters/system/PwaAppUpdateAdapter';
 import { SystemClockAdapter } from '../adapters/system/SystemClockAdapter';
 import { AuthService } from '../application/AuthService';
+import { BookClubsService } from '../application/BookClubsService';
 import { DEFAULT_OWNER_ID, LibraryService } from '../application/LibraryService';
 import { LibrarySyncService } from '../application/LibrarySyncService';
 import { PostsService } from '../application/PostsService';
@@ -40,6 +42,7 @@ export interface AppContainer {
   readonly socialService?: SocialService;
   readonly postsService?: PostsService;
   readonly feedbackPort?: FeedbackPort;
+  readonly bookClubsService?: BookClubsService;
   readonly barcodeScanner: BarcodeScannerPort;
   readonly haptics: HapticsPort;
   readonly appMetadata: AppMetadataPort;
@@ -106,6 +109,10 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     authService,
   });
   const feedbackPort = new HttpFeedbackAdapter();
+  const bookClubsService = new BookClubsService({
+    bookClubsPort: new HttpBookClubsAdapter(),
+    authService,
+  });
 
   return {
     libraryService,
@@ -115,6 +122,7 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     socialService,
     postsService,
     feedbackPort,
+    bookClubsService,
     barcodeScanner,
     haptics,
     appMetadata,

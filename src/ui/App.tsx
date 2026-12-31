@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import {
   useAuth,
+  useBookClubsInbox,
   useCoverCache,
   useLibrary,
   useLibraryService,
@@ -21,6 +22,11 @@ import type {
   DeleteBookHandling,
   LibraryBook,
 } from '../domain/models';
+import {
+  buildClubPath,
+  parseClubInviteCodeFromPath,
+  parseClubSlugFromPath,
+} from '../domain/bookClubs';
 import {
   buildProfilePath,
   parseProfileHandleFromPath,
@@ -44,6 +50,9 @@ import {
   useSwipeToOpenSidebar,
 } from './shell/useSidebarSwipeGesture';
 import { useOnlineStatus } from './utils/useOnlineStatus';
+import { BookClubDetailView } from './views/BookClubDetailView';
+import { BookClubHubView } from './views/BookClubHubView';
+import { ClubInviteJoinView } from './views/ClubInviteJoinView';
 import { FeedbackView } from './views/FeedbackView';
 import { PublicProfileView } from './views/PublicProfileView';
 import { SettingsView } from './views/SettingsView';
@@ -62,6 +71,7 @@ interface ToastState {
 export const App: React.FC = () => {
   const auth = useAuth();
   const socialInbox = useSocialInbox();
+  const bookClubsInbox = useBookClubsInbox();
   const syncState = useSyncState();
   const library = useLibrary();
   const libraryService = useLibraryService();
@@ -71,11 +81,25 @@ export const App: React.FC = () => {
   const defaultCaseName = libraryService.getDefaultCaseName();
   const isOnline = useOnlineStatus();
 
-  const [activeView, setActiveView] = useState<AppViewId>(() =>
-    parseProfileHandleFromPath(window.location.pathname) ? 'social' : 'library',
-  );
+  const [activeView, setActiveView] = useState<AppViewId>(() => {
+    const pathname = window.location.pathname;
+    if (parseProfileHandleFromPath(pathname)) return 'social';
+    if (
+      parseClubSlugFromPath(pathname) ||
+      parseClubInviteCodeFromPath(pathname)
+    ) {
+      return 'book-club';
+    }
+    return 'library';
+  });
   const [profileHandle, setProfileHandle] = useState<string | null>(() =>
     parseProfileHandleFromPath(window.location.pathname),
+  );
+  const [clubSlug, setClubSlug] = useState<string | null>(() =>
+    parseClubSlugFromPath(window.location.pathname),
+  );
+  const [clubInviteCode, setClubInviteCode] = useState<string | null>(() =>
+    parseClubInviteCodeFromPath(window.location.pathname),
   );
   const [scanMode, setScanMode] = useState<ScanMode>('view');
   const [libraryResetSignal, setLibraryResetSignal] = useState(0);
@@ -151,25 +175,39 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeView, profileHandle]);
+  }, [activeView, profileHandle, clubSlug, clubInviteCode]);
 
   useEffect(() => {
     const handlePopState = () => {
-      const nextHandle = parseProfileHandleFromPath(window.location.pathname);
+      const pathname = window.location.pathname;
+      const nextHandle = parseProfileHandleFromPath(pathname);
+      const nextClubSlug = parseClubSlugFromPath(pathname);
+      const nextInviteCode = parseClubInviteCodeFromPath(pathname);
       setProfileHandle(nextHandle);
+      setClubSlug(nextClubSlug);
+      setClubInviteCode(nextInviteCode);
       if (nextHandle) {
         setActiveView('social');
+      } else if (nextClubSlug || nextInviteCode) {
+        setActiveView('book-club');
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const clearProfileRoute = useCallback(() => {
-    if (parseProfileHandleFromPath(window.location.pathname)) {
+  const clearSubRoutes = useCallback(() => {
+    const pathname = window.location.pathname;
+    if (
+      parseProfileHandleFromPath(pathname) ||
+      parseClubSlugFromPath(pathname) ||
+      parseClubInviteCodeFromPath(pathname)
+    ) {
       window.history.pushState(null, '', '/');
     }
     setProfileHandle(null);
+    setClubSlug(null);
+    setClubInviteCode(null);
   }, []);
 
   const handleOpenProfile = useCallback((handle: string) => {
@@ -177,56 +215,82 @@ export const App: React.FC = () => {
     if (window.location.pathname !== path) {
       window.history.pushState(null, '', path);
     }
+    setClubSlug(null);
+    setClubInviteCode(null);
     setProfileHandle(handle);
     setActiveView('social');
     setSidebarOpen(false);
   }, []);
 
   const handleCloseProfile = useCallback(() => {
-    clearProfileRoute();
-  }, [clearProfileRoute]);
+    clearSubRoutes();
+  }, [clearSubRoutes]);
+
+  const handleOpenClub = useCallback((slug: string) => {
+    const path = buildClubPath(slug);
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path);
+    }
+    setProfileHandle(null);
+    setClubInviteCode(null);
+    setClubSlug(slug);
+    setActiveView('book-club');
+    setSidebarOpen(false);
+  }, []);
+
+  const handleCloseClub = useCallback(() => {
+    clearSubRoutes();
+    setActiveView('book-club');
+  }, [clearSubRoutes]);
 
   const handleNavigateLibrary = useCallback(() => {
-    clearProfileRoute();
+    clearSubRoutes();
     if (activeView === 'library') {
       setLibraryResetSignal((prev) => prev + 1);
     } else {
       setActiveView('library');
     }
     setSidebarOpen(false);
-  }, [activeView, clearProfileRoute]);
+  }, [activeView, clearSubRoutes]);
 
   const handleNavigateScan = useCallback(() => {
-    clearProfileRoute();
+    clearSubRoutes();
     setActiveView('scan');
     setSidebarOpen(false);
-  }, [clearProfileRoute]);
+  }, [clearSubRoutes]);
 
   const handleNavigateSocial = useCallback(() => {
-    clearProfileRoute();
+    clearSubRoutes();
     setSocialInitialTab('feed');
     setActiveView('social');
     setSidebarOpen(false);
-  }, [clearProfileRoute]);
+  }, [clearSubRoutes]);
+
+  const handleNavigateBookClub = useCallback(() => {
+    clearSubRoutes();
+    setActiveView('book-club');
+    setSidebarOpen(false);
+  }, [clearSubRoutes]);
 
   const handleOpenSocialDiscover = useCallback(() => {
     setOnboardingFlowOpen(false);
-    clearProfileRoute();
+    clearSubRoutes();
     setSocialInitialTab('discover');
     setActiveView('social');
     setSidebarOpen(false);
-  }, [clearProfileRoute]);
+  }, [clearSubRoutes]);
 
   const handleNavigateSettings = useCallback(() => {
-    clearProfileRoute();
+    clearSubRoutes();
     setActiveView('settings');
     setSidebarOpen(false);
-  }, [clearProfileRoute]);
+  }, [clearSubRoutes]);
 
   const handleNavigateFeedback = useCallback(() => {
+    clearSubRoutes();
     setActiveView('feedback');
     setSidebarOpen(false);
-  }, []);
+  }, [clearSubRoutes]);
 
   useEffect(() => {
     void coverCache.prefetchCovers(library.books.map((b) => b.coverUrl));
@@ -377,7 +441,6 @@ export const App: React.FC = () => {
       className="relative mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)] sm:shadow-xl"
     >
       <ThemeAmbientLayer />
-
       <div
         className="pointer-events-none fixed inset-x-0 top-0 z-[45] mx-auto w-full max-w-lg"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
@@ -403,7 +466,10 @@ export const App: React.FC = () => {
             <BookshelfToggleButton
               isOpen={sidebarOpen}
               themeId={themeId}
-              badgeCount={socialInbox.pendingRequestCount}
+              badgeCount={
+                socialInbox.pendingRequestCount +
+                bookClubsInbox.pendingInviteCount
+              }
               onToggle={() => setSidebarOpen((prev) => !prev)}
             />
           </div>
@@ -422,15 +488,21 @@ export const App: React.FC = () => {
           >
           {profileHandle
             ? `@${profileHandle}`
-            : activeView === 'scan'
-              ? 'Scan'
-              : activeView === 'social'
-                ? 'Social'
-                : activeView === 'settings'
-                  ? 'Settings'
-                  : activeView === 'feedback'
-                    ? 'Feedback'
-                    : library.name}
+            : clubInviteCode
+              ? 'Club Invite'
+              : clubSlug
+                ? 'Book Club'
+                : activeView === 'scan'
+                  ? 'Scan'
+                  : activeView === 'social'
+                    ? 'Social'
+                    : activeView === 'book-club'
+                      ? 'Book Clubs'
+                      : activeView === 'settings'
+                        ? 'Settings'
+                        : activeView === 'feedback'
+                          ? 'Feedback'
+                          : library.name}
           </h1>
           {!isOnline && (
             <span
@@ -468,6 +540,21 @@ export const App: React.FC = () => {
             handle={profileHandle}
             onBack={handleCloseProfile}
             onOpenSettings={handleNavigateSettings}
+          />
+        ) : clubInviteCode ? (
+          <ClubInviteJoinView
+            inviteCode={clubInviteCode}
+            onBack={handleCloseClub}
+            onJoined={handleOpenClub}
+            onOpenSettings={handleNavigateSettings}
+          />
+        ) : clubSlug ? (
+          <BookClubDetailView
+            slug={clubSlug}
+            onBack={handleCloseClub}
+            onOpenProfile={handleOpenProfile}
+            onOpenSettings={handleNavigateSettings}
+            onShowToast={showToast}
           />
         ) : activeView === 'library' ? (
           <LibraryTab
@@ -509,6 +596,13 @@ export const App: React.FC = () => {
             onOpenSettings={handleNavigateSettings}
             onOpenProfile={handleOpenProfile}
             onLogProgress={() => setLogProgressOpen(true)}
+            onShowToast={showToast}
+          />
+        ) : activeView === 'book-club' ? (
+          <BookClubHubView
+            onOpenClub={handleOpenClub}
+            onBackToLibrary={handleNavigateLibrary}
+            onOpenSettings={handleNavigateSettings}
             onShowToast={showToast}
           />
         ) : activeView === 'settings' ? (
@@ -570,6 +664,7 @@ export const App: React.FC = () => {
         onNavigateLibrary={handleNavigateLibrary}
         onNavigateScan={handleNavigateScan}
         onNavigateSocial={handleNavigateSocial}
+        onNavigateBookClub={handleNavigateBookClub}
         onNavigateSettings={handleNavigateSettings}
         onNavigateFeedback={handleNavigateFeedback}
         onDragOffsetChange={setSidebarDragOffsetX}
