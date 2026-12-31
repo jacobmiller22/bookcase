@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestSqliteD1 } from '../../test/sqliteD1';
 import {
   completeUserOnboarding,
   deleteSessionByTokenHash,
@@ -17,113 +16,14 @@ import {
   updateUserProfile,
 } from '../index';
 
-const MIGRATION_PATH = resolve(process.cwd(), 'migrations/0001_initial_online_mode.sql');
-const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
-
-interface CompiledStatement {
-  readonly query: string;
-  readonly params: unknown[];
-  executeRun: () => D1Result<unknown>;
-  executeAll: <T>() => D1Result<T>;
-  executeFirst: <T>() => T | null;
-}
-
-function createSqliteD1Adapter(sqlite: DatabaseSync): D1Database {
-  const buildStatement = (query: string, params: unknown[] = []): CompiledStatement => ({
-    query,
-    params,
-    executeRun() {
-      const info = sqlite.prepare(query).run(...(params as never[]));
-      return {
-        results: [],
-        success: true,
-        meta: {
-          duration: 0,
-          size_after: 0,
-          rows_read: 0,
-          rows_written: Number(info.changes ?? 0),
-          last_row_id: Number(info.lastInsertRowid ?? 0),
-          changed_db: Number(info.changes ?? 0) > 0,
-          changes: Number(info.changes ?? 0),
-        },
-      };
-    },
-    executeAll<T>() {
-      const results = sqlite.prepare(query).all(...(params as never[])) as T[];
-      return {
-        results,
-        success: true,
-        meta: {
-          duration: 0,
-          size_after: 0,
-          rows_read: results.length,
-          rows_written: 0,
-          last_row_id: 0,
-          changed_db: false,
-          changes: 0,
-        },
-      };
-    },
-    executeFirst<T>() {
-      const row = sqlite.prepare(query).get(...(params as never[])) as T | undefined;
-      return row ?? null;
-    },
-  });
-
-  const wrapStatement = (compiled: CompiledStatement): D1PreparedStatement => {
-    const api = {
-      __compiled: compiled,
-      bind(...values: unknown[]) {
-        return wrapStatement(buildStatement(compiled.query, values));
-      },
-      async first<T = unknown>(colName?: string) {
-        const row = compiled.executeFirst<Record<string, unknown>>();
-        if (!row) return null;
-        if (colName !== undefined) {
-          return (row[colName] ?? null) as T;
-        }
-        return row as T;
-      },
-      async run<T = Record<string, unknown>>() {
-        return compiled.executeRun() as D1Result<T>;
-      },
-      async all<T = Record<string, unknown>>() {
-        return compiled.executeAll<T>();
-      },
-    };
-    return api as unknown as D1PreparedStatement;
-  };
-
-  return {
-    prepare(query: string) {
-      return wrapStatement(buildStatement(query));
-    },
-    async batch<T = unknown>(statements: D1PreparedStatement[]) {
-      sqlite.exec('BEGIN IMMEDIATE;');
-      try {
-        const results = statements.map((stmt) => {
-          const compiled = (stmt as unknown as { __compiled: CompiledStatement }).__compiled;
-          return compiled.executeRun() as D1Result<T>;
-        });
-        sqlite.exec('COMMIT;');
-        return results;
-      } catch (error) {
-        sqlite.exec('ROLLBACK;');
-        throw error;
-      }
-    },
-  } as unknown as D1Database;
-}
-
 describe('worker/db/users and worker/db/sessions', () => {
   let sqlite: DatabaseSync;
   let db: D1Database;
 
   beforeEach(() => {
-    sqlite = new DatabaseSync(':memory:');
-    sqlite.exec('PRAGMA foreign_keys = ON;');
-    sqlite.exec(migrationSql);
-    db = createSqliteD1Adapter(sqlite);
+    const handle = createTestSqliteD1();
+    sqlite = handle.sqlite;
+    db = handle.db;
   });
 
   afterEach(() => {

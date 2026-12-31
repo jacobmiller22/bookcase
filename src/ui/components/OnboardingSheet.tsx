@@ -1,5 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { AlertCircle, Check, Globe, Lock, LogOut } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  Copy,
+  Globe,
+  Lock,
+  LogOut,
+  Share2,
+  UserCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import {
   normalizeHandle,
   validateDisplayName,
@@ -7,21 +19,33 @@ import {
   type AuthUser,
   type UserVisibility,
 } from '../../domain/auth';
+import { buildProfilePath, type UserSummary } from '../../domain/social';
 import { ApiClientError } from '../../ports/AuthPort';
-import { useAuthService } from '../../composition/AppContext';
+import { useAuthService, useSocialService } from '../../composition/AppContext';
 import { BottomSheet } from './BottomSheet';
 
 interface OnboardingSheetProps {
-  isOpen: boolean;
-  user: AuthUser | null;
+  readonly isOpen: boolean;
+  readonly user: AuthUser | null;
+  readonly onOnboardingCompleted?: (user: AuthUser) => void;
+  readonly onClose?: () => void;
+  readonly onOpenSocial?: () => void;
 }
+
+type OnboardingStep = 'profile' | 'post-setup';
 
 export const OnboardingSheet: React.FC<OnboardingSheetProps> = ({
   isOpen,
   user,
+  onOnboardingCompleted,
+  onClose,
+  onOpenSocial,
 }) => {
   const authService = useAuthService();
+  const socialService = useSocialService();
 
+  const [step, setStep] = useState<OnboardingStep>('profile');
+  const [completedUser, setCompletedUser] = useState<AuthUser | null>(null);
   const [handle, setHandle] = useState(user?.handle ?? '');
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [visibility, setVisibility] = useState<UserVisibility>(
@@ -32,16 +56,77 @@ export const OnboardingSheet: React.FC<OnboardingSheetProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [suggestedReaders, setSuggestedReaders] = useState<readonly UserSummary[]>([]);
+  const [isLoadingReaders, setIsLoadingReaders] = useState(false);
+  const [busyFollowId, setBusyFollowId] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const wasOpenRef = useRef(false);
+  const lastUserIdRef = useRef<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!isOpen || !user) return;
-    setHandle(user.handle ?? '');
-    setDisplayName(user.displayName ?? '');
-    setVisibility(user.visibility ?? 'public');
-    setHandleTouched(false);
-    setDisplayNameTouched(false);
-    setSubmitError(null);
-    setIsSubmitting(false);
+    const userId = user?.id ?? null;
+    const justOpened = isOpen && !wasOpenRef.current;
+    const switchedUser = isOpen && userId !== null && userId !== lastUserIdRef.current;
+    wasOpenRef.current = isOpen;
+    if (isOpen) {
+      lastUserIdRef.current = userId;
+    } else {
+      lastUserIdRef.current = null;
+      return;
+    }
+
+    if ((justOpened || switchedUser) && user) {
+      setStep('profile');
+      setCompletedUser(null);
+      setHandle(user.handle ?? '');
+      setDisplayName(user.displayName ?? '');
+      setVisibility(user.visibility ?? 'public');
+      setHandleTouched(false);
+      setDisplayNameTouched(false);
+      setSubmitError(null);
+      setIsSubmitting(false);
+      setSuggestedReaders([]);
+      setIsLoadingReaders(false);
+      setBusyFollowId(null);
+      setCopiedLink(false);
+    }
   }, [isOpen, user]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || step !== 'post-setup') return;
+    const controller = new AbortController();
+    setIsLoadingReaders(true);
+
+    void socialService
+      .searchUsers('', 5, controller.signal)
+      .then((users) => {
+        if (!controller.signal.aborted) {
+          setSuggestedReaders(users);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setSuggestedReaders([]);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingReaders(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isOpen, step, socialService]);
 
   const handleValidation = validateHandle(handle);
   const displayNameValidation = validateDisplayName(displayName);
@@ -59,11 +144,14 @@ export const OnboardingSheet: React.FC<OnboardingSheetProps> = ({
 
     setIsSubmitting(true);
     try {
-      await authService.completeOnboarding({
+      const savedUser = await authService.completeOnboarding({
         handle: handleValidation.value,
         displayName: displayNameValidation.value,
         visibility,
       });
+      setCompletedUser(savedUser);
+      setStep('post-setup');
+      onOnboardingCompleted?.(savedUser);
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'HANDLE_TAKEN') {
         setSubmitError('That handle is already taken. Please choose another.');
@@ -92,6 +180,238 @@ export const OnboardingSheet: React.FC<OnboardingSheetProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  const activeUser = completedUser ?? user;
+  const activeHandle = activeUser?.handle ?? '';
+  const profilePath = activeHandle ? buildProfilePath(activeHandle) : '';
+  const canNativeShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const handleCopyProfileLink = async () => {
+    if (!profilePath) return;
+    const url = `${window.location.origin}${profilePath}`;
+    try {
+      await navigator.clipboard?.writeText(url);
+      setCopiedLink(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedLink(false);
+      }, 2000);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!profilePath || !canNativeShare) return;
+    const url = `${window.location.origin}${profilePath}`;
+    try {
+      await navigator.share({
+        title: `${activeUser?.displayName ?? 'My'} Bookcase`,
+        text: `Follow @${activeHandle} on Bookcase`,
+        url,
+      });
+    } catch {
+      // User cancelled share sheet or platform rejected; ignore silently.
+    }
+  };
+
+  const handleToggleFollow = async (reader: UserSummary) => {
+    if (busyFollowId === reader.id) return;
+    setBusyFollowId(reader.id);
+    try {
+      const result =
+        reader.relationship === 'following' || reader.relationship === 'pending'
+          ? await socialService.unfollowUser(reader.handle)
+          : await socialService.followUser(reader.handle);
+      setSuggestedReaders((prev) =>
+        prev.map((item) =>
+          item.id === reader.id
+            ? { ...item, relationship: result.relationship }
+            : item,
+        ),
+      );
+    } finally {
+      setBusyFollowId(null);
+    }
+  };
+
+  const handleFinish = () => {
+    onClose?.();
+  };
+
+  if (step === 'post-setup') {
+    const shareHelperText =
+      activeUser?.visibility === 'private'
+        ? 'Your shelves are private — share this link so friends can send a follow request.'
+        : 'Anyone with this link can browse your public shelves.';
+
+    return (
+      <BottomSheet
+        isOpen={isOpen}
+        onClose={handleFinish}
+        title="You're All Set!"
+        testId="onboarding-sheet"
+        dismissible={true}
+      >
+        <div className="space-y-5" data-testid="onboarding-post-setup-step">
+          <div
+            className="theme-card space-y-3 p-3.5"
+            data-testid="onboarding-share-shelf-card"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="type-overline text-[var(--theme-text-secondary)]">
+                  Share Your Shelf
+                </p>
+                <p className="type-item mt-0.5 truncate text-[var(--theme-text-primary)]">
+                  @{activeHandle}
+                </p>
+                <p className="type-mono truncate text-[var(--theme-text-muted)]">
+                  {profilePath}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyProfileLink()}
+                  data-testid="onboarding-copy-link-button"
+                  className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-3"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[var(--theme-status-completed)]" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Link
+                    </>
+                  )}
+                </button>
+                {canNativeShare && (
+                  <button
+                    type="button"
+                    onClick={() => void handleNativeShare()}
+                    data-testid="onboarding-native-share-button"
+                    className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-3"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    Share
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="type-caption text-[var(--theme-text-secondary)]">
+              {shareHelperText}
+            </p>
+          </div>
+
+          <div
+            className="space-y-2.5"
+            data-testid="onboarding-find-readers-section"
+          >
+            <div className="flex items-center gap-1.5">
+              <Users className="h-4 w-4 text-[var(--theme-text-secondary)]" />
+              <span className="type-overline text-[var(--theme-text-secondary)]">
+                Find Readers
+              </span>
+            </div>
+
+            {isLoadingReaders ? (
+              <p className="type-caption py-4 text-center text-[var(--theme-text-muted)]">
+                Finding readers...
+              </p>
+            ) : suggestedReaders.length === 0 ? (
+              <p className="theme-panel type-caption p-4 text-center text-[var(--theme-text-secondary)]">
+                No suggested readers right now. You can search for friends anytime
+                in Discover.
+              </p>
+            ) : (
+              <div className="theme-panel divide-y divide-[var(--theme-border-subtle)] overflow-hidden">
+                {suggestedReaders.map((reader) => (
+                  <div
+                    key={reader.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    data-testid={`onboarding-reader-row-${reader.handle}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="type-item truncate text-[var(--theme-text-primary)]">
+                          {reader.displayName}
+                        </span>
+                        {reader.visibility === 'private' && (
+                          <Lock className="h-3 w-3 shrink-0 text-[var(--theme-text-muted)]" />
+                        )}
+                      </div>
+                      <p className="type-caption truncate text-[var(--theme-text-secondary)]">
+                        @{reader.handle}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busyFollowId === reader.id}
+                      onClick={() => void handleToggleFollow(reader)}
+                      data-testid={`onboarding-follow-button-${reader.handle}`}
+                      className={`type-control-sm flex min-h-[36px] shrink-0 items-center gap-1 px-3 transition-colors disabled:opacity-40 ${
+                        reader.relationship === 'following'
+                          ? 'theme-button-secondary'
+                          : reader.relationship === 'pending'
+                            ? 'rounded-[var(--theme-radius-button)] border border-[var(--theme-accent-primary)]/50 bg-[var(--theme-accent-primary)]/15 text-[var(--theme-accent-primary)]'
+                            : 'theme-button-primary'
+                      }`}
+                    >
+                      {reader.relationship === 'following' ? (
+                        <>
+                          <UserCheck className="h-3.5 w-3.5" />
+                          Following
+                        </>
+                      ) : reader.relationship === 'pending' ? (
+                        <>
+                          <Clock className="h-3.5 w-3.5" />
+                          Requested
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Follow
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={handleFinish}
+              data-testid="onboarding-done-button"
+              className="theme-button-primary type-control min-h-[46px] w-full px-4"
+            >
+              Done
+            </button>
+            {onOpenSocial && (
+              <button
+                type="button"
+                onClick={onOpenSocial}
+                data-testid="onboarding-explore-social-button"
+                className="theme-button-secondary type-control min-h-[44px] w-full px-4"
+              >
+                Explore Discover
+              </button>
+            )}
+          </div>
+        </div>
+      </BottomSheet>
+    );
+  }
 
   return (
     <BottomSheet
@@ -242,7 +562,8 @@ export const OnboardingSheet: React.FC<OnboardingSheetProps> = ({
                   )}
                 </div>
                 <p className="type-caption mt-0.5 text-[var(--theme-text-secondary)]">
-                  Only you can see your profile and activity.
+                  Discoverable by @handle, but only approved followers can see
+                  your shelves and activity.
                 </p>
               </div>
             </button>

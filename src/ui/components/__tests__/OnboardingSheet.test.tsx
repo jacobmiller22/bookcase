@@ -6,12 +6,15 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { AuthService } from '../../../application/AuthService';
-import { ThemeService } from '../../../application/ThemeService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
+import { AuthService } from '../../../application/AuthService';
+import { SocialService } from '../../../application/SocialService';
+import { ThemeService } from '../../../application/ThemeService';
 import type { AuthUser, OnboardingInput } from '../../../domain/auth';
+import type { DiscoverUserSummary } from '../../../domain/social';
 import { ApiClientError, type AuthPort } from '../../../ports/AuthPort';
+import type { SocialPort } from '../../../ports/SocialPort';
 import { OnboardingSheet } from '../OnboardingSheet';
 
 function createMockAuthPort(options?: { takenHandles?: string[] }): AuthPort {
@@ -64,7 +67,57 @@ function createMockAuthPort(options?: { takenHandles?: string[] }): AuthPort {
   };
 }
 
+function createMockSocialPort(): SocialPort {
+  const readers: DiscoverUserSummary[] = [
+    {
+      id: 'dev-alice',
+      handle: 'alice',
+      displayName: 'Alice Reader',
+      avatarUrl: null,
+      bio: 'Sci-fi and literary fiction.',
+      visibility: 'public',
+      relationship: 'none',
+      followsViewer: false,
+      bookCount: 12,
+      commonBookCount: 2,
+      currentlyReadingTitle: null,
+    },
+  ];
+
+  return {
+    getProfile: vi.fn(),
+    getUserLibrary: vi.fn(),
+    followUser: async (handle: string) => {
+      const target = readers.find((r) => r.handle === handle);
+      const nextRel = target?.visibility === 'private' ? 'pending' : 'following';
+      if (target) {
+        readers[readers.indexOf(target)] = { ...target, relationship: nextRel };
+      }
+      return { handle, relationship: nextRel };
+    },
+    unfollowUser: async (handle: string) => {
+      const target = readers.find((r) => r.handle === handle);
+      if (target) {
+        readers[readers.indexOf(target)] = { ...target, relationship: 'none' };
+      }
+      return { handle, relationship: 'none' };
+    },
+    listFollowRequests: async () => ({ incoming: [], outgoing: [] }),
+    acceptFollowRequest: vi.fn(),
+    rejectFollowRequest: vi.fn(),
+    removeFollower: vi.fn(),
+    listFollowing: async () => [],
+    listFollowers: async () => [],
+    searchUsers: async () => [...readers],
+  };
+}
+
 function createTestContainer(authService: AuthService): AppContainer {
+  const socialService = new SocialService({
+    socialPort: createMockSocialPort(),
+    authService,
+  });
+
   return {
     libraryService: {} as AppContainer['libraryService'],
     themeService: new ThemeService({
@@ -75,6 +128,7 @@ function createTestContainer(authService: AuthService): AppContainer {
       },
     }),
     authService,
+    socialService,
     barcodeScanner: { isSupported: () => false, start: vi.fn() },
     haptics: {
       unlock: vi.fn(),
@@ -83,7 +137,7 @@ function createTestContainer(authService: AuthService): AppContainer {
     },
     appMetadata: {
       getMetadata: () => ({
-        version: '0.24.0',
+        version: '0.34.0',
         buildId: 'test',
         releasedAt: '2026-01-01T00:00:00.000Z',
         installedAt: '2026-01-01T00:00:00.000Z',
@@ -110,18 +164,38 @@ describe('OnboardingSheet', () => {
     vi.restoreAllMocks();
   });
 
-  it('validates handle live and completes onboarding with private visibility', async () => {
+  it('shows accurate private visibility copy and transitions to post-setup social step', async () => {
     const authService = new AuthService(createMockAuthPort());
     await authService.devLogin('new_reader');
 
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const onClose = vi.fn();
+    const onOnboardingCompleted = vi.fn();
+
     render(
       <AppProvider container={createTestContainer(authService)}>
-        <OnboardingSheet isOpen={true} user={authService.getState().user} />
+        <OnboardingSheet
+          isOpen={true}
+          user={authService.getState().user}
+          onOnboardingCompleted={onOnboardingCompleted}
+          onClose={onClose}
+        />
       </AppProvider>,
     );
 
     expect(screen.queryByTestId('onboarding-sheet-close')).toBeNull();
     expect(screen.getByTestId('onboarding-sign-out-button')).toBeTruthy();
+
+    expect(
+      screen.getByTestId('onboarding-visibility-private').textContent,
+    ).toContain(
+      'Discoverable by @handle, but only approved followers can see your shelves and activity.',
+    );
 
     const handleInput = screen.getByTestId('onboarding-handle-input');
     fireEvent.change(handleInput, { target: { value: 'ab' } });
@@ -145,6 +219,36 @@ describe('OnboardingSheet', () => {
     });
     expect(authService.getState().user?.handle).toBe('book_worm');
     expect(authService.getState().user?.visibility).toBe('private');
+    expect(onOnboardingCompleted).toHaveBeenCalledTimes(1);
+
+    // Step 2: Find Readers / Share Your Shelf
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-post-setup-step')).toBeTruthy();
+    });
+    expect(screen.getByTestId('onboarding-share-shelf-card').textContent).toContain(
+      '@book_worm',
+    );
+    expect(screen.getByTestId('onboarding-find-readers-section')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('onboarding-copy-link-button'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining('/u/book_worm'),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-follow-button-alice')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId('onboarding-follow-button-alice'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('onboarding-follow-button-alice').textContent,
+      ).toContain('Following');
+    });
+
+    fireEvent.click(screen.getByTestId('onboarding-done-button'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('shows HANDLE_TAKEN feedback and supports Sign out instead escape hatch', async () => {

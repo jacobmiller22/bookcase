@@ -45,7 +45,7 @@ import {
 import { FeedbackView } from './views/FeedbackView';
 import { PublicProfileView } from './views/PublicProfileView';
 import { SettingsView } from './views/SettingsView';
-import { SocialView } from './views/SocialView';
+import { SocialView, type SocialTabId } from './views/SocialView';
 
 type ShelfPickerState =
   | { mode: 'move-existing'; books: readonly LibraryBook[] }
@@ -99,6 +99,8 @@ export const App: React.FC = () => {
   } | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [logProgressOpen, setLogProgressOpen] = useState(false);
+  const [onboardingFlowOpen, setOnboardingFlowOpen] = useState(false);
+  const [socialInitialTab, setSocialInitialTab] = useState<SocialTabId>('feed');
   const [deleteConfirmState, setDeleteConfirmState] = useState<{
     targetType: 'case' | 'shelf';
     targetName: string;
@@ -107,7 +109,17 @@ export const App: React.FC = () => {
     onConfirm: (bookHandling: DeleteBookHandling) => void;
   } | null>(null);
 
-  const isOnboardingOpen = auth.status === 'signed_in' && auth.needsOnboarding;
+  useEffect(() => {
+    if (auth.status !== 'signed_in') {
+      setOnboardingFlowOpen(false);
+    } else if (auth.needsOnboarding) {
+      setOnboardingFlowOpen(true);
+    }
+  }, [auth.status, auth.needsOnboarding]);
+
+  const isOnboardingOpen =
+    (auth.status === 'signed_in' && auth.needsOnboarding) ||
+    (auth.status === 'signed_in' && onboardingFlowOpen);
   const isReconciliationOpen =
     !isOnboardingOpen &&
     syncState.status === 'needs_reconciliation' &&
@@ -189,6 +201,15 @@ export const App: React.FC = () => {
 
   const handleNavigateSocial = useCallback(() => {
     clearProfileRoute();
+    setSocialInitialTab('feed');
+    setActiveView('social');
+    setSidebarOpen(false);
+  }, [clearProfileRoute]);
+
+  const handleOpenSocialDiscover = useCallback(() => {
+    setOnboardingFlowOpen(false);
+    clearProfileRoute();
+    setSocialInitialTab('discover');
     setActiveView('social');
     setSidebarOpen(false);
   }, [clearProfileRoute]);
@@ -469,6 +490,7 @@ export const App: React.FC = () => {
         ) : activeView === 'social' ? (
           <SocialView
             libraryName={library.name}
+            initialTab={socialInitialTab}
             onBackToLibrary={() => setActiveView('library')}
             onOpenSettings={handleNavigateSettings}
             onOpenProfile={handleOpenProfile}
@@ -623,7 +645,12 @@ export const App: React.FC = () => {
         onShowToast={(message) => showToast(message)}
       />
 
-      <OnboardingSheet isOpen={isOnboardingOpen} user={auth.user} />
+      <OnboardingSheet
+        isOpen={isOnboardingOpen}
+        user={auth.user}
+        onClose={() => setOnboardingFlowOpen(false)}
+        onOpenSocial={handleOpenSocialDiscover}
+      />
 
       <LibrarySyncConflictSheet
         isOpen={isReconciliationOpen}

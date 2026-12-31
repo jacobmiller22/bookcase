@@ -29,10 +29,11 @@ import {
 } from '../../domain/social';
 import { ActivityPostCard } from '../components/ActivityPostCard';
 
-type SocialTabId = 'feed' | 'discover' | 'following' | 'requests';
+export type SocialTabId = 'feed' | 'discover' | 'following' | 'requests';
 
 interface SocialViewProps {
   readonly libraryName: string;
+  readonly initialTab?: SocialTabId;
   readonly onBackToLibrary: () => void;
   readonly onOpenSettings?: () => void;
   readonly onOpenProfile?: (handle: string) => void;
@@ -42,6 +43,7 @@ interface SocialViewProps {
 
 export const SocialView: React.FC<SocialViewProps> = ({
   libraryName,
+  initialTab = 'feed',
   onBackToLibrary,
   onOpenSettings,
   onOpenProfile,
@@ -54,7 +56,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
   const postsService = usePostsService();
   const feedState = useFeedState();
 
-  const [activeTab, setActiveTab] = useState<SocialTabId>('feed');
+  const [activeTab, setActiveTab] = useState<SocialTabId>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<
     readonly DiscoverUserSummary[]
@@ -62,6 +64,10 @@ export const SocialView: React.FC<SocialViewProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     if (

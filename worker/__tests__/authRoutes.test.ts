@@ -1,57 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../env';
 import { app } from '../index';
 import { createR2Double } from '../test/r2Double';
-
-const MIGRATION_PATH = resolve(process.cwd(), 'migrations/0001_initial_online_mode.sql');
-const migrationSql = readFileSync(MIGRATION_PATH, 'utf8');
-
-function createSqliteD1(): D1Database {
-  const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec('PRAGMA foreign_keys = ON;');
-  sqlite.exec(migrationSql);
-
-  return {
-    prepare(query: string) {
-      let boundParams: unknown[] = [];
-      const stmt = {
-        bind(...values: unknown[]) {
-          boundParams = values;
-          return stmt;
-        },
-        async first<T = Record<string, unknown>>() {
-          const compiled = sqlite.prepare(query);
-          const row = compiled.get(...(boundParams as never[])) as T | undefined;
-          return row ?? null;
-        },
-        async all<T = Record<string, unknown>>() {
-          const compiled = sqlite.prepare(query);
-          const results = compiled.all(...(boundParams as never[])) as T[];
-          return { results, success: true, meta: { changes: 0 } };
-        },
-        async run() {
-          const compiled = sqlite.prepare(query);
-          const info = compiled.run(...(boundParams as never[]));
-          return {
-            success: true,
-            meta: { changes: Number(info.changes ?? 0) },
-          };
-        },
-      };
-      return stmt as unknown as D1PreparedStatement;
-    },
-    async batch(statements: D1PreparedStatement[]) {
-      const results = [];
-      for (const stmt of statements) {
-        results.push(await stmt.run());
-      }
-      return results;
-    },
-  } as unknown as D1Database;
-}
+import { createTestSqliteD1 } from '../test/sqliteD1';
 
 function createKvDouble(): KVNamespace {
   const store = new Map<string, string>();
@@ -72,7 +23,7 @@ function createKvDouble(): KVNamespace {
 
 function createTestEnv(overrides?: Partial<Env>): Env {
   return {
-    DB: createSqliteD1(),
+    DB: createTestSqliteD1().db,
     KV: createKvDouble(),
     COVERS: createR2Double(),
     COVERS_BASE_URL: 'https://covers.bookcase.jacobmiller22.com',

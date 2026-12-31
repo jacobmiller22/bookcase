@@ -576,6 +576,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                   </div>
 
+                  <p className="type-caption text-[var(--theme-text-secondary)]">
+                    {editVisibility === 'private'
+                      ? 'Discoverable by @handle, but only approved followers can see your shelves and activity.'
+                      : 'Discoverable by @handle with public shelves.'}
+                  </p>
+
                   {auth.user.visibility === 'private' &&
                     editVisibility === 'public' && (
                       <label className="theme-card type-caption flex cursor-pointer items-center gap-2 px-3 py-2 font-medium text-[var(--theme-text-primary)]">

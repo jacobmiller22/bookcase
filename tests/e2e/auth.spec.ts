@@ -37,11 +37,25 @@ test.describe('Online Mode Auth & Onboarding', () => {
     // Sign in as un-onboarded preview persona
     await page.getByTestId('auth-dev-login-new_reader').click();
     await expect(page.getByTestId('onboarding-sheet')).toBeVisible();
+    await expect(
+      page.getByTestId('onboarding-visibility-private'),
+    ).toContainText(
+      'Discoverable by @handle, but only approved followers can see your shelves and activity.',
+    );
 
     await page.getByTestId('onboarding-handle-input').fill(handle);
     await page.getByTestId('onboarding-display-name-input').fill('E2E Reader');
     await page.getByTestId('onboarding-visibility-private').click();
     await page.getByTestId('onboarding-submit-button').click();
+
+    await expect(page.getByTestId('onboarding-post-setup-step')).toBeVisible();
+    await expect(page.getByTestId('onboarding-share-shelf-card')).toContainText(
+      `@${handle}`,
+    );
+    await expect(
+      page.getByTestId('onboarding-find-readers-section'),
+    ).toBeVisible();
+    await page.getByTestId('onboarding-done-button').click();
 
     await expect(page.getByTestId('onboarding-sheet')).toBeHidden();
     await expect(page.getByTestId('settings-profile-card')).toBeVisible();
