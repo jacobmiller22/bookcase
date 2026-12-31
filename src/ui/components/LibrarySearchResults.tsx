@@ -6,6 +6,7 @@ import { formatBookLocation } from '../../domain/libraryOperations';
 import type { BookLocationSummary, CatalogBook } from '../../domain/models';
 import { BookCover } from './BookCover';
 import { BottomSheet } from './BottomSheet';
+import { useOnlineStatus } from '../utils/useOnlineStatus';
 
 interface LibrarySearchResultsProps {
   query: string;
@@ -24,6 +25,17 @@ interface LibrarySearchResultsProps {
 }
 
 const MIN_CATALOG_QUERY_LENGTH = 3;
+const OFFLINE_CATALOG_MESSAGE = 'Offline — online catalog search unavailable';
+
+function formatCatalogError(message: string, isOnline: boolean): string {
+  if (
+    !isOnline ||
+    /failed to fetch|load failed|networkerror|network request failed/i.test(message)
+  ) {
+    return OFFLINE_CATALOG_MESSAGE;
+  }
+  return message;
+}
 
 export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
   query,
@@ -36,6 +48,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
   useLibrary();
   const libraryService = useLibraryService();
   const defaultCaseName = libraryService.getDefaultCaseName();
+  const isOnline = useOnlineStatus();
 
   const [catalogItems, setCatalogItems] = useState<readonly CatalogSearchItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -66,12 +79,16 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
           setCatalogError(null);
         } else {
           setCatalogItems([]);
-          setCatalogError(res.message);
+          setCatalogError(formatCatalogError(res.message, isOnline));
         }
-      } catch {
+      } catch (err) {
         if (!controller.signal.aborted) {
           setCatalogItems([]);
-          setCatalogError('Unable to reach online book catalogs.');
+          setCatalogError(
+            !isOnline || err instanceof TypeError
+              ? OFFLINE_CATALOG_MESSAGE
+              : 'Unable to reach online book catalogs.',
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -84,7 +101,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, isQueryTooShortForCatalog, libraryService]);
+  }, [query, isQueryTooShortForCatalog, libraryService, isOnline]);
 
   const handleQuickIngestUnorganized = (
     catalogBook: CatalogBook,
@@ -177,6 +194,7 @@ export const LibrarySearchResults: React.FC<LibrarySearchResultsProps> = ({
 
             {catalogError && !catalogLoading && (
               <div
+                role="status"
                 className="theme-card type-caption flex items-start gap-2 border-[var(--theme-accent-primary)]/50 p-3 text-[var(--theme-accent-primary)]"
                 data-testid="catalog-error"
               >

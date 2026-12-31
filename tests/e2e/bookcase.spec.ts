@@ -2649,4 +2649,80 @@ test.describe('Theme Switching E2E', () => {
     await navigateViaSidebar(page, 'sidebar-nav-library');
     await expect(page.getByTestId('library-shelf-view')).toBeVisible();
   });
+
+  test('enforces left-to-right header Tab order, modal focus trapping/restoration, and offline resilience UX', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/');
+
+    // 1. Header Tab order: top-left sidebar toggle comes before top-right + button
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('sidebar-toggle-button')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('header-add-button')).toBeFocused();
+
+    // 2. QuickAddSheet (BottomSheet) traps Tab/Shift+Tab and restores focus to + on Escape
+    await page.keyboard.press('Enter');
+    const quickAddSheet = page.getByTestId('quick-add-sheet');
+    await expect(quickAddSheet).toBeVisible();
+    await expect(
+      quickAddSheet.evaluate((el) => el.contains(document.activeElement)),
+    ).resolves.toBe(true);
+
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press('Tab');
+      await expect(
+        quickAddSheet.evaluate((el) => el.contains(document.activeElement)),
+      ).resolves.toBe(true);
+    }
+    await page.keyboard.press('Shift+Tab');
+    await expect(
+      quickAddSheet.evaluate((el) => el.contains(document.activeElement)),
+    ).resolves.toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect(quickAddSheet).toHaveCount(0);
+    await expect(page.getByTestId('header-add-button')).toBeFocused();
+
+    // 3. AppSidebar traps Tab/Shift+Tab and restores focus to sidebar-toggle-button on Escape
+    await page.getByTestId('sidebar-toggle-button').focus();
+    await page.keyboard.press('Enter');
+    const sidebar = page.getByTestId('app-sidebar');
+    await expect(sidebar).toHaveAttribute('data-state', 'open');
+    await expect(
+      sidebar.evaluate((el) => el.contains(document.activeElement)),
+    ).resolves.toBe(true);
+
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press('Tab');
+      await expect(
+        sidebar.evaluate((el) => el.contains(document.activeElement)),
+      ).resolves.toBe(true);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(sidebar).toHaveAttribute('data-state', 'closed');
+    await expect(page.getByTestId('sidebar-toggle-button')).toBeFocused();
+
+    // 4. Offline indicator pill + friendly offline catalog search error
+    await expect(page.getByTestId('offline-indicator')).toHaveCount(0);
+    await context.setOffline(true);
+    try {
+      await expect(page.getByTestId('offline-indicator')).toBeVisible();
+      await expect(page.getByTestId('offline-indicator')).toContainText('Offline');
+
+      await page.getByTestId('search-input').fill('Dune');
+      const catalogError = page.getByTestId('catalog-error');
+      await expect(catalogError).toBeVisible();
+      await expect(catalogError).toContainText(
+        'Offline — online catalog search unavailable',
+      );
+      await expect(catalogError).not.toContainText('Failed to fetch');
+    } finally {
+      await context.setOffline(false);
+    }
+
+    await expect(page.getByTestId('offline-indicator')).toHaveCount(0);
+  });
 });

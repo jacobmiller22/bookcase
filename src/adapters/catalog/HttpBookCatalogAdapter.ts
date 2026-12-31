@@ -7,6 +7,29 @@ import type {
 import { createCombinedSignal } from './catalogUtils';
 
 const DEFAULT_TIMEOUT_MS = 10000;
+export const OFFLINE_CATALOG_ERROR_MESSAGE =
+  'Offline — online catalog search unavailable';
+
+function isNetworkOrOfflineError(
+  error: unknown,
+  isOnline: () => boolean,
+): boolean {
+  if (!isOnline()) {
+    return true;
+  }
+  if (error instanceof TypeError) {
+    return true;
+  }
+  if (
+    error instanceof Error &&
+    /failed to fetch|load failed|networkerror|network request failed/i.test(
+      error.message,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
 
 interface ApiSuccessEnvelope<T> {
   readonly data: T;
@@ -23,15 +46,20 @@ export class HttpBookCatalogAdapter implements BookCatalogPort {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly isOnline: () => boolean;
 
   constructor(options?: {
     baseUrl?: string;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
+    isOnline?: () => boolean;
   }) {
     this.baseUrl = options?.baseUrl ?? '';
     this.fetchImpl = options?.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.isOnline =
+      options?.isOnline ??
+      (() => (typeof navigator !== 'undefined' ? navigator.onLine !== false : true));
   }
 
   async lookupByIsbn(
@@ -73,10 +101,22 @@ export class HttpBookCatalogAdapter implements BookCatalogPort {
 
       return data;
     } catch (error) {
+      if (!this.isOnline()) {
+        return {
+          status: 'offline_or_error',
+          message: OFFLINE_CATALOG_ERROR_MESSAGE,
+        };
+      }
       if (combined.didTimeout()) {
         return {
           status: 'offline_or_error',
           message: `Book catalog request timed out after ${this.timeoutMs}ms`,
+        };
+      }
+      if (isNetworkOrOfflineError(error, this.isOnline)) {
+        return {
+          status: 'offline_or_error',
+          message: OFFLINE_CATALOG_ERROR_MESSAGE,
         };
       }
       return {
@@ -143,10 +183,22 @@ export class HttpBookCatalogAdapter implements BookCatalogPort {
 
       return data;
     } catch (error) {
+      if (!this.isOnline()) {
+        return {
+          status: 'offline_or_error',
+          message: OFFLINE_CATALOG_ERROR_MESSAGE,
+        };
+      }
       if (combined.didTimeout()) {
         return {
           status: 'offline_or_error',
           message: `Book catalog request timed out after ${this.timeoutMs}ms`,
+        };
+      }
+      if (isNetworkOrOfflineError(error, this.isOnline)) {
+        return {
+          status: 'offline_or_error',
+          message: OFFLINE_CATALOG_ERROR_MESSAGE,
         };
       }
       return {

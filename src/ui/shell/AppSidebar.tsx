@@ -18,6 +18,7 @@ import { getThemeVisuals } from '../themes/themeVisuals';
 import type { AppViewId } from './navigation';
 import { getSidebarWidthPx } from './useSidebarSwipeGesture';
 import { useBodyScrollLock } from '../utils/bodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 
 interface AppSidebarProps {
   isOpen: boolean;
@@ -53,10 +54,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const isRpgCursor = themeVisuals.sidebarMarker === 'rpg-cursor';
 
   const [dragOffsetX, setDragOffsetX] = useState<number | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const latestDragOffsetRef = useRef<number | null>(null);
 
   useBodyScrollLock(isOpen);
+  useFocusTrap(isOpen, sidebarRef);
 
   useEffect(() => {
     if (!isOpen) {
@@ -176,7 +179,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       />
 
       <aside
+        ref={sidebarRef}
         id="app-sidebar"
+        tabIndex={-1}
         role="dialog"
         aria-modal={isOpen ? true : undefined}
         aria-label="Navigation sidebar"
@@ -191,7 +196,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           transitionTimingFunction: 'var(--ios-drawer-ease)',
           ...(drawerTransform ? { transform: drawerTransform } : {}),
         }}
-        className={`relative flex h-full w-[var(--sidebar-width)] flex-col border-r border-[var(--theme-border-subtle)] bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)] shadow-[var(--theme-shadow-panel)] ${
+        className={`relative flex h-full w-[var(--sidebar-width)] flex-col border-r border-[var(--theme-border-subtle)] bg-[var(--theme-bg-canvas)] text-[var(--theme-text-primary)] shadow-[var(--theme-shadow-panel)] focus:outline-none ${
           isDragging ? '' : 'transition-transform duration-300'
         } ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >

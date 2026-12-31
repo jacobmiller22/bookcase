@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { Minus, X } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/bodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 
 interface BottomSheetProps {
   isOpen: boolean;
@@ -56,6 +57,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useBodyScrollLock(isOpen);
+  useFocusTrap(isOpen, dialogRef);
 
   useEffect(() => {
     if (!isOpen || !dismissible) return;
@@ -161,7 +163,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   return (
     <div
       ref={dialogRef}
-      className="fixed inset-0 z-50 flex items-end justify-center overscroll-none"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex items-end justify-center overscroll-none focus:outline-none"
       onClick={(e) => {
         if (dismissible && e.target === e.currentTarget) {
           onClose();

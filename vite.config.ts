@@ -110,6 +110,20 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: /^https:\/\/covers\.openlibrary\.org\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'bookcase-openlibrary-covers-v1',
+                expiration: {
+                  maxEntries: 300,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /^\/api\/.*/i,
               handler: 'NetworkOnly',
             },

@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   Plus,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -42,6 +43,7 @@ import {
   getSidebarWidthPx,
   useSwipeToOpenSidebar,
 } from './shell/useSidebarSwipeGesture';
+import { useOnlineStatus } from './utils/useOnlineStatus';
 import { FeedbackView } from './views/FeedbackView';
 import { PublicProfileView } from './views/PublicProfileView';
 import { SettingsView } from './views/SettingsView';
@@ -67,6 +69,7 @@ export const App: React.FC = () => {
   const themeId = useThemeId();
   const themeVisuals = getThemeVisuals(themeId);
   const defaultCaseName = libraryService.getDefaultCaseName();
+  const isOnline = useOnlineStatus();
 
   const [activeView, setActiveView] = useState<AppViewId>(() =>
     parseProfileHandleFromPath(window.location.pathname) ? 'social' : 'library',
@@ -375,40 +378,6 @@ export const App: React.FC = () => {
     >
       <ThemeAmbientLayer />
 
-      <header
-        className="fixed inset-x-0 top-0 z-30 mx-auto w-full max-w-lg border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)]"
-        style={{ paddingTop: 'env(safe-area-inset-top)' }}
-      >
-        <div className="flex h-14 items-center justify-between px-2.5">
-          <div className="h-11 w-11 shrink-0" aria-hidden="true" />
-          <h1
-            className="type-heading min-w-0 flex-1 truncate px-2 text-center text-[var(--theme-text-primary)]"
-            data-testid="library-title"
-          >
-          {profileHandle
-            ? `@${profileHandle}`
-            : activeView === 'scan'
-              ? 'Scan'
-              : activeView === 'social'
-                ? 'Social'
-                : activeView === 'settings'
-                  ? 'Settings'
-                  : activeView === 'feedback'
-                    ? 'Feedback'
-                    : library.name}
-          </h1>
-          <button
-            type="button"
-            onClick={() => setQuickAddOpen(true)}
-            aria-label="Add"
-            data-testid="header-add-button"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-accent-primary)] transition-all hover:bg-white/[0.08] active:scale-95 active:bg-white/[0.12]"
-          >
-            <Plus className="h-5 w-5" strokeWidth={2.1} />
-          </button>
-        </div>
-      </header>
-
       <div
         className="pointer-events-none fixed inset-x-0 top-0 z-[45] mx-auto w-full max-w-lg"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
@@ -440,6 +409,51 @@ export const App: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <header
+        className="fixed inset-x-0 top-0 z-30 mx-auto w-full max-w-lg border-b border-[var(--theme-border-subtle)] bg-[var(--theme-bg-panel-muted)]"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
+        <div className="flex h-14 items-center justify-between px-2.5">
+          <div className="h-11 w-11 shrink-0" aria-hidden="true" />
+          <h1
+            className="type-heading min-w-0 flex-1 truncate px-2 text-center text-[var(--theme-text-primary)]"
+            data-testid="library-title"
+          >
+          {profileHandle
+            ? `@${profileHandle}`
+            : activeView === 'scan'
+              ? 'Scan'
+              : activeView === 'social'
+                ? 'Social'
+                : activeView === 'settings'
+                  ? 'Settings'
+                  : activeView === 'feedback'
+                    ? 'Feedback'
+                    : library.name}
+          </h1>
+          {!isOnline && (
+            <span
+              role="status"
+              aria-live="polite"
+              data-testid="offline-indicator"
+              className="type-badge mr-1 inline-flex shrink-0 items-center gap-1 rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-strong)] bg-[var(--theme-bg-elevated)] px-2 py-0.5 text-[var(--theme-accent-primary)]"
+            >
+              <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Offline</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setQuickAddOpen(true)}
+            aria-label="Add"
+            data-testid="header-add-button"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--theme-radius-button)] text-[var(--theme-accent-primary)] transition-all hover:bg-white/[0.08] active:scale-95 active:bg-white/[0.12]"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2.1} />
+          </button>
+        </div>
+      </header>
 
       <main
         {...swipeToOpenHandlers}

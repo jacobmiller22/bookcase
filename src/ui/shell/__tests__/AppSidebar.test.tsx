@@ -287,4 +287,48 @@ describe('AppSidebar', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('moves focus inside on open, traps Tab/Shift+Tab, and restores focus to trigger on close', () => {
+    const library = createTestLibrary();
+    const container = createTestContainer(library);
+
+    function SidebarTriggerHarness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <AppProvider container={container}>
+          <button type="button" data-testid="sidebar-trigger">
+            Toggle
+          </button>
+          <AppSidebar
+            isOpen={isOpen}
+            activeView="library"
+            onClose={vi.fn()}
+            onNavigateLibrary={vi.fn()}
+            onNavigateScan={vi.fn()}
+            onNavigateSocial={vi.fn()}
+            onNavigateSettings={vi.fn()}
+            onNavigateFeedback={vi.fn()}
+          />
+        </AppProvider>
+      );
+    }
+
+    const { rerender } = render(<SidebarTriggerHarness isOpen={false} />);
+    const trigger = screen.getByTestId('sidebar-trigger');
+    trigger.focus();
+
+    rerender(<SidebarTriggerHarness isOpen={true} />);
+
+    const firstNav = screen.getByTestId('sidebar-nav-library');
+    const lastNav = screen.getByTestId('sidebar-nav-feedback');
+    expect(document.activeElement).toBe(firstNav);
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(lastNav);
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: false });
+    expect(document.activeElement).toBe(firstNav);
+
+    rerender(<SidebarTriggerHarness isOpen={false} />);
+    expect(document.activeElement).toBe(trigger);
+  });
 });

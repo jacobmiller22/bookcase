@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HttpBookCatalogAdapter } from '../catalog/HttpBookCatalogAdapter';
+import {
+  HttpBookCatalogAdapter,
+  OFFLINE_CATALOG_ERROR_MESSAGE,
+} from '../catalog/HttpBookCatalogAdapter';
 
 describe('HttpBookCatalogAdapter', () => {
   it('fetches ISBN lookup from /api/catalog/isbn/:isbn13 with credentials: omit', async () => {
@@ -57,13 +60,26 @@ describe('HttpBookCatalogAdapter', () => {
 
     const adapterNetErr = new HttpBookCatalogAdapter({
       fetchImpl: async () => {
-        throw new Error('Failed to fetch');
+        throw new TypeError('Failed to fetch');
       },
+      isOnline: () => true,
     });
     const resNet = await adapterNetErr.searchByTitle('dune');
     expect(resNet).toEqual({
       status: 'offline_or_error',
-      message: 'Failed to fetch',
+      message: OFFLINE_CATALOG_ERROR_MESSAGE,
+    });
+
+    const adapterSafariErr = new HttpBookCatalogAdapter({
+      fetchImpl: async () => {
+        throw new TypeError('Load failed');
+      },
+      isOnline: () => false,
+    });
+    const resLookupOffline = await adapterSafariErr.lookupByIsbn('9780441172719');
+    expect(resLookupOffline).toEqual({
+      status: 'offline_or_error',
+      message: OFFLINE_CATALOG_ERROR_MESSAGE,
     });
   });
 

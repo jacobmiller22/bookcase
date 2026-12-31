@@ -259,4 +259,45 @@ describe('BottomSheet', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('moves focus inside on open, traps Tab/Shift+Tab, and restores focus to trigger on close', () => {
+    function SheetTriggerHarness({ isOpen }: { isOpen: boolean }) {
+      return (
+        <div>
+          <button type="button" data-testid="sheet-trigger">
+            Open Sheet
+          </button>
+          <BottomSheet
+            isOpen={isOpen}
+            onClose={vi.fn()}
+            title="Focus Trap Sheet"
+            testId="trap-sheet"
+          >
+            <button type="button" data-testid="sheet-action">
+              Action
+            </button>
+          </BottomSheet>
+        </div>
+      );
+    }
+
+    const { rerender } = render(<SheetTriggerHarness isOpen={false} />);
+    const trigger = screen.getByTestId('sheet-trigger');
+    trigger.focus();
+
+    rerender(<SheetTriggerHarness isOpen={true} />);
+
+    const closeBtn = screen.getByTestId('trap-sheet-close');
+    const actionBtn = screen.getByTestId('sheet-action');
+    expect(document.activeElement).toBe(closeBtn);
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(actionBtn);
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: false });
+    expect(document.activeElement).toBe(closeBtn);
+
+    rerender(<SheetTriggerHarness isOpen={false} />);
+    expect(document.activeElement).toBe(trigger);
+  });
 });
