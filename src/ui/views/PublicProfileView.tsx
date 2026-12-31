@@ -14,7 +14,13 @@ import {
   usePostsService,
   useSocialService,
 } from '../../composition/AppContext';
-import type { ActivityPost } from '../../domain/posts';
+import type { LibraryBook } from '../../domain/models';
+import {
+  applyOptimisticReactionToggle,
+  buildBookFromPostSnapshot,
+  type ActivityPost,
+  type ReactionKind,
+} from '../../domain/posts';
 import {
   buildProfilePath,
   type RemoteUserLibrary,
@@ -56,6 +62,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   const [isFollowBusy, setIsFollowBusy] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [selectedPostBook, setSelectedPostBook] = useState<LibraryBook | null>(
+    null,
+  );
 
   const loadProfileAndLibrary = useCallback(
     async (signal?: AbortSignal) => {
@@ -162,6 +171,59 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       remoteLibrary.library.books.find((b) => b.id === selectedBookId) ?? null
     );
   }, [remoteLibrary, selectedBookId]);
+
+  const handleOpenPostBook = (post: ActivityPost) => {
+    const books = remoteLibrary?.library?.books ?? [];
+    const matched =
+      (post.libraryBookId
+        ? books.find((b) => b.id === post.libraryBookId)
+        : undefined) ??
+      (post.book.isbn13
+        ? books.find((b) => b.isbn13 === post.book.isbn13)
+        : undefined) ??
+      null;
+
+    if (matched) {
+      setSelectedBookId(matched.id);
+      setSelectedPostBook(null);
+    } else {
+      setSelectedBookId(null);
+      setSelectedPostBook(buildBookFromPostSnapshot(post));
+    }
+  };
+
+  const handleTogglePostReaction = async (
+    postId: string,
+    reaction: ReactionKind,
+    currentlyReacted: boolean,
+  ) => {
+    const previousPosts = userPosts;
+    setUserPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              reactions: applyOptimisticReactionToggle(p.reactions, reaction),
+            }
+          : p,
+      ),
+    );
+    try {
+      const serverReactions = await postsService.toggleReaction(
+        postId,
+        reaction,
+        currentlyReacted,
+      );
+      setUserPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, reactions: serverReactions } : p,
+        ),
+      );
+    } catch (err) {
+      setUserPosts(previousPosts);
+      throw err;
+    }
+  };
 
   if (isLoading) {
     return (
@@ -482,6 +544,63 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                         (auth.status === 'signed_in' &&
                           auth.user.id === post.author.id)
                       }
+                      viewerUserId={
+                        auth.status === 'signed_in' ? auth.user.id : null
+                      }
+                      onOpenBook={handleOpenPostBook}
+                      onRequireAuth={onOpenSettings}
+                      onToggleReaction={handleTogglePostReaction}
+                      onLoadComments={(postId) =>
+                        postsService.listComments(postId)
+                      }
+                      onAddComment={async (postId, input) => {
+                        const res = await postsService.addComment(postId, input);
+                        setUserPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === postId
+                              ? { ...p, commentCount: res.commentCount }
+                              : p,
+                          ),
+                        );
+                        return res;
+                      }}
+                      onDeleteComment={async (postId, commentId) => {
+                        const res = await postsService.deleteComment(
+                          postId,
+                          commentId,
+                        );
+                        setUserPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === postId
+                              ? {
+                                  ...p,
+                                  commentCount: res.commentCount,
+                                  topComment: res.topComment,
+                                }
+                              : p,
+                          ),
+                        );
+                        return res;
+                      }}
+                      onToggleCommentLike={async (
+                        postId,
+                        commentId,
+                        currentlyLiked,
+                      ) => {
+                        const res = await postsService.toggleCommentLike(
+                          postId,
+                          commentId,
+                          currentlyLiked,
+                        );
+                        setUserPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === postId
+                              ? { ...p, topComment: res.topComment }
+                              : p,
+                          ),
+                        );
+                        return res;
+                      }}
                       onUpdate={
                         profile.relationship === 'self'
                           ? async (postId, input) => {
@@ -549,9 +668,12 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           )}
 
           <FriendBookDetailSheet
-            book={selectedBook}
-            library={remoteLibrary?.library ?? null}
-            onClose={() => setSelectedBookId(null)}
+            book={selectedBook ?? selectedPostBook}
+            library={selectedBook ? (remoteLibrary?.library ?? null) : null}
+            onClose={() => {
+              setSelectedBookId(null);
+              setSelectedPostBook(null);
+            }}
           />
         </div>
       )}

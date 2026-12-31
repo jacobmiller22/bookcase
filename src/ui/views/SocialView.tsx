@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   BookOpenCheck,
@@ -19,15 +19,22 @@ import {
 import {
   useAuth,
   useFeedState,
+  useLibraryService,
   usePostsService,
   useSocialInbox,
   useSocialService,
 } from '../../composition/AppContext';
+import type { Library, LibraryBook } from '../../domain/models';
+import {
+  buildBookFromPostSnapshot,
+  type ActivityPost,
+} from '../../domain/posts';
 import {
   buildProfilePath,
   type DiscoverUserSummary,
 } from '../../domain/social';
 import { ActivityPostCard } from '../components/ActivityPostCard';
+import { FriendBookDetailSheet } from '../components/FriendBookDetailSheet';
 
 export type SocialTabId = 'feed' | 'discover' | 'following' | 'requests';
 
@@ -51,6 +58,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
   onShowToast,
 }) => {
   const auth = useAuth();
+  const libraryService = useLibraryService();
   const socialService = useSocialService();
   const inbox = useSocialInbox();
   const postsService = usePostsService();
@@ -64,6 +72,12 @@ export const SocialView: React.FC<SocialViewProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
+  const [selectedPostBook, setSelectedPostBook] = useState<{
+    readonly book: LibraryBook;
+    readonly library: Library | null;
+  } | null>(null);
+  const libraryCacheRef = useRef<Map<string, Library | null>>(new Map());
+  const bookRequestIdRef = useRef(0);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -263,6 +277,68 @@ export const SocialView: React.FC<SocialViewProps> = ({
     );
   };
 
+  const findBookInLibrary = (
+    lib: Library | null | undefined,
+    post: ActivityPost,
+  ): LibraryBook | null => {
+    if (!lib) return null;
+    return (
+      (post.libraryBookId
+        ? lib.books.find((b) => b.id === post.libraryBookId)
+        : undefined) ??
+      (post.book.isbn13
+        ? lib.books.find((b) => b.isbn13 === post.book.isbn13)
+        : undefined) ??
+      null
+    );
+  };
+
+  const handleOpenPostBook = (post: ActivityPost) => {
+    const snapshotBook = buildBookFromPostSnapshot(post);
+    const isSelf =
+      post.author.relationship === 'self' ||
+      (auth.status === 'signed_in' && auth.user.id === post.author.id);
+
+    if (isSelf) {
+      const localLib =
+        typeof libraryService?.getLibrary === 'function'
+          ? libraryService.getLibrary()
+          : null;
+      const matched = findBookInLibrary(localLib, post);
+      setSelectedPostBook({
+        book: matched ?? snapshotBook,
+        library: matched ? localLib : null,
+      });
+      return;
+    }
+
+    if (libraryCacheRef.current.has(post.author.handle)) {
+      const cachedLib = libraryCacheRef.current.get(post.author.handle) ?? null;
+      const matched = findBookInLibrary(cachedLib, post);
+      setSelectedPostBook({
+        book: matched ?? snapshotBook,
+        library: matched ? cachedLib : null,
+      });
+      return;
+    }
+
+    const requestId = ++bookRequestIdRef.current;
+    setSelectedPostBook({ book: snapshotBook, library: null });
+
+    void socialService
+      .getUserLibrary(post.author.handle)
+      .then((remote) => {
+        libraryCacheRef.current.set(post.author.handle, remote.library);
+        if (bookRequestIdRef.current !== requestId) return;
+        const matched = findBookInLibrary(remote.library, post);
+        if (matched) {
+          setSelectedPostBook({ book: matched, library: remote.library });
+        }
+      })
+      .catch(() => {
+        // Snapshot book is already displayed; ignore enrichment errors.
+      });
+  };
   return (
     <div
       className="flex min-h-full flex-col bg-[var(--theme-bg-canvas)] px-4 py-4 text-[var(--theme-text-primary)]"
@@ -474,7 +550,37 @@ export const SocialView: React.FC<SocialViewProps> = ({
                         post.author.relationship === 'self' ||
                         post.author.id === auth.user.id
                       }
+                      viewerUserId={auth.user.id}
                       onOpenProfile={onOpenProfile}
+                      onOpenBook={handleOpenPostBook}
+                      onRequireAuth={onOpenSettings}
+                      onToggleReaction={(postId, reaction, currentlyReacted) =>
+                        postsService.toggleReaction(
+                          postId,
+                          reaction,
+                          currentlyReacted,
+                        )
+                      }
+                      onLoadComments={(postId) =>
+                        postsService.listComments(postId)
+                      }
+                      onAddComment={(postId, input) =>
+                        postsService.addComment(postId, input)
+                      }
+                      onDeleteComment={(postId, commentId) =>
+                        postsService.deleteComment(postId, commentId)
+                      }
+                      onToggleCommentLike={(
+                        postId,
+                        commentId,
+                        currentlyLiked,
+                      ) =>
+                        postsService.toggleCommentLike(
+                          postId,
+                          commentId,
+                          currentlyLiked,
+                        )
+                      }
                       onUpdate={(postId, input) =>
                         postsService.updatePost(postId, input)
                       }
@@ -887,6 +993,15 @@ export const SocialView: React.FC<SocialViewProps> = ({
           </section>
         </div>
       )}
+
+      <FriendBookDetailSheet
+        book={selectedPostBook?.book ?? null}
+        library={selectedPostBook?.library ?? null}
+        onClose={() => {
+          bookRequestIdRef.current += 1;
+          setSelectedPostBook(null);
+        }}
+      />
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import type { ValidationResult } from './auth';
 import type { LibraryBook, ReadingProgress, ReadingState, ReadingStatus } from './models';
+import { computeProgressPercentage } from './reading';
 import type { UserSummary } from './social';
 
 export const POST_TYPES = [
@@ -15,7 +16,90 @@ export const POST_VISIBILITIES = ['inherit', 'followers', 'private'] as const;
 export type PostVisibility = (typeof POST_VISIBILITIES)[number];
 
 export const POST_NOTE_MAX_LENGTH = 500;
+export const POST_COMMENT_MAX_LENGTH = 500;
 export const SESSION_COALESCE_WINDOW_MS = 900_000;
+
+export const REACTION_KINDS = ['heart', 'fire', 'clap', 'mindblown', 'book'] as const;
+export type ReactionKind = (typeof REACTION_KINDS)[number];
+
+export const REACTION_META: Record<
+  ReactionKind,
+  { readonly emoji: string; readonly label: string }
+> = {
+  heart: { emoji: '❤️', label: 'Like' },
+  fire: { emoji: '🔥', label: 'On fire' },
+  clap: { emoji: '👏', label: 'Bravo' },
+  mindblown: { emoji: '🤯', label: 'Mind blown' },
+  book: { emoji: '📖', label: 'Great read' },
+};
+
+export function isReactionKind(value: unknown): value is ReactionKind {
+  return typeof value === 'string' && (REACTION_KINDS as readonly string[]).includes(value);
+}
+
+export interface PostReactionSummary {
+  readonly reaction: ReactionKind;
+  readonly count: number;
+  readonly viewerReacted: boolean;
+}
+
+export interface PostCommentAuthor {
+  readonly id: string;
+  readonly handle: string;
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
+}
+
+export interface PostComment {
+  readonly id: string;
+  readonly postId: string;
+  readonly parentCommentId: string | null;
+  readonly author: PostCommentAuthor;
+  readonly body: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly likeCount: number;
+  readonly viewerLiked: boolean;
+}
+
+export interface CreateCommentInput {
+  readonly body: string;
+  readonly parentCommentId?: string | null;
+}
+
+export interface CreateCommentResult {
+  readonly comment: PostComment;
+  readonly commentCount: number;
+}
+
+export interface DeleteCommentResult {
+  readonly commentCount: number;
+  readonly topComment: PostComment | null;
+}
+
+export interface CommentLikeMutationResult {
+  readonly commentId: string;
+  readonly likeCount: number;
+  readonly viewerLiked: boolean;
+  readonly topComment: PostComment | null;
+}
+
+export interface CommentReplyTarget {
+  readonly commentId: string;
+  readonly authorHandle: string;
+  readonly authorDisplayName: string;
+  readonly bodySnippet: string;
+}
+
+export interface ThreadReplyItem {
+  readonly comment: PostComment;
+  readonly replyTo: CommentReplyTarget | null;
+}
+
+export interface CommentThread {
+  readonly root: PostComment;
+  readonly replies: readonly ThreadReplyItem[];
+}
 
 export interface PostBookSnapshot {
   readonly title: string;
@@ -80,6 +164,9 @@ export interface ActivityPost {
   readonly clientSessionKey: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly reactions: readonly PostReactionSummary[];
+  readonly commentCount: number;
+  readonly topComment: PostComment | null;
 }
 
 export interface FeedPage {
@@ -131,6 +218,268 @@ export function validatePostNote(raw: string | null | undefined): ValidationResu
     };
   }
   return { ok: true, value: trimmed };
+}
+
+export function validatePostCommentBody(
+  raw: string | null | undefined,
+): ValidationResult<string> {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Comment cannot be empty.' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: false, error: 'Comment cannot be empty.' };
+  }
+  if (trimmed.length > POST_COMMENT_MAX_LENGTH) {
+    return {
+      ok: false,
+      error: `Comment must be at most ${POST_COMMENT_MAX_LENGTH} characters.`,
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+export function applyOptimisticReactionToggle(
+  reactions: readonly PostReactionSummary[],
+  reaction: ReactionKind,
+): readonly PostReactionSummary[] {
+  const existing = reactions.find((r) => r.reaction === reaction);
+  let next: PostReactionSummary[];
+
+  if (existing) {
+    if (existing.viewerReacted) {
+      next = reactions
+        .map((r) =>
+          r.reaction === reaction
+            ? { ...r, count: r.count - 1, viewerReacted: false }
+            : r,
+        )
+        .filter((r) => r.count > 0);
+    } else {
+      next = reactions.map((r) =>
+        r.reaction === reaction
+          ? { ...r, count: r.count + 1, viewerReacted: true }
+          : r,
+      );
+    }
+  } else {
+    next = [...reactions, { reaction, count: 1, viewerReacted: true }];
+  }
+
+  return [...next].sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return REACTION_KINDS.indexOf(a.reaction) - REACTION_KINDS.indexOf(b.reaction);
+  });
+}
+
+export function groupCommentsIntoThreads(
+  comments: readonly PostComment[],
+): readonly CommentThread[] {
+  const byId = new Map<string, PostComment>();
+  for (const comment of comments) {
+    byId.set(comment.id, comment);
+  }
+
+  const resolveRootId = (comment: PostComment): string => {
+    let current = comment;
+    const visited = new Set<string>([current.id]);
+    while (current.parentCommentId !== null) {
+      const parent = byId.get(current.parentCommentId);
+      if (!parent || visited.has(parent.id)) {
+        break;
+      }
+      visited.add(parent.id);
+      current = parent;
+    }
+    return current.id;
+  };
+
+  const roots: PostComment[] = [];
+  const repliesByRoot = new Map<string, ThreadReplyItem[]>();
+
+  for (const comment of comments) {
+    const rootId = resolveRootId(comment);
+    if (rootId === comment.id) {
+      roots.push(comment);
+      continue;
+    }
+
+    const directParent =
+      comment.parentCommentId !== null
+        ? byId.get(comment.parentCommentId)
+        : undefined;
+    const replyTo: CommentReplyTarget | null =
+      directParent && directParent.id !== rootId
+        ? {
+            commentId: directParent.id,
+            authorHandle: directParent.author.handle,
+            authorDisplayName: directParent.author.displayName,
+            bodySnippet: directParent.body,
+          }
+        : null;
+
+    const list = repliesByRoot.get(rootId) ?? [];
+    list.push({ comment, replyTo });
+    repliesByRoot.set(rootId, list);
+  }
+
+  return roots.map((root) => ({
+    root,
+    replies: repliesByRoot.get(root.id) ?? [],
+  }));
+}
+
+export function collectDescendantCommentIds(
+  comments: readonly PostComment[],
+  targetId: string,
+): ReadonlySet<string> {
+  const childrenByParent = new Map<string, string[]>();
+  for (const comment of comments) {
+    if (comment.parentCommentId !== null) {
+      const children = childrenByParent.get(comment.parentCommentId) ?? [];
+      children.push(comment.id);
+      childrenByParent.set(comment.parentCommentId, children);
+    }
+  }
+
+  const result = new Set<string>([targetId]);
+  const queue: string[] = [targetId];
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    for (const childId of childrenByParent.get(currentId) ?? []) {
+      if (!result.has(childId)) {
+        result.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return result;
+}
+
+export function selectTopLikedComment(
+  comments: readonly PostComment[],
+): PostComment | null {
+  const liked = comments.filter((c) => c.likeCount > 0);
+  if (liked.length === 0) {
+    return null;
+  }
+  const sorted = [...liked].sort((a, b) => {
+    if (b.likeCount !== a.likeCount) {
+      return b.likeCount - a.likeCount;
+    }
+    const aRootRank = a.parentCommentId === null ? 0 : 1;
+    const bRootRank = b.parentCommentId === null ? 0 : 1;
+    if (aRootRank !== bRootRank) {
+      return aRootRank - bRootRank;
+    }
+    const timeCmp = a.createdAt.localeCompare(b.createdAt);
+    if (timeCmp !== 0) {
+      return timeCmp;
+    }
+    return a.id.localeCompare(b.id);
+  });
+  return sorted[0] ?? null;
+}
+
+export interface PostProgressDisplay {
+  readonly percentage: number | null;
+  readonly label: string;
+}
+
+function formatProgressEntry(
+  progress: ReadingProgress,
+  bookPageCount: number | null,
+): PostProgressDisplay {
+  const pct = computeProgressPercentage(progress, bookPageCount);
+  if (progress.unit === 'page') {
+    const total = progress.total ?? bookPageCount;
+    if (total !== null && total > 0 && pct !== null) {
+      return { percentage: pct, label: `${pct}% · p. ${progress.current}/${total}` };
+    }
+    return { percentage: null, label: `p. ${progress.current}` };
+  }
+  return { percentage: progress.value, label: `${progress.value}%` };
+}
+
+export function formatPostProgressLabel(
+  post: Pick<ActivityPost, 'book' | 'payload'>,
+): PostProgressDisplay | null {
+  switch (post.payload.type) {
+    case 'reading_progress':
+      return formatProgressEntry(post.payload.to, post.book.pageCount);
+    case 'book_finished': {
+      const total = post.payload.pageCount ?? post.book.pageCount;
+      return {
+        percentage: 100,
+        label: total !== null && total > 0 ? `100% · p. ${total}/${total}` : '100%',
+      };
+    }
+    case 'book_dnf':
+      return post.payload.atProgress
+        ? formatProgressEntry(post.payload.atProgress, post.book.pageCount)
+        : null;
+    case 'book_started':
+    case 'book_added':
+      return null;
+  }
+}
+
+export function buildBookFromPostSnapshot(post: ActivityPost): LibraryBook {
+  let status: ReadingStatus = 'unread';
+  let progress: ReadingProgress | null = null;
+  let startedAt: string | null = null;
+  let finishedAt: string | null = null;
+
+  switch (post.payload.type) {
+    case 'reading_progress':
+      status = 'reading';
+      progress = post.payload.to;
+      break;
+    case 'book_started':
+      status = 'reading';
+      startedAt = post.createdAt;
+      break;
+    case 'book_finished':
+      status = 'read';
+      startedAt = post.payload.startedAt;
+      finishedAt = post.payload.finishedAt ?? post.createdAt;
+      progress =
+        (post.payload.pageCount ?? post.book.pageCount) !== null
+          ? {
+              unit: 'page',
+              current: (post.payload.pageCount ?? post.book.pageCount)!,
+              total: (post.payload.pageCount ?? post.book.pageCount)!,
+            }
+          : { unit: 'percentage', value: 100 };
+      break;
+    case 'book_dnf':
+      status = 'dnf';
+      progress = post.payload.atProgress;
+      break;
+    case 'book_added':
+      status = 'unread';
+      break;
+  }
+
+  return {
+    id: post.libraryBookId ?? `snapshot-${post.id}`,
+    isbn13: post.book.isbn13,
+    isbn10: null,
+    title: post.book.title,
+    authors: [...post.book.authors],
+    coverUrl: post.book.coverUrl,
+    publishedYear: null,
+    pageCount: post.book.pageCount,
+    placement: null,
+    reading: {
+      status,
+      progress,
+      startedAt,
+      finishedAt,
+      updatedAt: post.updatedAt,
+    },
+    addedAt: post.createdAt,
+  };
 }
 
 export function buildBookSnapshot(

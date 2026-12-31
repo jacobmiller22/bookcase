@@ -106,6 +106,9 @@ function createTestContainer(
             clientSessionKey: null,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
+            reactions: [],
+            commentCount: 0,
+            topComment: null,
           },
         ],
         nextCursor: null,
@@ -230,6 +233,12 @@ describe('PublicProfileView', () => {
       expect(screen.getByTestId('activity-post-card-post-alice-1')).toBeTruthy();
     });
     expect(screen.getByTestId('post-note').textContent).toBe('Re-reading Dune');
+
+    fireEvent.click(screen.getByTestId('post-book-button-post-alice-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('friend-book-detail-sheet')).toBeTruthy();
+    });
+    expect(screen.getByTestId('friend-book-detail-location')).toBeTruthy();
   });
 
   it('renders private lock card when canViewLibrary is false', async () => {

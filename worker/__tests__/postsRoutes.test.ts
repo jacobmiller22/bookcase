@@ -2,9 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Library } from '../../src/domain/models';
 import type {
   ActivityPost,
+  CommentLikeMutationResult,
+  CreateCommentResult,
   CreatePostResult,
   FeedPage,
   PostBookSnapshot,
+  PostComment,
+  PostReactionSummary,
 } from '../../src/domain/posts';
 import { createEmptyTombstones } from '../../src/domain/sync';
 import { upsertCatalogBook } from '../db/catalog';
@@ -511,5 +515,217 @@ describe('Activity Posts & Feed routes (/api/posts, /api/feed, /api/users/:handl
     expect(body.data.posts[0]?.book.coverUrl).toBe(
       'https://covers.bookcase.jacobmiller22.com/covers/v1/isbn/9780441172719',
     );
+  });
+
+  it('supports reactions and threaded comments routes with visibility and moderation checks', async () => {
+    const env = setupEnv();
+    const alice = await loginAs(env, 'alice');
+    const bob = await loginAs(env, 'bob_private');
+
+    const createRes = await app.fetch(
+      new Request('https://bookcase.jacobmiller22.com/api/posts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: alice.cookie,
+        },
+        body: JSON.stringify({
+          type: 'reading_progress',
+          book: DUNE_SNAPSHOT,
+          payload: {
+            type: 'reading_progress',
+            from: null,
+            to: { unit: 'page', current: 214, total: 496 },
+            deltaPages: 40,
+            deltaPct: 8,
+          },
+          visibility: 'inherit',
+        }),
+      }),
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const postId = ((await createRes.json()) as { data: CreatePostResult }).data.post.id;
+
+    // Unauthenticated reaction -> 401
+    const anonReact = await app.fetch(
+      new Request(`https://bookcase.jacobmiller22.com/api/posts/${postId}/reactions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+        },
+        body: JSON.stringify({ reaction: 'heart' }),
+      }),
+      env,
+    );
+    expect(anonReact.status).toBe(401);
+
+    // Invalid reaction -> 400
+    const badReact = await app.fetch(
+      new Request(`https://bookcase.jacobmiller22.com/api/posts/${postId}/reactions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: bob.cookie,
+        },
+        body: JSON.stringify({ reaction: 'banana' }),
+      }),
+      env,
+    );
+    expect(badReact.status).toBe(400);
+
+    // Bob reacts with heart -> 200
+    const bobReact = await app.fetch(
+      new Request(`https://bookcase.jacobmiller22.com/api/posts/${postId}/reactions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: bob.cookie,
+        },
+        body: JSON.stringify({ reaction: 'heart' }),
+      }),
+      env,
+    );
+    expect(bobReact.status).toBe(200);
+    const reactData = (await bobReact.json()) as {
+      data: { postId: string; reactions: PostReactionSummary[] };
+    };
+    expect(reactData.data.reactions).toEqual([
+      { reaction: 'heart', count: 1, viewerReacted: true },
+    ]);
+
+    // Bob creates a comment -> 201
+    const bobComment = await app.fetch(
+      new Request(`https://bookcase.jacobmiller22.com/api/posts/${postId}/comments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: bob.cookie,
+        },
+        body: JSON.stringify({ body: 'Loved that chapter!' }),
+      }),
+      env,
+    );
+    expect(bobComment.status).toBe(201);
+    const c1 = ((await bobComment.json()) as { data: CreateCommentResult }).data;
+    expect(c1.commentCount).toBe(1);
+
+    // Alice replies to Bob's comment -> 201
+    const aliceReply = await app.fetch(
+      new Request(`https://bookcase.jacobmiller22.com/api/posts/${postId}/comments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://bookcase.jacobmiller22.com',
+          Cookie: alice.cookie,
+        },
+        body: JSON.stringify({
+          body: 'Same here!',
+          parentCommentId: c1.comment.id,
+        }),
+      }),
+      env,
+    );
+    expect(aliceReply.status).toBe(201);
+    const c2 = ((await aliceReply.json()) as { data: CreateCommentResult }).data;
+    expect(c2.comment.parentCommentId).toBe(c1.comment.id);
+    expect(c2.commentCount).toBe(2);
+
+    // Anonymous viewer can GET comments on public inherit post
+    const anonComments = await app.fetch(
+      new Request(`https://bookcase.jacobmiller22.com/api/posts/${postId}/comments`),
+      env,
+    );
+    expect(anonComments.status).toBe(200);
+    const listed = ((await anonComments.json()) as {
+      data: { comments: PostComment[] };
+    }).data.comments;
+    expect(listed).toHaveLength(2);
+
+    // Bob removes heart reaction -> 200
+    const bobUnreact = await app.fetch(
+      new Request(
+        `https://bookcase.jacobmiller22.com/api/posts/${postId}/reactions/heart`,
+        {
+          method: 'DELETE',
+          headers: {
+            Origin: 'https://bookcase.jacobmiller22.com',
+            Cookie: bob.cookie,
+          },
+        },
+      ),
+      env,
+    );
+    expect(bobUnreact.status).toBe(200);
+    expect(
+      ((await bobUnreact.json()) as { data: { reactions: PostReactionSummary[] } })
+        .data.reactions,
+    ).toEqual([]);
+
+    // Bob likes Alice's reply -> 200 with topComment
+    const bobLikeComment = await app.fetch(
+      new Request(
+        `https://bookcase.jacobmiller22.com/api/posts/${postId}/comments/${c2.comment.id}/likes`,
+        {
+          method: 'POST',
+          headers: {
+            Origin: 'https://bookcase.jacobmiller22.com',
+            Cookie: bob.cookie,
+          },
+        },
+      ),
+      env,
+    );
+    expect(bobLikeComment.status).toBe(200);
+    const likedBody = (await bobLikeComment.json()) as {
+      data: CommentLikeMutationResult;
+    };
+    expect(likedBody.data.likeCount).toBe(1);
+    expect(likedBody.data.viewerLiked).toBe(true);
+    expect(likedBody.data.topComment?.id).toBe(c2.comment.id);
+
+    // Bob unlikes Alice's reply -> 200 with topComment null
+    const bobUnlikeComment = await app.fetch(
+      new Request(
+        `https://bookcase.jacobmiller22.com/api/posts/${postId}/comments/${c2.comment.id}/likes`,
+        {
+          method: 'DELETE',
+          headers: {
+            Origin: 'https://bookcase.jacobmiller22.com',
+            Cookie: bob.cookie,
+          },
+        },
+      ),
+      env,
+    );
+    expect(bobUnlikeComment.status).toBe(200);
+    expect(
+      ((await bobUnlikeComment.json()) as { data: CommentLikeMutationResult })
+        .data.topComment,
+    ).toBeNull();
+
+    // Post author Alice deletes Bob's root comment -> 200, commentCount drops to 0
+    const aliceDelComment = await app.fetch(
+      new Request(
+        `https://bookcase.jacobmiller22.com/api/posts/${postId}/comments/${c1.comment.id}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Origin: 'https://bookcase.jacobmiller22.com',
+            Cookie: alice.cookie,
+          },
+        },
+      ),
+      env,
+    );
+    expect(aliceDelComment.status).toBe(200);
+    expect(await aliceDelComment.json()).toEqual({
+      data: { deleted: true, commentCount: 0, topComment: null },
+    });
   });
 });

@@ -83,6 +83,10 @@ describe('migrations & checkDatabaseHealth', () => {
         'idx_follows_follower_status',
         'idx_posts_author_feed',
         'idx_posts_session_coalesce',
+        'idx_post_reactions_post',
+        'idx_post_comments_post_active',
+        'idx_post_comments_parent',
+        'idx_post_comment_likes_comment',
         'idx_catalog_books_isbn10',
         'idx_catalog_books_expires',
       ]),
@@ -163,6 +167,32 @@ describe('migrations & checkDatabaseHealth', () => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run('p2', 'u1', 'reading_progress', '{"title":"Dune"}', '{}', 'b1:100', now, now);
+
+    // post_reactions CHECK constraint and PRIMARY KEY uniqueness
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO post_reactions (post_id, user_id, reaction, created_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run('p2', 'u1', 'invalid_emoji', now),
+    ).toThrow();
+
+    sqlite
+      .prepare(
+        `INSERT INTO post_reactions (post_id, user_id, reaction, created_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run('p2', 'u1', 'heart', now);
+
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO post_reactions (post_id, user_id, reaction, created_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run('p2', 'u1', 'heart', now),
+    ).toThrow();
 
     sqlite.close();
   });

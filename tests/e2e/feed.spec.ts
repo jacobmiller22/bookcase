@@ -133,7 +133,98 @@ test.describe('Activity Feed & Reading Posts', () => {
       'The Shrike chapters are gripping.',
     );
     await expect(bobPage.locator('[data-testid^="post-menu-button-"]')).toHaveCount(0);
+
+    // 5b. Verify explicit progress label, tappable book sheet, reaction, and comment from @bob_private
+    await expect(
+      bobPage.locator('[data-testid^="post-progress-label-"]').first(),
+    ).toContainText('25%');
+
+    await bobPage.locator('[data-testid^="post-book-button-"]').first().click();
+    await expect(bobPage.getByTestId('friend-book-detail-sheet')).toBeVisible();
+    await bobPage.getByTestId('friend-book-detail-sheet-close').click();
+
+    await bobPage.locator('[data-testid^="post-heart-button-"]').first().click();
+    await expect(
+      bobPage.locator('[data-testid^="post-heart-button-"]').first(),
+    ).toContainText('1');
+
+    await bobPage
+      .locator('[data-testid^="post-reaction-picker-toggle-"]')
+      .first()
+      .click();
+    await bobPage
+      .locator('[data-testid^="post-reaction-option-"][data-testid$="-fire"]')
+      .first()
+      .click();
+    await expect(
+      bobPage.locator('[data-testid^="post-reaction-pill-"][data-testid$="-fire"]').first(),
+    ).toContainText('🔥');
+
+    await bobPage.locator('[data-testid^="post-comments-toggle-"]').first().click();
+    await bobPage
+      .locator('[data-testid^="post-comment-input-"]')
+      .first()
+      .fill('Great progress!');
+    await bobPage.locator('[data-testid^="post-comment-submit-"]').first().click();
+    await expect(bobPage.getByText('Great progress!')).toBeVisible();
+
+    await bobPage.reload();
+    await bobPage.getByTestId('sidebar-toggle-button').click();
+    await bobPage.getByTestId('sidebar-nav-social').click();
+    await expect(
+      bobPage.locator('[data-testid^="post-heart-button-"]').first(),
+    ).toContainText('1');
+    await expect(
+      bobPage.locator('[data-testid^="post-comments-toggle-"]').first(),
+    ).toContainText('1');
     await bobContext.close();
+
+    // 5c. @alice replies to @bob_private's comment in a thread, then replies to that reply (2nd-level),
+    // and likes a comment to surface the top liked comment preview
+    await page.getByTestId('sidebar-toggle-button').click();
+    await page.getByTestId('sidebar-nav-social').click();
+    await expect(
+      page.locator('[data-testid^="post-top-comment-preview-"]'),
+    ).toHaveCount(0);
+
+    await page.locator('[data-testid^="post-comments-toggle-"]').first().click();
+    await expect(page.getByText('Great progress!')).toBeVisible();
+    await page.locator('[data-testid^="post-comment-like-"]').first().click();
+    await expect(
+      page.locator('[data-testid^="post-comment-like-"]').first(),
+    ).toContainText('1');
+
+    await page.locator('[data-testid^="post-comment-reply-"]').first().click();
+    await page
+      .locator('[data-testid^="post-comment-input-"]')
+      .first()
+      .fill('Thanks Bob!');
+    await page.locator('[data-testid^="post-comment-submit-"]').first().click();
+    await expect(page.getByText('Thanks Bob!')).toBeVisible();
+
+    await page.locator('[data-testid^="post-comment-reply-"]').nth(1).click();
+    await page
+      .locator('[data-testid^="post-comment-input-"]')
+      .first()
+      .fill('Reply on double-nest');
+    await page.locator('[data-testid^="post-comment-submit-"]').first().click();
+    await expect(page.getByText('Reply on double-nest')).toBeVisible();
+    await expect(
+      page.locator('[data-testid^="post-comment-reply-context-"]').first(),
+    ).toContainText('@alice');
+    await expect(
+      page.locator('[data-testid^="post-comment-reply-context-"]').first(),
+    ).toContainText('Thanks Bob!');
+
+    await page.reload();
+    await page.getByTestId('sidebar-toggle-button').click();
+    await page.getByTestId('sidebar-nav-social').click();
+    await expect(
+      page.locator('[data-testid^="post-top-comment-preview-"]').first(),
+    ).toContainText('Great progress!');
+    await expect(
+      page.locator('[data-testid^="post-top-comment-likes-"]').first(),
+    ).toContainText('1');
 
     // 6. @alice removes the book; historical post still displays cleanly
     await page.goto('/');

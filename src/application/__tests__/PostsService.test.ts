@@ -86,4 +86,58 @@ describe('PostsService', () => {
     expect(service.getFeedState().posts).toHaveLength(0);
     service.dispose();
   });
+
+  it('optimistically toggles reactions with rollback on failure and updates commentCount', async () => {
+    const authAdapter = new InMemoryAuthAdapter();
+    const authService = new AuthService(authAdapter);
+    const postsPort = new InMemoryPostsAdapter();
+    const service = new PostsService({ postsPort, authService });
+
+    await authService.devLogin('alice');
+    const created = await service.publishPost({
+      type: 'book_started',
+      book: {
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        coverUrl: null,
+        isbn13: null,
+        pageCount: 400,
+      },
+      payload: { type: 'book_started', fromStatus: 'unread' },
+    });
+
+    await service.toggleReaction(created.post.id, 'heart');
+    expect(service.getFeedState().posts[0]?.reactions).toEqual([
+      { reaction: 'heart', count: 1, viewerReacted: true },
+    ]);
+
+    vi.spyOn(postsPort, 'removeReaction').mockRejectedValueOnce(
+      new Error('Network error'),
+    );
+    await expect(
+      service.toggleReaction(created.post.id, 'heart', true),
+    ).rejects.toThrow('Network error');
+    expect(service.getFeedState().posts[0]?.reactions).toEqual([
+      { reaction: 'heart', count: 1, viewerReacted: true },
+    ]);
+
+    const added = await service.addComment(created.post.id, {
+      body: 'Great choice!',
+    });
+    expect(service.getFeedState().posts[0]?.commentCount).toBe(1);
+    expect(service.getFeedState().posts[0]?.topComment).toBeNull();
+
+    await service.toggleCommentLike(created.post.id, added.comment.id, false);
+    expect(service.getFeedState().posts[0]?.topComment?.id).toBe(
+      added.comment.id,
+    );
+    expect(service.getFeedState().posts[0]?.topComment?.likeCount).toBe(1);
+
+    await service.toggleCommentLike(created.post.id, added.comment.id, true);
+    expect(service.getFeedState().posts[0]?.topComment).toBeNull();
+
+    await service.deleteComment(created.post.id, added.comment.id);
+    expect(service.getFeedState().posts[0]?.commentCount).toBe(0);
+    service.dispose();
+  });
 });

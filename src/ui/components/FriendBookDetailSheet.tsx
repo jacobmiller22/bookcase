@@ -33,10 +33,15 @@ export const FriendBookDetailSheet: React.FC<FriendBookDetailSheetProps> = ({
   library,
   onClose,
 }) => {
+  const hasLibraryPlacement = Boolean(
+    book && library && library.books.some((b) => b.id === book.id),
+  );
   const location =
-    book && library ? resolveBookLocation(library, book).location : null;
+    hasLibraryPlacement && book && library
+      ? resolveBookLocation(library, book).location
+      : null;
   const locationLabel =
-    book && library
+    hasLibraryPlacement && book && library
       ? formatBookLocation(
           location,
           library.defaultCaseName ?? 'Unorganized',
@@ -51,9 +56,22 @@ export const FriendBookDetailSheet: React.FC<FriendBookDetailSheetProps> = ({
       ? computeProgressPercentage(book.reading.progress, book.pageCount)
       : null;
 
+  const readingProgressSuffix = (() => {
+    if (!book || book.reading.status !== 'reading') return '';
+    const p = book.reading.progress;
+    if (p?.unit === 'page') {
+      const total = p.total ?? book.pageCount;
+      if (total !== null && total > 0 && progressPct !== null) {
+        return ` · ${progressPct}% · p. ${p.current}/${total}`;
+      }
+      return ` · p. ${p.current}`;
+    }
+    return progressPct !== null ? ` · ${progressPct}%` : '';
+  })();
+
   return (
     <BottomSheet
-      isOpen={Boolean(book && library)}
+      isOpen={Boolean(book)}
       onClose={onClose}
       title="Book Details"
       testId="friend-book-detail-sheet"
@@ -96,15 +114,17 @@ export const FriendBookDetailSheet: React.FC<FriendBookDetailSheetProps> = ({
             </div>
           </div>
 
-          <div
-            className="theme-card flex items-center gap-2 px-3.5 py-3"
-            data-testid="friend-book-detail-location"
-          >
-            <MapPin className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
-            <span className="type-item font-medium text-[var(--theme-text-primary)]">
-              {locationLabel}
-            </span>
-          </div>
+          {hasLibraryPlacement && (
+            <div
+              className="theme-card flex items-center gap-2 px-3.5 py-3"
+              data-testid="friend-book-detail-location"
+            >
+              <MapPin className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
+              <span className="type-item font-medium text-[var(--theme-text-primary)]">
+                {locationLabel}
+              </span>
+            </div>
+          )}
 
           <div
             className="theme-card space-y-2 px-3.5 py-3"
@@ -117,7 +137,7 @@ export const FriendBookDetailSheet: React.FC<FriendBookDetailSheetProps> = ({
               </div>
               <span className="type-caption font-semibold text-[var(--theme-text-primary)]">
                 {getReadingStatusLabel(book.reading.status)}
-                {progressPct !== null ? ` · ${progressPct}%` : ''}
+                {readingProgressSuffix}
               </span>
             </div>
             {book.reading.status === 'reading' && progressPct !== null && (

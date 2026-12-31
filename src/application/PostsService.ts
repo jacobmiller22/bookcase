@@ -1,9 +1,17 @@
-import type {
-  ActivityPost,
-  CreatePostInput,
-  CreatePostResult,
-  FeedPage,
-  UpdatePostInput,
+import {
+  applyOptimisticReactionToggle,
+  type ActivityPost,
+  type CommentLikeMutationResult,
+  type CreateCommentInput,
+  type CreateCommentResult,
+  type CreatePostInput,
+  type CreatePostResult,
+  type DeleteCommentResult,
+  type FeedPage,
+  type PostComment,
+  type PostReactionSummary,
+  type ReactionKind,
+  type UpdatePostInput,
 } from '../domain/posts';
 import type { PostsPort } from '../ports/PostsPort';
 import type { AuthService } from './AuthService';
@@ -177,6 +185,114 @@ export class PostsService {
       ...this.state,
       posts: this.state.posts.filter((p) => p.id !== postId),
     });
+  }
+
+  async toggleReaction(
+    postId: string,
+    reaction: ReactionKind,
+    currentlyReacted?: boolean,
+  ): Promise<readonly PostReactionSummary[]> {
+    const existingPost = this.state.posts.find((p) => p.id === postId);
+    const wasReacted =
+      currentlyReacted ??
+      existingPost?.reactions.some(
+        (r) => r.reaction === reaction && r.viewerReacted,
+      ) ??
+      false;
+
+    const previousPosts = this.state.posts;
+    if (existingPost) {
+      this.setState({
+        ...this.state,
+        posts: this.state.posts.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                reactions: applyOptimisticReactionToggle(p.reactions, reaction),
+              }
+            : p,
+        ),
+      });
+    }
+
+    try {
+      const serverReactions = wasReacted
+        ? await this.postsPort.removeReaction(postId, reaction)
+        : await this.postsPort.addReaction(postId, reaction);
+
+      this.setState({
+        ...this.state,
+        posts: this.state.posts.map((p) =>
+          p.id === postId ? { ...p, reactions: serverReactions } : p,
+        ),
+      });
+      return serverReactions;
+    } catch (err) {
+      this.setState({
+        ...this.state,
+        posts: previousPosts,
+      });
+      throw err;
+    }
+  }
+
+  listComments(
+    postId: string,
+    signal?: AbortSignal,
+  ): Promise<readonly PostComment[]> {
+    return this.postsPort.listComments(postId, signal);
+  }
+
+  async addComment(
+    postId: string,
+    input: CreateCommentInput,
+  ): Promise<CreateCommentResult> {
+    const result = await this.postsPort.createComment(postId, input);
+    this.setState({
+      ...this.state,
+      posts: this.state.posts.map((p) =>
+        p.id === postId ? { ...p, commentCount: result.commentCount } : p,
+      ),
+    });
+    return result;
+  }
+
+  async deleteComment(
+    postId: string,
+    commentId: string,
+  ): Promise<DeleteCommentResult> {
+    const result = await this.postsPort.deleteComment(postId, commentId);
+    this.setState({
+      ...this.state,
+      posts: this.state.posts.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              commentCount: result.commentCount,
+              topComment: result.topComment,
+            }
+          : p,
+      ),
+    });
+    return result;
+  }
+
+  async toggleCommentLike(
+    postId: string,
+    commentId: string,
+    currentlyLiked: boolean,
+  ): Promise<CommentLikeMutationResult> {
+    const result = currentlyLiked
+      ? await this.postsPort.unlikeComment(postId, commentId)
+      : await this.postsPort.likeComment(postId, commentId);
+
+    this.setState({
+      ...this.state,
+      posts: this.state.posts.map((p) =>
+        p.id === postId ? { ...p, topComment: result.topComment } : p,
+      ),
+    });
+    return result;
   }
 
   private async handleAuthChange(): Promise<void> {

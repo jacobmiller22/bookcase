@@ -11,13 +11,23 @@ import { normalizeHandle } from '../../domain/auth';
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import { CURRENT_SCHEMA_VERSION, migrateLibrarySnapshot } from '../../domain/migrations';
 import type { CatalogBook, Library } from '../../domain/models';
-import type {
-  ActivityPost,
-  CreatePostInput,
-  CreatePostResult,
-  FeedPage,
-  PostAuthorSummary,
-  UpdatePostInput,
+import {
+  applyOptimisticReactionToggle,
+  collectDescendantCommentIds,
+  selectTopLikedComment,
+  type ActivityPost,
+  type CommentLikeMutationResult,
+  type CreateCommentInput,
+  type CreateCommentResult,
+  type CreatePostInput,
+  type CreatePostResult,
+  type DeleteCommentResult,
+  type FeedPage,
+  type PostAuthorSummary,
+  type PostComment,
+  type PostReactionSummary,
+  type ReactionKind,
+  type UpdatePostInput,
 } from '../../domain/posts';
 import type {
   DiscoverUserSummary,
@@ -664,6 +674,7 @@ export class InMemorySocialAdapter implements SocialPort {
 
 export class InMemoryPostsAdapter implements PostsPort {
   private posts: ActivityPost[] = [];
+  private commentsByPost = new Map<string, PostComment[]>();
   private counter = 0;
   public currentAuthor: PostAuthorSummary = {
     id: 'dev-alice',
@@ -746,6 +757,9 @@ export class InMemoryPostsAdapter implements PostsPort {
       clientSessionKey: input.clientSessionKey ?? null,
       createdAt: now,
       updatedAt: now,
+      reactions: [],
+      commentCount: 0,
+      topComment: null,
     };
     this.posts = [created, ...this.posts];
     return { post: created, coalesced: false };
@@ -775,6 +789,187 @@ export class InMemoryPostsAdapter implements PostsPort {
       throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
     }
     this.posts = this.posts.filter((p) => p.id !== postId);
+    this.commentsByPost.delete(postId);
+  }
+
+  async addReaction(
+    postId: string,
+    reaction: ReactionKind,
+  ): Promise<readonly PostReactionSummary[]> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const already = existing.reactions.find((r) => r.reaction === reaction);
+    const nextReactions = already?.viewerReacted
+      ? existing.reactions
+      : applyOptimisticReactionToggle(existing.reactions, reaction);
+    this.posts = this.posts.map((p) =>
+      p.id === postId ? { ...p, reactions: nextReactions } : p,
+    );
+    return nextReactions;
+  }
+
+  async removeReaction(
+    postId: string,
+    reaction: ReactionKind,
+  ): Promise<readonly PostReactionSummary[]> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const already = existing.reactions.find((r) => r.reaction === reaction);
+    const nextReactions = already?.viewerReacted
+      ? applyOptimisticReactionToggle(existing.reactions, reaction)
+      : existing.reactions;
+    this.posts = this.posts.map((p) =>
+      p.id === postId ? { ...p, reactions: nextReactions } : p,
+    );
+    return nextReactions;
+  }
+
+  async listComments(postId: string): Promise<readonly PostComment[]> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    return [...(this.commentsByPost.get(postId) ?? [])];
+  }
+
+  async createComment(
+    postId: string,
+    input: CreateCommentInput,
+  ): Promise<CreateCommentResult> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const list = this.commentsByPost.get(postId) ?? [];
+    let effectiveParentId: string | null = null;
+    if (input.parentCommentId) {
+      const parent = list.find((c) => c.id === input.parentCommentId);
+      if (!parent) {
+        throw new ApiClientError(404, 'COMMENT_NOT_FOUND', 'Parent comment not found.');
+      }
+      effectiveParentId = parent.id;
+    }
+
+    this.counter += 1;
+    const now = new Date(Date.UTC(2026, 0, 1, 0, this.counter)).toISOString();
+    const comment: PostComment = {
+      id: `comment-${this.counter}`,
+      postId,
+      parentCommentId: effectiveParentId,
+      author: {
+        id: this.currentAuthor.id,
+        handle: this.currentAuthor.handle,
+        displayName: this.currentAuthor.displayName,
+        avatarUrl: this.currentAuthor.avatarUrl,
+      },
+      body: input.body,
+      createdAt: now,
+      updatedAt: now,
+      likeCount: 0,
+      viewerLiked: false,
+    };
+    const nextList = [...list, comment];
+    this.commentsByPost.set(postId, nextList);
+    this.posts = this.posts.map((p) =>
+      p.id === postId ? { ...p, commentCount: nextList.length } : p,
+    );
+    return { comment, commentCount: nextList.length };
+  }
+
+  async deleteComment(
+    postId: string,
+    commentId: string,
+  ): Promise<DeleteCommentResult> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const list = this.commentsByPost.get(postId) ?? [];
+    if (!list.some((c) => c.id === commentId)) {
+      throw new ApiClientError(404, 'COMMENT_NOT_FOUND', 'Comment not found.');
+    }
+    const toDelete = collectDescendantCommentIds(list, commentId);
+    const nextList = list.filter((c) => !toDelete.has(c.id));
+    this.commentsByPost.set(postId, nextList);
+    const topComment = selectTopLikedComment(nextList);
+    this.posts = this.posts.map((p) =>
+      p.id === postId
+        ? { ...p, commentCount: nextList.length, topComment }
+        : p,
+    );
+    return { commentCount: nextList.length, topComment };
+  }
+
+  async likeComment(
+    postId: string,
+    commentId: string,
+  ): Promise<CommentLikeMutationResult> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const list = this.commentsByPost.get(postId) ?? [];
+    const target = list.find((c) => c.id === commentId);
+    if (!target) {
+      throw new ApiClientError(404, 'COMMENT_NOT_FOUND', 'Comment not found.');
+    }
+    const updatedComment: PostComment = target.viewerLiked
+      ? target
+      : { ...target, likeCount: target.likeCount + 1, viewerLiked: true };
+    const nextList = list.map((c) =>
+      c.id === commentId ? updatedComment : c,
+    );
+    this.commentsByPost.set(postId, nextList);
+    const topComment = selectTopLikedComment(nextList);
+    this.posts = this.posts.map((p) =>
+      p.id === postId ? { ...p, topComment } : p,
+    );
+    return {
+      commentId,
+      likeCount: updatedComment.likeCount,
+      viewerLiked: true,
+      topComment,
+    };
+  }
+
+  async unlikeComment(
+    postId: string,
+    commentId: string,
+  ): Promise<CommentLikeMutationResult> {
+    const existing = this.posts.find((p) => p.id === postId);
+    if (!existing) {
+      throw new ApiClientError(404, 'POST_NOT_FOUND', 'Post not found.');
+    }
+    const list = this.commentsByPost.get(postId) ?? [];
+    const target = list.find((c) => c.id === commentId);
+    if (!target) {
+      throw new ApiClientError(404, 'COMMENT_NOT_FOUND', 'Comment not found.');
+    }
+    const updatedComment: PostComment = target.viewerLiked
+      ? {
+          ...target,
+          likeCount: Math.max(0, target.likeCount - 1),
+          viewerLiked: false,
+        }
+      : target;
+    const nextList = list.map((c) =>
+      c.id === commentId ? updatedComment : c,
+    );
+    this.commentsByPost.set(postId, nextList);
+    const topComment = selectTopLikedComment(nextList);
+    this.posts = this.posts.map((p) =>
+      p.id === postId ? { ...p, topComment } : p,
+    );
+    return {
+      commentId,
+      likeCount: updatedComment.likeCount,
+      viewerLiked: false,
+      topComment,
+    };
   }
 }
 

@@ -144,6 +144,9 @@ function createTestContainer(
         clientSessionKey: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        reactions: [],
+        commentCount: 0,
+        topComment: null,
       },
     ],
     nextCursor: null,
@@ -267,6 +270,12 @@ describe('SocialView', () => {
     await waitFor(() => {
       expect(screen.getByTestId('activity-post-card-post-1')).toBeTruthy();
     });
+
+    fireEvent.click(screen.getByTestId('post-book-button-post-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('friend-book-detail-sheet')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId('friend-book-detail-sheet-close'));
 
     fireEvent.click(screen.getByTestId('social-tab-discover'));
     await waitFor(() => {

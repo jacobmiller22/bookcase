@@ -19,6 +19,9 @@ export type PostType = (typeof POST_TYPES)[number];
 export const POST_VISIBILITIES = ['inherit', 'followers', 'private'] as const;
 export type PostVisibility = (typeof POST_VISIBILITIES)[number];
 
+export const REACTION_KINDS = ['heart', 'fire', 'clap', 'mindblown', 'book'] as const;
+export type ReactionKind = (typeof REACTION_KINDS)[number];
+
 export const READING_STATUSES = ['unread', 'reading', 'read', 'dnf'] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
 
@@ -35,6 +38,9 @@ export const CORE_SCHEMA_TABLES = [
   'library_books',
   'follows',
   'posts',
+  'post_reactions',
+  'post_comments',
+  'post_comment_likes',
   'catalog_books',
 ] as const;
 export type CoreSchemaTable = (typeof CORE_SCHEMA_TABLES)[number];
@@ -120,6 +126,36 @@ export interface BookCaseRow {
   readonly deleted_at: string | null;
 }
 
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
+export interface PostReactionRow {
+  readonly post_id: string;
+  readonly user_id: string;
+  readonly reaction: ReactionKind;
+  readonly created_at: string;
+}
+
+export interface PostCommentRow {
+  readonly id: string;
+  readonly post_id: string;
+  readonly author_id: string;
+  readonly parent_comment_id: string | null;
+  readonly body: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
 export interface ShelfRow {
   readonly id: string;
   readonly library_id: string;
@@ -128,6 +164,36 @@ export interface ShelfRow {
   readonly sort_order: number;
   readonly updated_at: string;
   readonly deleted_at: string | null;
+}
+
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
+export interface PostReactionRow {
+  readonly post_id: string;
+  readonly user_id: string;
+  readonly reaction: ReactionKind;
+  readonly created_at: string;
+}
+
+export interface PostCommentRow {
+  readonly id: string;
+  readonly post_id: string;
+  readonly author_id: string;
+  readonly parent_comment_id: string | null;
+  readonly body: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
 }
 
 export interface LibraryBookRow {
@@ -155,6 +221,36 @@ export interface LibraryBookRow {
   readonly deleted_at: string | null;
 }
 
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
+export interface PostReactionRow {
+  readonly post_id: string;
+  readonly user_id: string;
+  readonly reaction: ReactionKind;
+  readonly created_at: string;
+}
+
+export interface PostCommentRow {
+  readonly id: string;
+  readonly post_id: string;
+  readonly author_id: string;
+  readonly parent_comment_id: string | null;
+  readonly body: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
 export interface FollowRow {
   readonly follower_id: string;
   readonly followee_id: string;
@@ -177,6 +273,36 @@ export interface PostRow {
   readonly created_at: string;
   readonly updated_at: string;
   readonly deleted_at: string | null;
+}
+
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
+export interface PostReactionRow {
+  readonly post_id: string;
+  readonly user_id: string;
+  readonly reaction: ReactionKind;
+  readonly created_at: string;
+}
+
+export interface PostCommentRow {
+  readonly id: string;
+  readonly post_id: string;
+  readonly author_id: string;
+  readonly parent_comment_id: string | null;
+  readonly body: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export interface PostCommentLikeRow {
+  readonly comment_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
 }
 
 export interface DatabaseHealthResult {

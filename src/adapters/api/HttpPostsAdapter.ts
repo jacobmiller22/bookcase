@@ -1,8 +1,15 @@
 import type {
   ActivityPost,
+  CommentLikeMutationResult,
+  CreateCommentInput,
+  CreateCommentResult,
   CreatePostInput,
   CreatePostResult,
+  DeleteCommentResult,
   FeedPage,
+  PostComment,
+  PostReactionSummary,
+  ReactionKind,
   UpdatePostInput,
 } from '../../domain/posts';
 import { ApiClientError } from '../../ports/AuthPort';
@@ -85,6 +92,97 @@ export class HttpPostsAdapter implements PostsPort {
   async deletePost(postId: string): Promise<void> {
     await this.requestJson<{ readonly deleted: true }>(
       `/api/posts/${encodeURIComponent(postId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async addReaction(
+    postId: string,
+    reaction: ReactionKind,
+  ): Promise<readonly PostReactionSummary[]> {
+    const data = await this.requestJson<{
+      readonly postId: string;
+      readonly reactions: readonly PostReactionSummary[];
+    }>(`/api/posts/${encodeURIComponent(postId)}/reactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reaction }),
+    });
+    return data.reactions;
+  }
+
+  async removeReaction(
+    postId: string,
+    reaction: ReactionKind,
+  ): Promise<readonly PostReactionSummary[]> {
+    const data = await this.requestJson<{
+      readonly postId: string;
+      readonly reactions: readonly PostReactionSummary[];
+    }>(
+      `/api/posts/${encodeURIComponent(postId)}/reactions/${encodeURIComponent(reaction)}`,
+      { method: 'DELETE' },
+    );
+    return data.reactions;
+  }
+
+  async listComments(
+    postId: string,
+    signal?: AbortSignal,
+  ): Promise<readonly PostComment[]> {
+    const data = await this.requestJson<{
+      readonly comments: readonly PostComment[];
+    }>(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+      method: 'GET',
+      signal,
+    });
+    return data.comments;
+  }
+
+  createComment(
+    postId: string,
+    input: CreateCommentInput,
+  ): Promise<CreateCommentResult> {
+    return this.requestJson<CreateCommentResult>(
+      `/api/posts/${encodeURIComponent(postId)}/comments`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async deleteComment(
+    postId: string,
+    commentId: string,
+  ): Promise<DeleteCommentResult> {
+    const data = await this.requestJson<{
+      readonly deleted: true;
+      readonly commentCount: number;
+      readonly topComment: PostComment | null;
+    }>(
+      `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: 'DELETE' },
+    );
+    return { commentCount: data.commentCount, topComment: data.topComment };
+  }
+
+  likeComment(
+    postId: string,
+    commentId: string,
+  ): Promise<CommentLikeMutationResult> {
+    return this.requestJson<CommentLikeMutationResult>(
+      `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/likes`,
+      { method: 'POST' },
+    );
+  }
+
+  unlikeComment(
+    postId: string,
+    commentId: string,
+  ): Promise<CommentLikeMutationResult> {
+    return this.requestJson<CommentLikeMutationResult>(
+      `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/likes`,
       { method: 'DELETE' },
     );
   }

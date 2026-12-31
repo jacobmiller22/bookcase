@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import {
   isPostType,
   isPostVisibility,
+  isReactionKind,
+  validatePostCommentBody,
   validatePostNote,
   type CreatePostInput,
   type PostBookSnapshot,
@@ -9,13 +11,22 @@ import {
   type PostType,
   type PostVisibility,
 } from '../../src/domain/posts';
-import { createOrCoalescePost, softDeletePost, updatePost } from '../db';
+import {
+  addPostReaction,
+  createOrCoalescePost,
+  createPostComment,
+  likePostComment,
+  listPostComments,
+  removePostReaction,
+  softDeletePost,
+  softDeletePostComment,
+  unlikePostComment,
+  updatePost,
+} from '../db';
 import type { AppBindings } from '../env';
 import { ApiError, requireAuth } from '../middleware';
 
 export const postsRoutes = new Hono<AppBindings>();
-
-postsRoutes.use('*', requireAuth);
 
 async function parseJsonObject(request: Request): Promise<Record<string, unknown>> {
   try {
@@ -89,7 +100,7 @@ function parsePostPayload(raw: unknown, expectedType: PostType): PostPayload {
   return raw as PostPayload;
 }
 
-postsRoutes.post('/', async (c) => {
+postsRoutes.post('/', requireAuth, async (c) => {
   const currentUser = c.get('authUser')!;
   const body = await parseJsonObject(c.req.raw);
 
@@ -162,7 +173,7 @@ postsRoutes.post('/', async (c) => {
   return c.json({ data: result }, result.coalesced ? 200 : 201);
 });
 
-postsRoutes.patch('/:id', async (c) => {
+postsRoutes.patch('/:id', requireAuth, async (c) => {
   const currentUser = c.get('authUser')!;
   const postId = c.req.param('id');
   const body = await parseJsonObject(c.req.raw);
@@ -204,7 +215,7 @@ postsRoutes.patch('/:id', async (c) => {
   return c.json({ data: { post: result.post } }, 200);
 });
 
-postsRoutes.delete('/:id', async (c) => {
+postsRoutes.delete('/:id', requireAuth, async (c) => {
   const currentUser = c.get('authUser')!;
   const postId = c.req.param('id');
 
@@ -221,4 +232,215 @@ postsRoutes.delete('/:id', async (c) => {
   }
 
   return c.json({ data: { deleted: true } }, 200);
+});
+
+postsRoutes.post('/:id/reactions', requireAuth, async (c) => {
+  const currentUser = c.get('authUser')!;
+  const postId = c.req.param('id');
+  const body = await parseJsonObject(c.req.raw);
+
+  if (!isReactionKind(body.reaction)) {
+    throw new ApiError(400, 'INVALID_REACTION', 'Invalid reaction kind');
+  }
+
+  const result = await addPostReaction(c.env.DB, {
+    postId,
+    userId: currentUser.id,
+    reaction: body.reaction,
+  });
+
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot react to this post');
+    }
+    throw new ApiError(404, 'POST_NOT_FOUND', 'Post not found');
+  }
+
+  return c.json({ data: { postId, reactions: result.reactions } }, 200);
+});
+
+postsRoutes.delete('/:id/reactions/:reaction', requireAuth, async (c) => {
+  const currentUser = c.get('authUser')!;
+  const postId = c.req.param('id');
+  const reactionParam = c.req.param('reaction');
+
+  if (!isReactionKind(reactionParam)) {
+    throw new ApiError(400, 'INVALID_REACTION', 'Invalid reaction kind');
+  }
+
+  const result = await removePostReaction(c.env.DB, {
+    postId,
+    userId: currentUser.id,
+    reaction: reactionParam,
+  });
+
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot react to this post');
+    }
+    throw new ApiError(404, 'POST_NOT_FOUND', 'Post not found');
+  }
+
+  return c.json({ data: { postId, reactions: result.reactions } }, 200);
+});
+
+postsRoutes.get('/:id/comments', async (c) => {
+  const postId = c.req.param('id');
+  const viewerId = c.get('authUser')?.id ?? null;
+
+  const result = await listPostComments(c.env.DB, { postId, viewerId });
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot view comments on this post');
+    }
+    throw new ApiError(404, 'POST_NOT_FOUND', 'Post not found');
+  }
+
+  return c.json({ data: { comments: result.comments } }, 200);
+});
+
+postsRoutes.post('/:id/comments', requireAuth, async (c) => {
+  const currentUser = c.get('authUser')!;
+  const postId = c.req.param('id');
+  const body = await parseJsonObject(c.req.raw);
+
+  if (typeof body.body !== 'string') {
+    throw new ApiError(400, 'INVALID_COMMENT_BODY', 'body must be a string');
+  }
+  const bodyCheck = validatePostCommentBody(body.body);
+  if (!bodyCheck.ok) {
+    throw new ApiError(400, 'INVALID_COMMENT_BODY', bodyCheck.error);
+  }
+
+  if (
+    body.parentCommentId !== undefined &&
+    body.parentCommentId !== null &&
+    typeof body.parentCommentId !== 'string'
+  ) {
+    throw new ApiError(
+      400,
+      'INVALID_INPUT',
+      'parentCommentId must be a string or null',
+    );
+  }
+
+  const result = await createPostComment(c.env.DB, {
+    postId,
+    authorId: currentUser.id,
+    body: bodyCheck.value,
+    parentCommentId: body.parentCommentId ?? null,
+  });
+
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot comment on this post');
+    }
+    if (result.code === 'COMMENT_NOT_FOUND') {
+      throw new ApiError(404, 'COMMENT_NOT_FOUND', 'Parent comment not found');
+    }
+    throw new ApiError(404, 'POST_NOT_FOUND', 'Post not found');
+  }
+
+  return c.json(
+    { data: { comment: result.comment, commentCount: result.commentCount } },
+    201,
+  );
+});
+
+postsRoutes.delete('/:id/comments/:commentId', requireAuth, async (c) => {
+  const currentUser = c.get('authUser')!;
+  const postId = c.req.param('id');
+  const commentId = c.req.param('commentId');
+
+  const result = await softDeletePostComment(c.env.DB, {
+    postId,
+    commentId,
+    actorId: currentUser.id,
+  });
+
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot delete this comment');
+    }
+    throw new ApiError(404, 'COMMENT_NOT_FOUND', 'Comment not found');
+  }
+
+  return c.json(
+    {
+      data: {
+        deleted: true,
+        commentCount: result.commentCount,
+        topComment: result.topComment,
+      },
+    },
+    200,
+  );
+});
+
+postsRoutes.post('/:id/comments/:commentId/likes', requireAuth, async (c) => {
+  const currentUser = c.get('authUser')!;
+  const postId = c.req.param('id');
+  const commentId = c.req.param('commentId');
+
+  const result = await likePostComment(c.env.DB, {
+    postId,
+    commentId,
+    userId: currentUser.id,
+  });
+
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot like this comment');
+    }
+    if (result.code === 'COMMENT_NOT_FOUND') {
+      throw new ApiError(404, 'COMMENT_NOT_FOUND', 'Comment not found');
+    }
+    throw new ApiError(404, 'POST_NOT_FOUND', 'Post not found');
+  }
+
+  return c.json(
+    {
+      data: {
+        commentId: result.commentId,
+        likeCount: result.likeCount,
+        viewerLiked: result.viewerLiked,
+        topComment: result.topComment,
+      },
+    },
+    200,
+  );
+});
+
+postsRoutes.delete('/:id/comments/:commentId/likes', requireAuth, async (c) => {
+  const currentUser = c.get('authUser')!;
+  const postId = c.req.param('id');
+  const commentId = c.req.param('commentId');
+
+  const result = await unlikePostComment(c.env.DB, {
+    postId,
+    commentId,
+    userId: currentUser.id,
+  });
+
+  if (!result.ok) {
+    if (result.code === 'FORBIDDEN') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot unlike this comment');
+    }
+    if (result.code === 'COMMENT_NOT_FOUND') {
+      throw new ApiError(404, 'COMMENT_NOT_FOUND', 'Comment not found');
+    }
+    throw new ApiError(404, 'POST_NOT_FOUND', 'Post not found');
+  }
+
+  return c.json(
+    {
+      data: {
+        commentId: result.commentId,
+        likeCount: result.likeCount,
+        viewerLiked: result.viewerLiked,
+        topComment: result.topComment,
+      },
+    },
+    200,
+  );
 });

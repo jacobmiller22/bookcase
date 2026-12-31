@@ -3,15 +3,22 @@ import type { PostBookSnapshot } from '../../../src/domain/posts';
 import { createEmptyTombstones } from '../../../src/domain/sync';
 import { createTestSqliteD1, type TestSqliteD1Handle } from '../../test/sqliteD1';
 import {
+  addPostReaction,
   completeUserOnboarding,
   createOrCoalescePost,
+  createPostComment,
   decodeFeedCursor,
   findOrCreateOAuthUser,
   followUser,
+  likePostComment,
   listFeedPosts,
+  listPostComments,
   listUserPosts,
+  removePostReaction,
   saveCloudLibraryForUser,
   softDeletePost,
+  softDeletePostComment,
+  unlikePostComment,
   updatePost,
   type UserRow,
 } from '../index';
@@ -349,5 +356,187 @@ describe('worker/db/posts', () => {
     expect(feed.posts).toHaveLength(1);
     expect(feed.posts[0]!.book).toEqual(DUNE_SNAPSHOT);
     expect(feed.posts[0]!.note).toBe('All-time favorite');
+  });
+
+  it('adds/removes reactions, hydrates counts in feed/profile, and supports 2-level threaded comments with permissions', async () => {
+    const carol = await createUser(handle.db, 'sub-carol', 'carol', 'public');
+    await followUser(handle.db, { followerId: bob.id, targetUser: alice });
+
+    const created = await createOrCoalescePost(handle.db, {
+      authorId: alice.id,
+      input: {
+        type: 'reading_progress',
+        book: DUNE_SNAPSHOT,
+        payload: {
+          type: 'reading_progress',
+          from: null,
+          to: { unit: 'page', current: 200, total: 400 },
+          deltaPages: 50,
+          deltaPct: 13,
+        },
+        visibility: 'followers',
+      },
+    });
+    const postId = created.post.id;
+
+    // Carol does not follow Alice, so she cannot react or comment on a followers-only post
+    expect(
+      await addPostReaction(handle.db, {
+        postId,
+        userId: carol.id,
+        reaction: 'heart',
+      }),
+    ).toEqual({ ok: false, code: 'FORBIDDEN' });
+    expect(
+      await listPostComments(handle.db, { postId, viewerId: carol.id }),
+    ).toEqual({ ok: false, code: 'FORBIDDEN' });
+
+    // Bob reacts with heart and fire (idempotent add)
+    await addPostReaction(handle.db, { postId, userId: bob.id, reaction: 'heart' });
+    await addPostReaction(handle.db, { postId, userId: bob.id, reaction: 'heart' });
+    const afterFire = await addPostReaction(handle.db, {
+      postId,
+      userId: bob.id,
+      reaction: 'fire',
+    });
+    expect(afterFire.ok).toBe(true);
+    if (!afterFire.ok) throw new Error('expected ok');
+    expect(afterFire.reactions).toEqual([
+      { reaction: 'heart', count: 1, viewerReacted: true },
+      { reaction: 'fire', count: 1, viewerReacted: true },
+    ]);
+
+    // Feed hydrated for Alice shows viewerReacted=false, for Bob shows viewerReacted=true
+    const aliceFeed = await listFeedPosts(handle.db, { viewerId: alice.id });
+    expect(aliceFeed.posts[0]!.reactions).toEqual([
+      { reaction: 'heart', count: 1, viewerReacted: false },
+      { reaction: 'fire', count: 1, viewerReacted: false },
+    ]);
+
+    // Bob removes fire reaction
+    const afterRemove = await removePostReaction(handle.db, {
+      postId,
+      userId: bob.id,
+      reaction: 'fire',
+    });
+    expect(afterRemove).toEqual({
+      ok: true,
+      reactions: [{ reaction: 'heart', count: 1, viewerReacted: true }],
+    });
+
+    // Threaded comments: Bob posts root, Alice replies, Bob replies to Alice's reply (preserving exact parent)
+    const c1 = await createPostComment(handle.db, {
+      postId,
+      authorId: bob.id,
+      body: 'Awesome pace!',
+    });
+    expect(c1.ok).toBe(true);
+    if (!c1.ok) throw new Error('expected ok');
+
+    const c2 = await createPostComment(handle.db, {
+      postId,
+      authorId: alice.id,
+      body: 'Thanks Bob!',
+      parentCommentId: c1.comment.id,
+    });
+    expect(c2.ok).toBe(true);
+    if (!c2.ok) throw new Error('expected ok');
+    expect(c2.comment.parentCommentId).toBe(c1.comment.id);
+
+    const c3 = await createPostComment(handle.db, {
+      postId,
+      authorId: bob.id,
+      body: 'Keep going!',
+      parentCommentId: c2.comment.id,
+    });
+    expect(c3.ok).toBe(true);
+    if (!c3.ok) throw new Error('expected ok');
+    expect(c3.comment.parentCommentId).toBe(c2.comment.id);
+    expect(c3.commentCount).toBe(3);
+
+    const userPosts = await listUserPosts(handle.db, {
+      targetUserId: alice.id,
+      viewerId: bob.id,
+      followStatus: 'accepted',
+    });
+    expect(userPosts.posts[0]!.commentCount).toBe(3);
+
+    // Carol cannot delete Bob's comment
+    expect(
+      await softDeletePostComment(handle.db, {
+        postId,
+        commentId: c1.comment.id,
+        actorId: carol.id,
+      }),
+    ).toEqual({ ok: false, code: 'FORBIDDEN' });
+
+    // Post author (Alice) can delete root comment, cascading to replies
+    const deleted = await softDeletePostComment(handle.db, {
+      postId,
+      commentId: c1.comment.id,
+      actorId: alice.id,
+    });
+    expect(deleted).toEqual({ ok: true, commentCount: 0, topComment: null });
+  });
+
+  it('hydrates topComment only when at least one comment is liked and updates on like/unlike', async () => {
+    await followUser(handle.db, { followerId: bob.id, targetUser: alice });
+    const created = await createOrCoalescePost(handle.db, {
+      authorId: alice.id,
+      input: {
+        type: 'book_started',
+        book: DUNE_SNAPSHOT,
+        payload: { type: 'book_started', fromStatus: 'unread' },
+      },
+    });
+    const postId = created.post.id;
+
+    const c1 = await createPostComment(handle.db, {
+      postId,
+      authorId: bob.id,
+      body: 'First comment',
+      now: '2026-12-30T10:00:00.000Z',
+    });
+    const c2 = await createPostComment(handle.db, {
+      postId,
+      authorId: alice.id,
+      body: 'Second comment',
+      now: '2026-12-30T10:01:00.000Z',
+    });
+    if (!c1.ok || !c2.ok) throw new Error('expected ok');
+
+    // No liked comments -> topComment is null
+    const feedBefore = await listFeedPosts(handle.db, { viewerId: bob.id });
+    expect(feedBefore.posts[0]!.topComment).toBeNull();
+
+    // Like c2 -> topComment is c2
+    const liked = await likePostComment(handle.db, {
+      postId,
+      commentId: c2.comment.id,
+      userId: bob.id,
+    });
+    expect(liked.ok).toBe(true);
+    if (!liked.ok) throw new Error('expected ok');
+    expect(liked.likeCount).toBe(1);
+    expect(liked.viewerLiked).toBe(true);
+    expect(liked.topComment?.id).toBe(c2.comment.id);
+
+    const feedAfterLike = await listFeedPosts(handle.db, { viewerId: bob.id });
+    expect(feedAfterLike.posts[0]!.topComment?.id).toBe(c2.comment.id);
+    expect(feedAfterLike.posts[0]!.topComment?.likeCount).toBe(1);
+
+    // Unlike c2 -> topComment returns to null
+    const unliked = await unlikePostComment(handle.db, {
+      postId,
+      commentId: c2.comment.id,
+      userId: bob.id,
+    });
+    expect(unliked).toEqual({
+      ok: true,
+      commentId: c2.comment.id,
+      likeCount: 0,
+      viewerLiked: false,
+      topComment: null,
+    });
   });
 });
