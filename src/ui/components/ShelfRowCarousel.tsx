@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LibraryBook } from '../../domain/models';
 import { useCoverCache, useThemeId } from '../../composition/AppContext';
 import { useShelfWebGL } from '../webgl/ShelfWebGLContext';
+import { getWebGLThemePreset } from '../webgl/webglThemePresets';
 import { Book3D } from './Book3D';
 import {
   getCachedCoverAspectRatio,
@@ -74,6 +75,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   const coverCache = useCoverCache();
   const shelfWebGL = useShelfWebGL();
   const isWebGLActive = shelfWebGL.isWebGLActive;
+  const themePreset = getWebGLThemePreset(themeId);
   const books = row.books;
   const maxIndex = Math.max(0, books.length - 1);
 
@@ -85,6 +87,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   >(() => new Map());
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const rowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const slotsContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollIndexRef = useRef<number>(scrollIndex);
   const dragVelocityRef = useRef<number>(0);
@@ -261,13 +264,13 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
           selectedIndexRef.current = nextSelected;
           setWebglSelectedIndex(nextSelected);
         }
-        shelfWebGL.markDirty();
+        shelfWebGL.markDirty(row.id);
       } else {
         setScrollIndex(nextPos);
         setDragVelocity(nextVel);
       }
     },
-    [isWebGLActive, maxIndex, shelfWebGL],
+    [isWebGLActive, maxIndex, row.id, shelfWebGL],
   );
 
   useEffect(() => {
@@ -279,12 +282,19 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     shelfWebGL.registerRow({
       rowId: row.id,
       stageRef,
+      canvasRef: rowCanvasRef,
       books,
       metrics,
       scrollIndexRef,
       dragVelocityRef,
     });
   }, [isWebGLActive, shelfWebGL, row.id, books, metrics]);
+
+  useEffect(() => {
+    if (isWebGLActive && isActiveRow && books.length > 0) {
+      shelfWebGL.setLiveRow(row.id);
+    }
+  }, [isWebGLActive, isActiveRow, books.length, shelfWebGL, row.id]);
 
   useEffect(() => {
     if (!isWebGLActive) return;
@@ -417,6 +427,9 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (isWebGLActive) {
+      shelfWebGL.setLiveRow(row.id);
+    }
     activateIfNeeded();
     stopSpring();
     if (wheelSnapTimerRef.current !== null) {
@@ -541,6 +554,9 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 1) {
       return;
     }
+    if (isWebGLActive) {
+      shelfWebGL.setLiveRow(row.id);
+    }
     activateIfNeeded();
     stopSpring();
     const nextRaw =
@@ -561,10 +577,16 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
+      if (isWebGLActive) {
+        shelfWebGL.setLiveRow(row.id);
+      }
       activateIfNeeded();
       startSpringTo(Math.min(maxIndex, selectedIndex + 1), 0);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
+      if (isWebGLActive) {
+        shelfWebGL.setLiveRow(row.id);
+      }
       activateIfNeeded();
       startSpringTo(Math.max(0, selectedIndex - 1), 0);
     } else if (e.key === 'Enter' || e.key === ' ') {
@@ -590,7 +612,7 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
       onKeyDown={handleKeyDown}
       style={{ touchAction: 'pan-y' }}
       className={`relative select-none overflow-x-clip focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)] ${
-        isActiveRow ? 'z-[2]' : 'z-[1]'
+        isWebGLActive ? 'z-0' : isActiveRow ? 'z-[2]' : 'z-[1]'
       }`}
     >
       <div ref={stageRef} className="relative h-[226px] w-full">
@@ -599,6 +621,19 @@ export const ShelfRowCarousel: React.FC<ShelfRowCarouselProps> = ({
           aria-hidden="true"
           className="shelf-cabinet-back pointer-events-none absolute inset-x-0 bottom-[38px] top-0"
         />
+
+        {/* In-flow 2D snapshot canvas for inactive WebGL rows */}
+        {isWebGLActive && books.length > 0 && (
+          <canvas
+            ref={rowCanvasRef}
+            data-shelf-row-canvas={row.id}
+            aria-hidden="true"
+            style={{ top: -34, height: 'calc(100% + 34px)' }}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 w-full ${
+              themePreset.pixelatedCanvas ? 'theme-pixel-canvas' : ''
+            }`.trim()}
+          />
+        )}
 
         {/* Wooden Shelf Plank */}
         <div

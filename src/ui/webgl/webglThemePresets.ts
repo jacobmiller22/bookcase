@@ -56,7 +56,7 @@ export interface WebGLThemePreset {
 
 const DARK_ACADEMIA_PRESET: WebGLThemePreset = {
   id: 'dark-academia',
-  canvasDprCap: 3,
+  canvasDprCap: 2,
   pixelatedCanvas: false,
   textureMinFilter: THREE.LinearMipmapLinearFilter,
   textureMagFilter: THREE.LinearFilter,
@@ -108,7 +108,7 @@ const DARK_ACADEMIA_PRESET: WebGLThemePreset = {
 
 const PIXEL_RPG_PRESET: WebGLThemePreset = {
   id: 'pixel-rpg',
-  canvasDprCap: 3,
+  canvasDprCap: 2,
   pixelatedCanvas: false,
   textureMinFilter: THREE.LinearMipmapLinearFilter,
   textureMagFilter: THREE.LinearFilter,

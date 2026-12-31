@@ -14,7 +14,7 @@ describe('webglThemePresets', () => {
     expect(preset.textureMagFilter).toBe(THREE.LinearFilter);
     expect(preset.generateMipmaps).toBe(true);
     expect(preset.maxAnisotropy).toBe(16);
-    expect(preset.canvasDprCap).toBe(3);
+    expect(preset.canvasDprCap).toBe(2);
     expect(preset.pixelatedCanvas).toBe(false);
     expect(preset.lighting.keyHex).toBe(0xffdca8);
     expect(preset.ribbonColorHex).toBe(0x9e2a35);
@@ -30,7 +30,7 @@ describe('webglThemePresets', () => {
     expect(preset.textureMagFilter).toBe(THREE.LinearFilter);
     expect(preset.generateMipmaps).toBe(true);
     expect(preset.maxAnisotropy).toBe(16);
-    expect(preset.canvasDprCap).toBe(3);
+    expect(preset.canvasDprCap).toBe(2);
     expect(preset.pixelatedCanvas).toBe(false);
     expect(preset.lighting.keyHex).toBe(0xffd678);
     expect(preset.lighting.pointHex).toBe(0xffb347);

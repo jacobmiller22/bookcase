@@ -30,9 +30,6 @@ interface ShelfBookcaseRendererOptions {
   readonly canvas: HTMLCanvasElement;
   readonly coverCache: CoverCachePort;
   readonly cabinetBodyRef: React.RefObject<HTMLDivElement | null>;
-  readonly corniceRef: React.RefObject<HTMLDivElement | null>;
-  readonly switcherRef: React.RefObject<HTMLDivElement | null>;
-  readonly bottomPlinthRef: React.RefObject<HTMLDivElement | null>;
   readonly themeId?: ThemeId;
 }
 
@@ -61,9 +58,6 @@ export class ShelfBookcaseRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly coverCache: CoverCachePort;
   private readonly cabinetBodyRef: React.RefObject<HTMLDivElement | null>;
-  private readonly corniceRef: React.RefObject<HTMLDivElement | null>;
-  private readonly switcherRef: React.RefObject<HTMLDivElement | null>;
-  private readonly bottomPlinthRef: React.RefObject<HTMLDivElement | null>;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -83,19 +77,19 @@ export class ShelfBookcaseRenderer {
 
   private rows: ReadonlyMap<string, ShelfRowRegistration> = new Map();
   private readonly rowMeshes = new Map<string, Map<string, BookMeshEntry>>();
+  private liveRowId: string | null = null;
+  private readonly dirtyInactiveRows = new Set<string>();
+  private liveRowDirty = true;
   private rafId: number | null = null;
   private disposed = false;
-  private lastViewportW = 0;
-  private lastViewportH = 0;
+  private lastBandW = 0;
+  private lastBandH = 0;
   private lastDpr = 0;
 
   constructor(options: ShelfBookcaseRendererOptions) {
     this.canvas = options.canvas;
     this.coverCache = options.coverCache;
     this.cabinetBodyRef = options.cabinetBodyRef;
-    this.corniceRef = options.corniceRef;
-    this.switcherRef = options.switcherRef;
-    this.bottomPlinthRef = options.bottomPlinthRef;
     this.currentThemeId = options.themeId ?? DEFAULT_THEME_ID;
     this.currentPreset = getWebGLThemePreset(this.currentThemeId);
 
@@ -109,8 +103,8 @@ export class ShelfBookcaseRenderer {
     this.renderer.setPixelRatio(dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.setScissorTest(true);
-    this.renderer.autoClear = false;
+    this.renderer.setScissorTest(false);
+    this.renderer.autoClear = true;
     this.lastDpr = dpr;
 
     this.maxAnisotropy = Math.min(
@@ -182,15 +176,15 @@ export class ShelfBookcaseRenderer {
     if (dpr !== this.lastDpr) {
       this.lastDpr = dpr;
       this.renderer.setPixelRatio(dpr);
-      if (this.lastViewportW > 0 && this.lastViewportH > 0) {
-        this.renderer.setSize(this.lastViewportW, this.lastViewportH, false);
+      if (this.lastBandW > 0 && this.lastBandH > 0) {
+        this.renderer.setSize(this.lastBandW, this.lastBandH, false);
       }
     }
 
-    for (const bookMap of this.rowMeshes.values()) {
+    for (const [rowId, bookMap] of this.rowMeshes.entries()) {
       for (const entry of bookMap.values()) {
         entry.mesh.applyThemeStyle(this.currentPreset);
-        this.applyBookTextures(entry, entry.book);
+        this.applyBookTextures(rowId, entry, entry.book);
       }
     }
 
@@ -210,11 +204,68 @@ export class ShelfBookcaseRenderer {
         this.rowMeshes.delete(rowId);
       }
     }
+
+    for (const rowId of this.dirtyInactiveRows) {
+      if (!rows.has(rowId)) {
+        this.dirtyInactiveRows.delete(rowId);
+      }
+    }
+
+    if (this.liveRowId !== null && !rows.has(this.liveRowId)) {
+      this.liveRowId = null;
+      this.liveRowDirty = true;
+    }
   }
 
-  markDirty = (): void => {
-    if (this.disposed || this.rafId !== null) return;
-    this.rafId = requestAnimationFrame(this.renderFrame);
+  setLiveRow = (nextRowId: string): void => {
+    if (this.disposed || nextRowId === this.liveRowId) return;
+    const nextRow = this.rows.get(nextRowId);
+    if (!nextRow || nextRow.books.length === 0) return;
+
+    if (this.liveRowId !== null) {
+      const oldRow = this.rows.get(this.liveRowId);
+      if (oldRow && oldRow.books.length > 0) {
+        if (this.renderSingleRow(oldRow)) {
+          this.blitToRowCanvas(oldRow);
+        }
+        if (oldRow.canvasRef.current) {
+          oldRow.canvasRef.current.style.visibility = 'visible';
+        }
+      }
+    }
+
+    this.liveRowId = nextRowId;
+    this.dirtyInactiveRows.delete(nextRowId);
+
+    this.positionLiveCanvasOverRow(nextRow);
+    this.renderSingleRow(nextRow);
+    if (nextRow.canvasRef.current) {
+      nextRow.canvasRef.current.style.visibility = 'hidden';
+    }
+    this.liveRowDirty = false;
+  };
+
+  markDirty = (rowId?: string): void => {
+    if (this.disposed) return;
+
+    if (rowId !== undefined) {
+      if (rowId === this.liveRowId) {
+        this.liveRowDirty = true;
+      } else {
+        this.dirtyInactiveRows.add(rowId);
+      }
+    } else {
+      for (const id of this.rows.keys()) {
+        if (id !== this.liveRowId) {
+          this.dirtyInactiveRows.add(id);
+        }
+      }
+      this.liveRowDirty = true;
+    }
+
+    if (this.rafId === null) {
+      this.rafId = requestAnimationFrame(this.renderFrame);
+    }
   };
 
   dispose(): void {
@@ -239,59 +290,52 @@ export class ShelfBookcaseRenderer {
     this.renderer.dispose();
   }
 
-  private ensureSize(): { width: number; height: number } {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+  private ensureBandSize(bandW: number, bandH: number): void {
     const dpr = computeThemePixelRatio(this.currentPreset);
     if (
-      width !== this.lastViewportW ||
-      height !== this.lastViewportH ||
+      bandW !== this.lastBandW ||
+      bandH !== this.lastBandH ||
       dpr !== this.lastDpr
     ) {
-      this.lastViewportW = width;
-      this.lastViewportH = height;
+      this.lastBandW = bandW;
+      this.lastBandH = bandH;
       this.lastDpr = dpr;
       this.renderer.setPixelRatio(dpr);
-      this.renderer.setSize(width, height, false);
+      this.renderer.setSize(bandW, bandH, false);
     }
-    return { width, height };
   }
 
-  private computeCabinetClipRect(
-    viewportW: number,
-    viewportH: number,
-  ): { left: number; top: number; right: number; bottom: number } | null {
+  private positionLiveCanvasOverRow(row: ShelfRowRegistration): void {
+    const stageEl = row.stageRef.current;
     const cabinetEl = this.cabinetBodyRef.current;
-    if (!cabinetEl) return null;
+    if (!stageEl || !cabinetEl) return;
 
+    const stageRect = stageEl.getBoundingClientRect();
     const cabinetRect = cabinetEl.getBoundingClientRect();
-    const headerEl = document.querySelector('header');
-    const headerBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 0;
-    const corniceBottom = this.corniceRef.current
-      ? this.corniceRef.current.getBoundingClientRect().bottom
-      : 0;
-    const switcherBottom = this.switcherRef.current
-      ? this.switcherRef.current.getBoundingClientRect().bottom
-      : 0;
-    const plinthTop = this.bottomPlinthRef.current
-      ? this.bottomPlinthRef.current.getBoundingClientRect().top
-      : viewportH;
+    const relTop = stageRect.top - cabinetRect.top - HEADROOM_PX;
+    const bandH = stageEl.clientHeight + HEADROOM_PX;
 
-    const left = Math.max(0, cabinetRect.left);
-    const right = Math.min(viewportW, cabinetRect.right);
-    const top = Math.max(
-      0,
-      cabinetRect.top,
-      headerBottom,
-      corniceBottom,
-      switcherBottom,
-    );
-    const bottom = Math.min(viewportH, cabinetRect.bottom, plinthTop);
+    this.canvas.style.top = `${relTop}px`;
+    this.canvas.style.height = `${bandH}px`;
+  }
 
-    if (right <= left || bottom <= top) {
-      return null;
+  private blitToRowCanvas(row: ShelfRowRegistration): void {
+    const targetCanvas = row.canvasRef.current;
+    if (!targetCanvas) return;
+
+    if (
+      targetCanvas.width !== this.canvas.width ||
+      targetCanvas.height !== this.canvas.height
+    ) {
+      targetCanvas.width = this.canvas.width;
+      targetCanvas.height = this.canvas.height;
     }
-    return { left, top, right, bottom };
+
+    const ctx = targetCanvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+    ctx.drawImage(this.canvas, 0, 0);
   }
 
   private getOrCreateBookMesh(
@@ -337,7 +381,7 @@ export class ShelfBookcaseRenderer {
         depth,
       };
       bookMap.set(book.id, entry);
-      this.applyBookTextures(entry, book);
+      this.applyBookTextures(rowId, entry, book);
     } else {
       let needsTextures = false;
       if (
@@ -373,7 +417,7 @@ export class ShelfBookcaseRenderer {
         needsTextures = true;
       }
       if (needsTextures) {
-        this.applyBookTextures(entry, book);
+        this.applyBookTextures(rowId, entry, book);
       }
     }
 
@@ -384,19 +428,23 @@ export class ShelfBookcaseRenderer {
         entry!.resolvingCover = false;
         if (resolved && resolved !== entry!.resolvedCoverUrl) {
           entry!.resolvedCoverUrl = resolved;
-          this.applyBookTextures(entry!, book);
-          this.samplePaletteIfNeeded(entry!, book);
-          this.markDirty();
+          this.applyBookTextures(rowId, entry!, book);
+          this.samplePaletteIfNeeded(rowId, entry!, book);
+          this.markDirty(rowId);
         }
       });
     }
 
-    this.samplePaletteIfNeeded(entry, book);
+    this.samplePaletteIfNeeded(rowId, entry, book);
 
     return entry;
   }
 
-  private samplePaletteIfNeeded(entry: BookMeshEntry, book: LibraryBook): void {
+  private samplePaletteIfNeeded(
+    rowId: string,
+    entry: BookMeshEntry,
+    book: LibraryBook,
+  ): void {
     const sampledUrl = entry.resolvedCoverUrl;
     if (!sampledUrl || entry.samplingPaletteForUrl === sampledUrl) {
       return;
@@ -406,14 +454,18 @@ export class ShelfBookcaseRenderer {
       (sampledPalette) => {
         if (!this.disposed && entry.resolvedCoverUrl === sampledUrl) {
           entry.palette = sampledPalette;
-          this.applyBookTextures(entry, book);
-          this.markDirty();
+          this.applyBookTextures(rowId, entry, book);
+          this.markDirty(rowId);
         }
       },
     );
   }
 
-  private applyBookTextures(entry: BookMeshEntry, book: LibraryBook): void {
+  private applyBookTextures(
+    rowId: string,
+    entry: BookMeshEntry,
+    book: LibraryBook,
+  ): void {
     const requestedUrl = entry.resolvedCoverUrl;
     const bundle = this.textureCache.acquire(
       {
@@ -433,144 +485,144 @@ export class ShelfBookcaseRenderer {
       (updatedBundle) => {
         if (!this.disposed && entry.resolvedCoverUrl === requestedUrl) {
           entry.mesh.applyTextures(updatedBundle, 'dark');
-          this.markDirty();
+          this.markDirty(rowId);
         }
       },
     );
     entry.mesh.applyTextures(bundle, 'dark');
   }
 
+  private renderSingleRow(row: ShelfRowRegistration): boolean {
+    const stageEl = row.stageRef.current;
+    if (!stageEl || row.books.length === 0) return false;
+
+    const bandW = stageEl.clientWidth;
+    const bandH = stageEl.clientHeight + HEADROOM_PX;
+    if (bandW <= 0 || bandH <= 0) return false;
+
+    this.ensureBandSize(bandW, bandH);
+
+    const fovRad = THREE.MathUtils.degToRad(CAMERA_FOV_DEG);
+    const tanHalfFov = Math.tan(fovRad / 2);
+    const cameraZ = bandH / (2 * tanHalfFov);
+
+    this.camera.position.set(0, 0, cameraZ);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.aspect = bandW / bandH;
+    this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+
+    this.renderer.setViewport(0, 0, bandW, bandH);
+
+    const maxIndex = Math.max(0, row.books.length - 1);
+    const clampedScroll = clamp(
+      row.scrollIndexRef.current,
+      -0.4,
+      maxIndex + 0.4,
+    );
+    const selectedIndex = Math.round(clamp(clampedScroll, 0, maxIndex));
+    const windowStart = Math.max(0, selectedIndex - SHELF_VISIBLE_WINDOW);
+    const windowEnd = Math.min(maxIndex, selectedIndex + SHELF_VISIBLE_WINDOW);
+
+    const plankWorldY = -(bandH / 2) + PLANK_BOTTOM_OFFSET_PX;
+    const activeMeshes: BookMesh[] = [];
+
+    for (let index = windowStart; index <= windowEnd; index += 1) {
+      const book = row.books[index];
+      const metric = row.metrics[index];
+      if (!book || !metric) continue;
+
+      const transform = computeShelfBookTransform(
+        index,
+        clampedScroll,
+        row.metrics,
+        row.dragVelocityRef.current,
+      );
+
+      const entry = this.getOrCreateBookMesh(
+        row.rowId,
+        book,
+        metric.coverWidth,
+        metric.height,
+        metric.spineWidth,
+      );
+
+      entry.mesh.root.position.set(
+        transform.x,
+        plankWorldY - transform.y,
+        transform.z,
+      );
+      entry.mesh.pivot.rotation.set(
+        0,
+        THREE.MathUtils.degToRad(transform.rotateY),
+        -THREE.MathUtils.degToRad(transform.tiltZ),
+      );
+      entry.mesh.setBookmarkRibbon(book.reading.status === 'reading');
+
+      const shadowOpacity = 0.45 + transform.pullOut * 0.35;
+      const widthScale = Math.max(
+        0.25,
+        transform.hitWidth / Math.max(1, metric.coverWidth),
+      );
+      entry.mesh.setShadowOpacity(shadowOpacity, widthScale);
+
+      this.scene.add(entry.mesh.root);
+      activeMeshes.push(entry.mesh);
+    }
+
+    this.renderer.render(this.scene, this.camera);
+
+    for (const mesh of activeMeshes) {
+      this.scene.remove(mesh.root);
+    }
+
+    return true;
+  }
+
   private renderFrame = (): void => {
     this.rafId = null;
     if (this.disposed) return;
 
-    const { width: viewportW, height: viewportH } = this.ensureSize();
-    if (viewportW <= 0 || viewportH <= 0) return;
-
-    this.renderer.setScissorTest(false);
-    this.renderer.setViewport(0, 0, viewportW, viewportH);
-    this.renderer.clear(true, true, true);
-    this.renderer.setScissorTest(true);
-
-    const clip = this.computeCabinetClipRect(viewportW, viewportH);
-    if (!clip) return;
-
-    const fovRad = THREE.MathUtils.degToRad(CAMERA_FOV_DEG);
-    const tanHalfFov = Math.tan(fovRad / 2);
-
-    for (const row of this.rows.values()) {
-      const stageEl = row.stageRef.current;
-      if (!stageEl || row.books.length === 0) continue;
-
-      const stageRect = stageEl.getBoundingClientRect();
-      if (stageRect.width <= 0 || stageRect.height <= 0) continue;
-
-      const fullLeft = stageRect.left;
-      const fullRight = stageRect.right;
-      const fullTop = stageRect.top - HEADROOM_PX;
-      const fullBottom = stageRect.bottom;
-      const fullBandWidth = fullRight - fullLeft;
-      const fullBandHeight = fullBottom - fullTop;
-      if (fullBandWidth <= 0 || fullBandHeight <= 0) continue;
-
-      const visLeft = Math.max(fullLeft, clip.left);
-      const visRight = Math.min(fullRight, clip.right);
-      const visTop = Math.max(fullTop, clip.top);
-      const visBottom = Math.min(fullBottom, clip.bottom);
-      const visWidth = visRight - visLeft;
-      const visHeight = visBottom - visTop;
-      if (visWidth <= 0 || visHeight <= 0) continue;
-
-      const cameraZ = fullBandHeight / (2 * tanHalfFov);
-      this.camera.position.set(0, 0, cameraZ);
-      this.camera.lookAt(0, 0, 0);
-      this.camera.aspect = fullBandWidth / fullBandHeight;
-
-      if (
-        visLeft !== fullLeft ||
-        visTop !== fullTop ||
-        visWidth !== fullBandWidth ||
-        visHeight !== fullBandHeight
-      ) {
-        this.camera.setViewOffset(
-          fullBandWidth,
-          fullBandHeight,
-          visLeft - fullLeft,
-          visTop - fullTop,
-          visWidth,
-          visHeight,
-        );
-      } else {
-        this.camera.clearViewOffset();
+    let liveRow = this.liveRowId ? this.rows.get(this.liveRowId) : undefined;
+    if (!liveRow || liveRow.books.length === 0) {
+      liveRow = undefined;
+      this.liveRowId = null;
+      for (const row of this.rows.values()) {
+        if (row.books.length > 0) {
+          liveRow = row;
+          this.liveRowId = row.rowId;
+          this.liveRowDirty = true;
+          break;
+        }
       }
-      this.camera.updateProjectionMatrix();
+    }
 
-      const vpY = viewportH - visBottom;
-      this.renderer.setViewport(visLeft, vpY, visWidth, visHeight);
-      this.renderer.setScissor(visLeft, vpY, visWidth, visHeight);
-      this.renderer.clearDepth();
-
-      const maxIndex = Math.max(0, row.books.length - 1);
-      const clampedScroll = clamp(
-        row.scrollIndexRef.current,
-        -0.4,
-        maxIndex + 0.4,
-      );
-      const selectedIndex = Math.round(clamp(clampedScroll, 0, maxIndex));
-      const windowStart = Math.max(0, selectedIndex - SHELF_VISIBLE_WINDOW);
-      const windowEnd = Math.min(maxIndex, selectedIndex + SHELF_VISIBLE_WINDOW);
-
-      const plankWorldY = -(fullBandHeight / 2) + PLANK_BOTTOM_OFFSET_PX;
-      const activeMeshes: BookMesh[] = [];
-
-      for (let index = windowStart; index <= windowEnd; index += 1) {
-        const book = row.books[index];
-        const metric = row.metrics[index];
-        if (!book || !metric) continue;
-
-        const transform = computeShelfBookTransform(
-          index,
-          clampedScroll,
-          row.metrics,
-          row.dragVelocityRef.current,
-        );
-
-        const entry = this.getOrCreateBookMesh(
-          row.rowId,
-          book,
-          metric.coverWidth,
-          metric.height,
-          metric.spineWidth,
-        );
-
-        entry.mesh.root.position.set(
-          transform.x,
-          plankWorldY - transform.y,
-          transform.z,
-        );
-        entry.mesh.pivot.rotation.set(
-          0,
-          THREE.MathUtils.degToRad(transform.rotateY),
-          -THREE.MathUtils.degToRad(transform.tiltZ),
-        );
-        entry.mesh.setBookmarkRibbon(book.reading.status === 'reading');
-
-        const shadowOpacity = 0.45 + transform.pullOut * 0.35;
-        const widthScale = Math.max(
-          0.25,
-          transform.hitWidth / Math.max(1, metric.coverWidth),
-        );
-        entry.mesh.setShadowOpacity(shadowOpacity, widthScale);
-
-        this.scene.add(entry.mesh.root);
-        activeMeshes.push(entry.mesh);
+    if (this.dirtyInactiveRows.size > 0) {
+      const toRender = Array.from(this.dirtyInactiveRows);
+      this.dirtyInactiveRows.clear();
+      for (const rowId of toRender) {
+        if (rowId === this.liveRowId) continue;
+        const row = this.rows.get(rowId);
+        if (!row || row.books.length === 0) continue;
+        if (this.renderSingleRow(row)) {
+          this.blitToRowCanvas(row);
+          if (row.canvasRef.current) {
+            row.canvasRef.current.style.visibility = 'visible';
+          }
+          this.liveRowDirty = true;
+        }
       }
+    }
 
-      this.renderer.render(this.scene, this.camera);
-
-      for (const mesh of activeMeshes) {
-        this.scene.remove(mesh.root);
+    if (this.liveRowDirty && liveRow) {
+      this.liveRowDirty = false;
+      this.positionLiveCanvasOverRow(liveRow);
+      if (liveRow.canvasRef.current) {
+        liveRow.canvasRef.current.style.visibility = 'hidden';
       }
+      this.renderSingleRow(liveRow);
+    } else if (!liveRow) {
+      this.renderer.clear();
     }
   };
 }

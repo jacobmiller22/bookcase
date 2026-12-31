@@ -9,7 +9,10 @@ import type { Library, LibraryBook, ReadingStatus } from '../../domain/models';
 import { computeProgressPercentage } from '../../domain/reading';
 import { useThemeId } from '../../composition/AppContext';
 import { getThemeVisuals, type ThemeVisualConfig } from '../themes/themeVisuals';
-import { ShelfWebGLProvider } from '../webgl/ShelfWebGLContext';
+import {
+  ShelfWebGLCanvas,
+  ShelfWebGLProvider,
+} from '../webgl/ShelfWebGLContext';
 import {
   buildBookcaseCabinets,
   pickDefaultCabinetId,
@@ -354,7 +357,7 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
 
               <div
                 ref={cabinetBodyRef}
-                className="isolate z-0 flex-1 bg-[var(--theme-bg-input)]"
+                className="relative isolate z-0 flex-1 bg-[var(--theme-bg-input)]"
                 data-testid="shelf-rows-container"
               >
                 {activeCabinet.rows.map((row) => (
@@ -373,6 +376,8 @@ export const LibraryShelfView: React.FC<LibraryShelfViewProps> = ({
                   aria-hidden="true"
                   className="shelf-baseboard h-4"
                 />
+
+                <ShelfWebGLCanvas />
               </div>
 
               <div

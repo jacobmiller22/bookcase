@@ -17,6 +17,7 @@ import { getWebGLThemePreset } from './webglThemePresets';
 export interface ShelfRowRegistration {
   readonly rowId: string;
   readonly stageRef: React.RefObject<HTMLDivElement | null>;
+  readonly canvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly books: readonly LibraryBook[];
   readonly metrics: readonly ShelfBookMetric[];
   readonly scrollIndexRef: React.MutableRefObject<number>;
@@ -27,7 +28,8 @@ export interface ShelfWebGLContextValue {
   readonly isWebGLActive: boolean;
   readonly registerRow: (registration: ShelfRowRegistration) => void;
   readonly unregisterRow: (rowId: string) => void;
-  readonly markDirty: () => void;
+  readonly setLiveRow: (rowId: string) => void;
+  readonly markDirty: (rowId?: string) => void;
 }
 
 const noop = () => undefined;
@@ -36,16 +38,32 @@ const FALLBACK_CONTEXT: ShelfWebGLContextValue = {
   isWebGLActive: false,
   registerRow: noop,
   unregisterRow: noop,
+  setLiveRow: noop,
   markDirty: noop,
 };
 
 const ShelfWebGLContext =
   createContext<ShelfWebGLContextValue>(FALLBACK_CONTEXT);
 
+interface ShelfWebGLCanvasContextValue {
+  readonly isWebGLActive: boolean;
+  readonly themeId: ThemeId;
+  readonly pixelatedCanvas: boolean;
+  readonly setCanvasEl: (el: HTMLCanvasElement | null) => void;
+}
+
+const ShelfWebGLCanvasContext = createContext<ShelfWebGLCanvasContextValue>({
+  isWebGLActive: false,
+  themeId: 'dark-academia',
+  pixelatedCanvas: false,
+  setCanvasEl: noop,
+});
+
 interface ShelfBookcaseRendererLike {
   syncRows: (rows: ReadonlyMap<string, ShelfRowRegistration>) => void;
   setTheme: (themeId: ThemeId) => void;
-  markDirty: () => void;
+  setLiveRow: (rowId: string) => void;
+  markDirty: (rowId?: string) => void;
   dispose: () => void;
 }
 
@@ -59,9 +77,6 @@ interface ShelfWebGLProviderProps {
 
 export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
   cabinetBodyRef,
-  corniceRef,
-  switcherRef,
-  bottomPlinthRef,
   children,
 }) => {
   const coverCache = useCoverCache();
@@ -69,7 +84,7 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
   const [webglSupported] = useState<boolean>(() => isWebGL2Supported());
   const [webglFailed, setWebglFailed] = useState(false);
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const rowsRef = useRef<Map<string, ShelfRowRegistration>>(new Map());
   const rendererRef = useRef<ShelfBookcaseRendererLike | null>(null);
   const themeIdRef = useRef<ThemeId>(themeId);
@@ -78,14 +93,18 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
   const isWebGLActive = webglSupported && !webglFailed;
   const themePreset = getWebGLThemePreset(themeId);
 
-  const markDirty = useCallback(() => {
-    rendererRef.current?.markDirty();
+  const markDirty = useCallback((rowId?: string) => {
+    rendererRef.current?.markDirty(rowId);
+  }, []);
+
+  const setLiveRow = useCallback((rowId: string) => {
+    rendererRef.current?.setLiveRow(rowId);
   }, []);
 
   const registerRow = useCallback((registration: ShelfRowRegistration) => {
     rowsRef.current.set(registration.rowId, registration);
     rendererRef.current?.syncRows(rowsRef.current);
-    rendererRef.current?.markDirty();
+    rendererRef.current?.markDirty(registration.rowId);
   }, []);
 
   const unregisterRow = useCallback((rowId: string) => {
@@ -96,19 +115,16 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isWebGLActive) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!isWebGLActive || !canvasEl) return;
 
     let disposed = false;
     let instance: ShelfBookcaseRendererLike | null = null;
 
-    const handleScrollOrResize = () => {
+    const handleResize = () => {
       instance?.markDirty();
     };
 
-    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
-    window.addEventListener('resize', handleScrollOrResize, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && cabinetBodyRef.current) {
@@ -120,15 +136,12 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
 
     void import('./ShelfBookcaseRenderer')
       .then(({ ShelfBookcaseRenderer }) => {
-        if (disposed || !canvasRef.current) return;
+        if (disposed) return;
         try {
           instance = new ShelfBookcaseRenderer({
-            canvas: canvasRef.current,
+            canvas: canvasEl,
             coverCache,
             cabinetBodyRef,
-            corniceRef,
-            switcherRef,
-            bottomPlinthRef,
             themeId: themeIdRef.current,
           });
           rendererRef.current = instance;
@@ -146,19 +159,16 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
 
     return () => {
       disposed = true;
-      window.removeEventListener('scroll', handleScrollOrResize);
-      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('resize', handleResize);
       resizeObserver?.disconnect();
       rendererRef.current = null;
       instance?.dispose();
     };
   }, [
     isWebGLActive,
+    canvasEl,
     coverCache,
     cabinetBodyRef,
-    corniceRef,
-    switcherRef,
-    bottomPlinthRef,
   ]);
 
   useEffect(() => {
@@ -171,27 +181,48 @@ export const ShelfWebGLProvider: React.FC<ShelfWebGLProviderProps> = ({
       isWebGLActive,
       registerRow,
       unregisterRow,
+      setLiveRow,
       markDirty,
     }),
-    [isWebGLActive, registerRow, unregisterRow, markDirty],
+    [isWebGLActive, registerRow, unregisterRow, setLiveRow, markDirty],
+  );
+
+  const canvasContextValue = useMemo<ShelfWebGLCanvasContextValue>(
+    () => ({
+      isWebGLActive,
+      themeId,
+      pixelatedCanvas: themePreset.pixelatedCanvas,
+      setCanvasEl,
+    }),
+    [isWebGLActive, themeId, themePreset.pixelatedCanvas],
   );
 
   return (
     <ShelfWebGLContext.Provider value={contextValue}>
-      {children}
-      {isWebGLActive && (
-        <canvas
-          ref={canvasRef}
-          data-testid="shelf-webgl-canvas"
-          data-renderer="webgl2"
-          data-theme={themeId}
-          aria-hidden="true"
-          className={`pointer-events-none fixed inset-0 z-10 h-full w-full ${
-            themePreset.pixelatedCanvas ? 'theme-pixel-canvas' : ''
-          }`.trim()}
-        />
-      )}
+      <ShelfWebGLCanvasContext.Provider value={canvasContextValue}>
+        {children}
+      </ShelfWebGLCanvasContext.Provider>
     </ShelfWebGLContext.Provider>
+  );
+};
+
+export const ShelfWebGLCanvas: React.FC = () => {
+  const { isWebGLActive, themeId, pixelatedCanvas, setCanvasEl } = useContext(
+    ShelfWebGLCanvasContext,
+  );
+  if (!isWebGLActive) return null;
+
+  return (
+    <canvas
+      ref={setCanvasEl}
+      data-testid="shelf-webgl-canvas"
+      data-renderer="webgl2"
+      data-theme={themeId}
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-x-0 z-10 w-full ${
+        pixelatedCanvas ? 'theme-pixel-canvas' : ''
+      }`.trim()}
+    />
   );
 };
 
