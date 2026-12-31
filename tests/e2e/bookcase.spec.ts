@@ -2574,7 +2574,7 @@ test.describe('Theme Switching E2E', () => {
     );
   });
 
-  test('navigates to Feedback view from sidebar, validates input, and submits a local draft', async ({
+  test('shows anti-spam sign-in gate in local mode and submits feedback to D1 when signed in', async ({
     page,
   }) => {
     await page.goto('/');
@@ -2596,11 +2596,23 @@ test.describe('Theme Switching E2E', () => {
     );
     await page.keyboard.press('Escape');
 
+    // Local/anonymous users see the anti-spam sign-in gate and can jump to Settings
+    const authGate = page.getByTestId('feedback-auth-gate');
+    await expect(authGate).toBeVisible();
+    await expect(authGate).toContainText('reduce spam and prevent malicious feedback');
+    await page.getByTestId('feedback-sign-in-cta').click();
+    await expect(page.getByTestId('settings-account-section')).toBeVisible();
+
+    // Sign in as preview persona alice, then navigate back to Feedback
+    await page.getByTestId('auth-dev-login-alice').click();
+    await expect(page.getByTestId('settings-profile-card')).toBeVisible();
+    await navigateViaSidebar(page, 'sidebar-nav-feedback');
+
     // Empty message triggers validation error
     await page.getByTestId('feedback-submit-button').click();
     await expect(page.getByTestId('feedback-error')).toBeVisible();
 
-    // Fill out a bug report draft and submit
+    // Fill out a bug report and submit to POST /api/feedback
     await page.getByTestId('feedback-category-bug').click();
     await page
       .getByTestId('feedback-summary-input')
@@ -2609,25 +2621,32 @@ test.describe('Theme Switching E2E', () => {
       .getByTestId('feedback-message-input')
       .fill('Carousels feel slightly stiff when swiping quickly.');
     await page.getByTestId('feedback-email-input').fill('reader@example.com');
-    await page.getByTestId('feedback-submit-button').click();
+
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().endsWith('/api/feedback') &&
+          res.request().method() === 'POST',
+      ),
+      page.getByTestId('feedback-submit-button').click(),
+    ]);
+    expect(response.status()).toBe(201);
 
     const confirmation = page.getByTestId('feedback-confirmation');
     await expect(confirmation).toBeVisible();
-    await expect(confirmation).toContainText('Feedback Drafted');
+    await expect(confirmation).toContainText('Feedback Sent');
     await expect(confirmation).toContainText('Shelf scroll stutter');
     await expect(confirmation).toContainText(
       'Carousels feel slightly stiff when swiping quickly.',
     );
-    await expect(confirmation).toContainText("Backend submission isn't wired up yet");
+    await expect(confirmation).not.toContainText("Backend submission isn't wired up yet");
 
-    // Reset form via Send More Feedback, then submit a quick note and return to library
+    // Reset form via Send More Feedback, then return to library
     await page.getByTestId('feedback-send-another').click();
     await expect(page.getByTestId('feedback-confirmation')).toHaveCount(0);
     await expect(page.getByTestId('feedback-message-input')).toHaveValue('');
 
-    await page.getByTestId('feedback-message-input').fill('Love the themes!');
-    await page.getByTestId('feedback-submit-button').click();
-    await page.getByTestId('feedback-back-to-library').click();
+    await navigateViaSidebar(page, 'sidebar-nav-library');
     await expect(page.getByTestId('library-shelf-view')).toBeVisible();
   });
 });

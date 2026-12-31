@@ -6,38 +6,39 @@ import {
   Lightbulb,
   MessageSquare,
   Send,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   useAppMetadata,
+  useAuth,
+  useFeedbackPort,
   useIsPreview,
   useLibrary,
   useThemeId,
 } from '../../composition/AppContext';
-import type { ThemeId } from '../../domain/themes';
+import {
+  FEEDBACK_MESSAGE_MAX_LENGTH,
+  FEEDBACK_SUMMARY_MAX_LENGTH,
+  isValidFeedbackEmail,
+  type FeedbackCategory,
+  type FeedbackDiagnostics,
+  type FeedbackDraft,
+  type FeedbackSubmissionReceipt,
+} from '../../domain/feedback';
+import { ApiClientError } from '../../ports/AuthPort';
 
-export type FeedbackCategory = 'bug' | 'feature' | 'general';
-
-export interface FeedbackDiagnostics {
-  readonly appVersion: string;
-  readonly buildId: string;
-  readonly themeId: ThemeId;
-  readonly environment: 'preview' | 'production';
-}
-
-export interface FeedbackDraft {
-  readonly category: FeedbackCategory;
-  readonly summary: string;
-  readonly message: string;
-  readonly email: string | null;
-  readonly diagnostics: FeedbackDiagnostics | null;
-}
+export type {
+  FeedbackCategory,
+  FeedbackDiagnostics,
+  FeedbackDraft,
+  FeedbackSubmissionReceipt,
+};
 
 interface FeedbackViewProps {
   readonly onBackToLibrary: () => void;
+  readonly onOpenSettings?: () => void;
   readonly onSubmit?: (draft: FeedbackDraft) => void;
 }
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const CATEGORY_OPTIONS: ReadonlyArray<{
   readonly id: FeedbackCategory;
@@ -75,9 +76,12 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
 
 export const FeedbackView: React.FC<FeedbackViewProps> = ({
   onBackToLibrary,
+  onOpenSettings,
   onSubmit,
 }) => {
   const library = useLibrary();
+  const auth = useAuth();
+  const feedbackPort = useFeedbackPort();
   const appMetadata = useAppMetadata();
   const themeId = useThemeId();
   const isPreview = useIsPreview();
@@ -88,9 +92,9 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
   const [email, setEmail] = useState('');
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [submittedDraft, setSubmittedDraft] = useState<FeedbackDraft | null>(
-    null,
-  );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedReceipt, setSubmittedReceipt] =
+    useState<FeedbackSubmissionReceipt | null>(null);
 
   const selectedCategoryConfig =
     CATEGORY_OPTIONS.find((option) => option.id === category) ??
@@ -103,11 +107,13 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
     setEmail('');
     setIncludeDiagnostics(true);
     setError(null);
-    setSubmittedDraft(null);
+    setIsSubmitting(false);
+    setSubmittedReceipt(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     const trimmedMessage = message.trim();
     if (!trimmedMessage) {
@@ -116,7 +122,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
     }
 
     const trimmedEmail = email.trim();
-    if (trimmedEmail && !EMAIL_PATTERN.test(trimmedEmail)) {
+    if (trimmedEmail && !isValidFeedbackEmail(trimmedEmail)) {
       setError('Please enter a valid email address, or leave it blank.');
       return;
     }
@@ -137,14 +143,114 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
     };
 
     setError(null);
-    onSubmit?.(draft);
-    setSubmittedDraft(draft);
+    setIsSubmitting(true);
+
+    try {
+      const receipt = await feedbackPort.submitFeedback(draft);
+      onSubmit?.(draft);
+      setSubmittedReceipt(receipt);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.status === 401) {
+          setError(
+            'Your session expired. Please sign in again via Settings to submit feedback.',
+          );
+        } else if (err.status === 429) {
+          setError(
+            err.message ||
+              "You've submitted several feedback notes recently. Please try again later.",
+          );
+        } else {
+          setError(
+            err.message ||
+              'Could not send feedback right now. Please try again.',
+          );
+        }
+      } else {
+        setError(
+          'Could not send feedback right now. Please check your connection and try again.',
+        );
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  if (submittedDraft) {
+  if (auth.status === 'local' && auth.isRefreshing) {
+    return (
+      <div
+        className="min-h-full space-y-6 bg-[var(--theme-bg-canvas)] px-4 py-5 text-[var(--theme-text-primary)]"
+        data-testid="feedback-view"
+      >
+        <div
+          className="theme-panel p-6 text-center"
+          data-testid="feedback-auth-loading"
+        >
+          <p className="type-body text-[var(--theme-text-secondary)]">
+            Checking account status…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (auth.status !== 'signed_in') {
+    return (
+      <div
+        className="min-h-full space-y-6 bg-[var(--theme-bg-canvas)] px-4 py-5 text-[var(--theme-text-primary)]"
+        data-testid="feedback-view"
+      >
+        <div
+          className="theme-panel flex flex-col items-center space-y-4 p-6 text-center"
+          data-testid="feedback-auth-gate"
+        >
+          <div className="theme-card flex h-14 w-14 items-center justify-center text-[var(--theme-accent-primary)]">
+            <ShieldCheck className="h-7 w-7" />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="type-heading text-[var(--theme-text-primary)]">
+              Sign in to submit feedback
+            </h2>
+            <p className="type-body text-[var(--theme-text-secondary)]">
+              We ask you to sign in with a Bookcase account before sending
+              feedback to help reduce spam and prevent malicious feedback.
+            </p>
+            <p className="type-caption text-[var(--theme-text-muted)]">
+              Using Bookcase in local mode? Your library stays on your device
+              unless you choose to sync.
+            </p>
+          </div>
+
+          <div className="w-full space-y-2.5 pt-2">
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                data-testid="feedback-sign-in-cta"
+                className="theme-button-primary type-control min-h-[44px] w-full px-4"
+              >
+                Sign in via Settings
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBackToLibrary}
+              data-testid="feedback-back-to-library"
+              className="theme-button-secondary type-control min-h-[44px] w-full px-4"
+            >
+              Back to {library.name}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (submittedReceipt) {
     const submittedCategoryConfig =
       CATEGORY_OPTIONS.find(
-        (option) => option.id === submittedDraft.category,
+        (option) => option.id === submittedReceipt.category,
       ) ?? CATEGORY_OPTIONS[2];
 
     return (
@@ -162,16 +268,11 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
 
           <div className="space-y-1.5">
             <h2 className="type-heading text-[var(--theme-text-primary)]">
-              Feedback Drafted
+              Feedback Sent
             </h2>
             <p className="type-body text-[var(--theme-text-secondary)]">
-              Thanks for taking the time to share feedback.
+              Thanks for sharing your feedback! Your note has been saved.
             </p>
-          </div>
-
-          <div className="theme-card type-caption w-full p-3.5 text-[var(--theme-text-secondary)]">
-            Backend submission isn&apos;t wired up yet, so this entry
-            wasn&apos;t sent over the network.
           </div>
 
           <div className="theme-panel w-full space-y-2.5 p-4 text-left">
@@ -179,27 +280,33 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
               <span className="type-badge rounded-[var(--theme-radius-pill)] border border-[var(--theme-border-strong)] bg-[var(--theme-accent-primary)]/15 px-2.5 py-0.5 text-[var(--theme-accent-primary)]">
                 {submittedCategoryConfig.badgeLabel}
               </span>
+              <span className="type-caption text-[var(--theme-text-muted)]">
+                Ref{' '}
+                <span className="type-mono">
+                  {submittedReceipt.id.slice(0, 8)}
+                </span>
+              </span>
             </div>
 
-            {submittedDraft.summary && (
+            {submittedReceipt.summary && (
               <p className="type-item text-[var(--theme-text-primary)]">
-                {submittedDraft.summary}
+                {submittedReceipt.summary}
               </p>
             )}
 
             <p className="type-body whitespace-pre-wrap break-words text-[var(--theme-text-secondary)]">
-              {submittedDraft.message}
+              {submittedReceipt.message}
             </p>
 
-            {submittedDraft.email && (
+            {submittedReceipt.email && (
               <p className="type-caption text-[var(--theme-text-muted)]">
-                Reply to: {submittedDraft.email}
+                Reply to: {submittedReceipt.email}
               </p>
             )}
 
             <p className="type-caption border-t border-[var(--theme-border-subtle)] pt-2.5 text-[var(--theme-text-muted)]">
-              {submittedDraft.diagnostics
-                ? `App info attached: v${submittedDraft.diagnostics.appVersion} (${submittedDraft.diagnostics.buildId}) · ${submittedDraft.diagnostics.themeId}`
+              {submittedReceipt.diagnostics
+                ? `App info attached: v${submittedReceipt.diagnostics.appVersion} (${submittedReceipt.diagnostics.buildId}) · ${submittedReceipt.diagnostics.themeId}`
                 : 'App info not attached'}
             </p>
           </div>
@@ -287,7 +394,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
             <input
               id="feedback-summary"
               type="text"
-              maxLength={120}
+              maxLength={FEEDBACK_SUMMARY_MAX_LENGTH}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               placeholder={selectedCategoryConfig.summaryPlaceholder}
@@ -306,7 +413,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
             <textarea
               id="feedback-message"
               rows={5}
-              maxLength={2000}
+              maxLength={FEEDBACK_MESSAGE_MAX_LENGTH}
               value={message}
               onChange={(e) => {
                 setMessage(e.target.value);
@@ -320,7 +427,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
               className="type-caption mt-1 text-right tabular-nums text-[var(--theme-text-muted)]"
               data-testid="feedback-char-count"
             >
-              {message.length} / 2000
+              {message.length} / {FEEDBACK_MESSAGE_MAX_LENGTH}
             </p>
           </div>
 
@@ -421,17 +528,20 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({
         <div className="space-y-2.5">
           <button
             type="submit"
+            disabled={isSubmitting}
             data-testid="feedback-submit-button"
-            className="theme-button-primary type-control flex min-h-[48px] w-full items-center justify-center gap-2 px-4"
+            className="theme-button-primary type-control flex min-h-[48px] w-full items-center justify-center gap-2 px-4 disabled:opacity-60"
           >
             <Send className="h-4 w-4" />
-            Submit Feedback
+            {isSubmitting ? 'Sending…' : 'Submit Feedback'}
           </button>
           <p
             className="type-caption text-center text-[var(--theme-text-muted)]"
-            data-testid="feedback-preview-notice"
+            data-testid="feedback-account-notice"
           >
-            Preview UI — backend submission is not connected yet.
+            {auth.user.handle
+              ? `Submitting as @${auth.user.handle}`
+              : 'Submitting with your Bookcase account'}
           </p>
         </div>
       </form>

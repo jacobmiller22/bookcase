@@ -42,6 +42,7 @@ export const CORE_SCHEMA_TABLES = [
   'post_comments',
   'post_comment_likes',
   'catalog_books',
+  'feedback_submissions',
 ] as const;
 export type CoreSchemaTable = (typeof CORE_SCHEMA_TABLES)[number];
 
@@ -302,6 +303,21 @@ export interface PostCommentRow {
 export interface PostCommentLikeRow {
   readonly comment_id: string;
   readonly user_id: string;
+  readonly created_at: string;
+}
+
+export interface FeedbackSubmissionRow {
+  readonly id: string;
+  readonly user_id: string;
+  readonly category: 'bug' | 'feature' | 'general';
+  readonly summary: string;
+  readonly message: string;
+  readonly reply_email: string | null;
+  readonly app_version: string | null;
+  readonly build_id: string | null;
+  readonly theme_id: string | null;
+  readonly environment: 'preview' | 'production' | null;
+  readonly user_agent: string | null;
   readonly created_at: string;
 }
 

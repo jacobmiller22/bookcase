@@ -89,6 +89,8 @@ describe('migrations & checkDatabaseHealth', () => {
         'idx_post_comment_likes_comment',
         'idx_catalog_books_isbn10',
         'idx_catalog_books_expires',
+        'idx_feedback_submissions_created',
+        'idx_feedback_submissions_user_created',
       ]),
     );
 

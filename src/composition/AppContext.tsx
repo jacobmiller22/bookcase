@@ -11,6 +11,7 @@ import {
   FixedClock,
   InMemoryAuthAdapter,
   InMemoryCloudLibrarySyncAdapter,
+  InMemoryFeedbackAdapter,
   InMemoryLibraryRepository,
   InMemoryPostsAdapter,
   InMemorySocialAdapter,
@@ -34,6 +35,7 @@ import type { AppInstallMetadata } from '../ports/AppMetadataPort';
 import type { AppUpdatePort } from '../ports/AppUpdatePort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
 import type { CoverCachePort } from '../ports/CoverCachePort';
+import type { FeedbackPort } from '../ports/FeedbackPort';
 import type { HapticsPort } from '../ports/HapticsPort';
 import { createAppContainer, type AppContainer } from './createAppContainer';
 
@@ -61,6 +63,7 @@ const fallbackPostsService = new PostsService({
   postsPort: new InMemoryPostsAdapter(),
   authService: fallbackAuthService,
 });
+const fallbackFeedbackPort = new InMemoryFeedbackAdapter();
 
 export interface AppProviderProps {
   readonly children: ReactNode;
@@ -180,6 +183,10 @@ export function useSocialService(): SocialService {
 
 export function usePostsService(): PostsService {
   return useAppContainer().postsService ?? fallbackPostsService;
+}
+
+export function useFeedbackPort(): FeedbackPort {
+  return useAppContainer().feedbackPort ?? fallbackFeedbackPort;
 }
 
 export function useThemeService(): ThemeService {

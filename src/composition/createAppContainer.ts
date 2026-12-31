@@ -1,5 +1,6 @@
 import { HttpAuthAdapter } from '../adapters/api/HttpAuthAdapter';
 import { HttpCloudLibrarySyncAdapter } from '../adapters/api/HttpCloudLibrarySyncAdapter';
+import { HttpFeedbackAdapter } from '../adapters/api/HttpFeedbackAdapter';
 import { HttpPostsAdapter } from '../adapters/api/HttpPostsAdapter';
 import { HttpSocialAdapter } from '../adapters/api/HttpSocialAdapter';
 import { BrowserCoverCacheAdapter } from '../adapters/cache/BrowserCoverCacheAdapter';
@@ -27,6 +28,7 @@ import type { AppBuildInfo, AppMetadataPort } from '../ports/AppMetadataPort';
 import type { AppUpdatePort } from '../ports/AppUpdatePort';
 import type { BarcodeScannerPort } from '../ports/BarcodeScannerPort';
 import type { CoverCachePort } from '../ports/CoverCachePort';
+import type { FeedbackPort } from '../ports/FeedbackPort';
 import type { HapticsPort } from '../ports/HapticsPort';
 import { isPreviewEnvironment } from './previewEnvironment';
 
@@ -37,6 +39,7 @@ export interface AppContainer {
   readonly syncService?: LibrarySyncService;
   readonly socialService?: SocialService;
   readonly postsService?: PostsService;
+  readonly feedbackPort?: FeedbackPort;
   readonly barcodeScanner: BarcodeScannerPort;
   readonly haptics: HapticsPort;
   readonly appMetadata: AppMetadataPort;
@@ -102,6 +105,7 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     postsPort: new HttpPostsAdapter(),
     authService,
   });
+  const feedbackPort = new HttpFeedbackAdapter();
 
   return {
     libraryService,
@@ -110,6 +114,7 @@ export function createAppContainer(options?: CreateAppContainerOptions): AppCont
     syncService,
     socialService,
     postsService,
+    feedbackPort,
     barcodeScanner,
     haptics,
     appMetadata,

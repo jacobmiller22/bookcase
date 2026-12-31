@@ -8,6 +8,11 @@ export {
 } from './catalog';
 export type { UpsertCatalogBookInput } from './catalog';
 export {
+  countRecentFeedbackSubmissionsByUser,
+  insertFeedbackSubmission,
+} from './feedback';
+export type { InsertFeedbackSubmissionInput } from './feedback';
+export {
   acceptAllPendingFollowRequests,
   acceptFollowRequest,
   followUser,
@@ -114,6 +119,7 @@ export type {
   CatalogCoverStatus,
   CoreSchemaTable,
   DatabaseHealthResult,
+  FeedbackSubmissionRow,
   FollowRow,
   FollowStatus,
   LibraryBookRow,

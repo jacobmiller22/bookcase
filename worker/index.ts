@@ -9,6 +9,7 @@ import {
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
 import { feedRoutes } from './routes/feed';
+import { feedbackRoutes } from './routes/feedback';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
 import { postsRoutes } from './routes/posts';
@@ -31,6 +32,7 @@ app.route('/api/me', meRoutes);
 app.route('/api/users', usersRoutes);
 app.route('/api/posts', postsRoutes);
 app.route('/api/feed', feedRoutes);
+app.route('/api/feedback', feedbackRoutes);
 
 // Unknown /api/* routes always return structured 404 JSON and never fall through to SPA HTML.
 app.all('/api/*', (c) => {

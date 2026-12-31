@@ -11,6 +11,10 @@ import { normalizeHandle } from '../../domain/auth';
 import { InvalidLibrarySnapshotError } from '../../domain/errors';
 import { CURRENT_SCHEMA_VERSION, migrateLibrarySnapshot } from '../../domain/migrations';
 import type { CatalogBook, Library } from '../../domain/models';
+import type {
+  FeedbackDraft,
+  FeedbackSubmissionReceipt,
+} from '../../domain/feedback';
 import {
   applyOptimisticReactionToggle,
   collectDescendantCommentIds,
@@ -54,6 +58,7 @@ import type {
   SaveCloudLibraryResult,
 } from '../../ports/CloudLibrarySyncPort';
 import type { CoverCachePort } from '../../ports/CoverCachePort';
+import type { FeedbackPort } from '../../ports/FeedbackPort';
 import type { LibraryRepositoryPort } from '../../ports/LibraryRepositoryPort';
 import type { PostsPort } from '../../ports/PostsPort';
 import type { SocialPort } from '../../ports/SocialPort';
@@ -1016,5 +1021,37 @@ export class InMemoryThemeEntitlementAdapter implements ThemeEntitlementPort {
     } else {
       this.unlockedIds.delete(themeId);
     }
+  }
+}
+
+export class InMemoryFeedbackAdapter implements FeedbackPort {
+  private readonly submissions: FeedbackSubmissionReceipt[] = [];
+  private counter = 0;
+  private nextError: Error | null = null;
+
+  getSubmissions(): readonly FeedbackSubmissionReceipt[] {
+    return [...this.submissions];
+  }
+
+  setNextError(error: Error | null): void {
+    this.nextError = error;
+  }
+
+  async submitFeedback(
+    draft: FeedbackDraft,
+  ): Promise<FeedbackSubmissionReceipt> {
+    if (this.nextError) {
+      const error = this.nextError;
+      this.nextError = null;
+      throw error;
+    }
+    this.counter += 1;
+    const receipt: FeedbackSubmissionReceipt = {
+      ...draft,
+      id: `feedback-${this.counter}`,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, this.counter)).toISOString(),
+    };
+    this.submissions.push(receipt);
+    return receipt;
   }
 }

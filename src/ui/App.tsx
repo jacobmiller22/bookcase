@@ -505,7 +505,10 @@ export const App: React.FC = () => {
             }}
           />
         ) : activeView === 'feedback' ? (
-          <FeedbackView onBackToLibrary={() => setActiveView('library')} />
+          <FeedbackView
+            onBackToLibrary={() => setActiveView('library')}
+            onOpenSettings={handleNavigateSettings}
+          />
         ) : null}
       </main>
 
