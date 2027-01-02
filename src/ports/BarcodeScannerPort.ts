@@ -13,13 +13,24 @@ export interface BarcodeScanCandidate {
   readonly requiredConfirmations: number;
 }
 
+export type BarcodeScannerMode = 'isbn' | 'qr' | 'isbn_and_qr';
+
+export interface BarcodeScannerStartOptions {
+  readonly mode?: BarcodeScannerMode;
+}
+
 export interface BarcodeScannerCallbacks {
   onBarcode(rawValue: string): void;
+  onQrCode?(rawValue: string): void;
   onCandidate?(candidate: BarcodeScanCandidate | null): void;
   onError(error: ScannerError): void;
 }
 
 export interface BarcodeScannerPort {
   isSupported(): boolean;
-  start(videoElement: HTMLVideoElement, callbacks: BarcodeScannerCallbacks): Promise<ScannerSession>;
+  start(
+    videoElement: HTMLVideoElement,
+    callbacks: BarcodeScannerCallbacks,
+    options?: BarcodeScannerStartOptions,
+  ): Promise<ScannerSession>;
 }

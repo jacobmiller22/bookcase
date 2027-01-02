@@ -3,8 +3,10 @@ import {
   IsbnFrameConsensus,
   MAX_MISSED_CANDIDATE_FRAMES,
   REQUIRED_ISBN_CONFIRMATIONS,
+  extractDetectedCodes,
   pickCandidateIsbn,
   pickFirstValidIsbn,
+  resolveScannerFormats,
 } from '../scanner/WasmBarcodeScannerAdapter';
 
 describe('pickFirstValidIsbn', () => {
@@ -134,6 +136,37 @@ describe('IsbnFrameConsensus', () => {
       confirmedIsbn: null,
       candidate: null,
       candidateChanged: true,
+    });
+  });
+});
+
+describe('resolveScannerFormats & extractDetectedCodes', () => {
+  it('resolves expected BarcodeDetector formats per mode', () => {
+    expect(resolveScannerFormats('isbn')).toEqual(['ean_13', 'ean_8', 'upc_a']);
+    expect(resolveScannerFormats('qr')).toEqual(['qr_code']);
+    expect(resolveScannerFormats('isbn_and_qr')).toEqual([
+      'ean_13',
+      'ean_8',
+      'upc_a',
+      'qr_code',
+    ]);
+  });
+
+  it('separates QR payloads from ISBN/linear barcodes and trims empty values', () => {
+    expect(
+      extractDetectedCodes([
+        { format: 'qr_code', rawValue: '  https://bookcase.jacobmiller22.com/u/alice  ' },
+        { format: 'qr_code_model_2', rawValue: '/u/bob_private' },
+        { format: 'ean_13', rawValue: '9780143127741' },
+        { format: 'qr_code', rawValue: '   ' },
+        { format: 'ean_13', rawValue: null },
+      ]),
+    ).toEqual({
+      qrValues: [
+        'https://bookcase.jacobmiller22.com/u/alice',
+        '/u/bob_private',
+      ],
+      isbnValues: ['9780143127741'],
     });
   });
 });

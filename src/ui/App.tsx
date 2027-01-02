@@ -55,6 +55,7 @@ import { BookClubHubView } from './views/BookClubHubView';
 import { ClubInviteJoinView } from './views/ClubInviteJoinView';
 import { FeedbackView } from './views/FeedbackView';
 import { PublicProfileView } from './views/PublicProfileView';
+import { QrCodeView } from './views/QrCodeView';
 import { SettingsView } from './views/SettingsView';
 import { SocialView, type SocialTabId } from './views/SocialView';
 
@@ -269,6 +270,12 @@ export const App: React.FC = () => {
   const handleNavigateBookClub = useCallback(() => {
     clearSubRoutes();
     setActiveView('book-club');
+    setSidebarOpen(false);
+  }, [clearSubRoutes]);
+
+  const handleNavigateQrCode = useCallback(() => {
+    clearSubRoutes();
+    setActiveView('qr-code');
     setSidebarOpen(false);
   }, [clearSubRoutes]);
 
@@ -498,11 +505,13 @@ export const App: React.FC = () => {
                     ? 'Social'
                     : activeView === 'book-club'
                       ? 'Book Clubs'
-                      : activeView === 'settings'
-                        ? 'Settings'
-                        : activeView === 'feedback'
-                          ? 'Feedback'
-                          : library.name}
+                      : activeView === 'qr-code'
+                        ? 'QR Code'
+                        : activeView === 'settings'
+                          ? 'Settings'
+                          : activeView === 'feedback'
+                            ? 'Feedback'
+                            : library.name}
           </h1>
           {!isOnline && (
             <span
@@ -540,6 +549,7 @@ export const App: React.FC = () => {
             handle={profileHandle}
             onBack={handleCloseProfile}
             onOpenSettings={handleNavigateSettings}
+            onOpenQrCode={handleNavigateQrCode}
             onShowToast={showToast}
             onOpenMyBookDetail={(bookId) => setDetailBookId(bookId)}
             onOrganizeMyBook={(book) =>
@@ -592,6 +602,7 @@ export const App: React.FC = () => {
             onOrganizeBook={(book) =>
               setShelfPickerState({ mode: 'move-existing', books: [book] })
             }
+            onOpenProfile={handleOpenProfile}
           />
         ) : activeView === 'social' ? (
           <SocialView
@@ -600,6 +611,7 @@ export const App: React.FC = () => {
             onBackToLibrary={() => setActiveView('library')}
             onOpenSettings={handleNavigateSettings}
             onOpenProfile={handleOpenProfile}
+            onOpenQrCode={handleNavigateQrCode}
             onLogProgress={() => setLogProgressOpen(true)}
             onShowToast={showToast}
             onOpenMyBookDetail={(bookId) => setDetailBookId(bookId)}
@@ -611,6 +623,13 @@ export const App: React.FC = () => {
           <BookClubHubView
             onOpenClub={handleOpenClub}
             onBackToLibrary={handleNavigateLibrary}
+            onOpenSettings={handleNavigateSettings}
+            onShowToast={showToast}
+          />
+        ) : activeView === 'qr-code' ? (
+          <QrCodeView
+            isScannerPaused={isScannerPaused}
+            onOpenProfile={handleOpenProfile}
             onOpenSettings={handleNavigateSettings}
             onShowToast={showToast}
           />
@@ -674,6 +693,7 @@ export const App: React.FC = () => {
         onNavigateScan={handleNavigateScan}
         onNavigateSocial={handleNavigateSocial}
         onNavigateBookClub={handleNavigateBookClub}
+        onNavigateQrCode={handleNavigateQrCode}
         onNavigateSettings={handleNavigateSettings}
         onNavigateFeedback={handleNavigateFeedback}
         onDragOffsetChange={setSidebarDragOffsetX}

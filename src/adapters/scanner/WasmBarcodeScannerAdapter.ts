@@ -1,15 +1,62 @@
-import { BarcodeDetector } from 'barcode-detector/ponyfill';
+import { BarcodeDetector, type BarcodeFormat } from 'barcode-detector/ponyfill';
 import { normalizeIsbn } from '../../domain/isbn';
 import type {
   BarcodeScanCandidate,
   BarcodeScannerCallbacks,
+  BarcodeScannerMode,
   BarcodeScannerPort,
+  BarcodeScannerStartOptions,
   ScannerError,
   ScannerSession,
 } from '../../ports/BarcodeScannerPort';
 
 const SCAN_CADENCE_MS = 150;
-const SUPPORTED_FORMATS = ['ean_13', 'ean_8', 'upc_a'] as const;
+const ISBN_FORMATS: readonly BarcodeFormat[] = ['ean_13', 'ean_8', 'upc_a'];
+const QR_FORMATS: readonly BarcodeFormat[] = ['qr_code'];
+const QR_RESULT_FORMATS: ReadonlySet<string> = new Set([
+  'qr_code',
+  'qr_code_model_1',
+  'qr_code_model_2',
+]);
+
+export function resolveScannerFormats(
+  mode: BarcodeScannerMode,
+): readonly BarcodeFormat[] {
+  if (mode === 'qr') {
+    return QR_FORMATS;
+  }
+  if (mode === 'isbn_and_qr') {
+    return [...ISBN_FORMATS, ...QR_FORMATS];
+  }
+  return ISBN_FORMATS;
+}
+
+export function extractDetectedCodes(
+  barcodes: ReadonlyArray<{ readonly format?: string; readonly rawValue?: unknown }>,
+): {
+  readonly qrValues: readonly string[];
+  readonly isbnValues: readonly string[];
+} {
+  const qrValues: string[] = [];
+  const isbnValues: string[] = [];
+
+  for (const barcode of barcodes) {
+    if (typeof barcode.rawValue !== 'string') {
+      continue;
+    }
+    const trimmed = barcode.rawValue.trim();
+    if (!trimmed) {
+      continue;
+    }
+    if (barcode.format && QR_RESULT_FORMATS.has(barcode.format)) {
+      qrValues.push(trimmed);
+    } else {
+      isbnValues.push(trimmed);
+    }
+  }
+
+  return { qrValues, isbnValues };
+}
 
 export const REQUIRED_ISBN_CONFIRMATIONS = 3;
 export const MAX_MISSED_CANDIDATE_FRAMES = 4;
@@ -175,13 +222,19 @@ export class IsbnFrameConsensus {
   }
 }
 
-function mapCameraError(error: unknown): ScannerError {
+function mapCameraError(
+  error: unknown,
+  mode: BarcodeScannerMode = 'isbn',
+): ScannerError {
   if (error instanceof DOMException || (error instanceof Error && 'name' in error)) {
     const name = error.name;
     if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
       return {
         code: 'PERMISSION_DENIED',
-        message: 'Camera access was denied. Allow camera permissions or enter the ISBN manually.',
+        message:
+          mode === 'qr'
+            ? 'Camera access was denied. Allow camera permissions or enter a handle manually.'
+            : 'Camera access was denied. Allow camera permissions or enter the ISBN manually.',
       };
     }
     if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError') {
@@ -212,7 +265,11 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
   async start(
     videoElement: HTMLVideoElement,
     callbacks: BarcodeScannerCallbacks,
+    options?: BarcodeScannerStartOptions,
   ): Promise<ScannerSession> {
+    const mode: BarcodeScannerMode =
+      options?.mode ?? (callbacks.onQrCode ? 'isbn_and_qr' : 'isbn');
+
     if (typeof window === 'undefined' || typeof navigator === 'undefined') {
       callbacks.onError({
         code: 'UNSUPPORTED',
@@ -248,14 +305,14 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
         audio: false,
       });
     } catch (error) {
-      callbacks.onError(mapCameraError(error));
+      callbacks.onError(mapCameraError(error, mode));
       return { stop: () => {} };
     }
 
     let detector: BarcodeDetector;
     try {
       detector = new BarcodeDetector({
-        formats: [...SUPPORTED_FORMATS],
+        formats: [...resolveScannerFormats(mode)],
       });
     } catch (error) {
       for (const track of stream.getTracks()) {
@@ -303,17 +360,31 @@ export class WasmBarcodeScannerAdapter implements BarcodeScannerPort {
         scanning = true;
         try {
           const barcodes = await detector.detect(videoElement);
-          const rawValues = barcodes
-            .map((b) => b.rawValue)
-            .filter((v): v is string => typeof v === 'string');
-          const observation = consensus.observeFrame(rawValues);
-          if (observation.confirmedIsbn) {
-            callbacks.onCandidate?.(null);
-            callbacks.onBarcode(observation.confirmedIsbn);
-            return;
+          const { qrValues, isbnValues } = extractDetectedCodes(barcodes);
+
+          if (mode !== 'isbn' && qrValues.length > 0) {
+            for (const qrValue of qrValues) {
+              if (callbacks.onQrCode) {
+                callbacks.onQrCode(qrValue);
+              } else {
+                callbacks.onBarcode(qrValue);
+              }
+              if (stopped) {
+                return;
+              }
+            }
           }
-          if (observation.candidateChanged) {
-            callbacks.onCandidate?.(observation.candidate);
+
+          if (mode !== 'qr') {
+            const observation = consensus.observeFrame(isbnValues);
+            if (observation.confirmedIsbn) {
+              callbacks.onCandidate?.(null);
+              callbacks.onBarcode(observation.confirmedIsbn);
+              return;
+            }
+            if (observation.candidateChanged) {
+              callbacks.onCandidate?.(observation.candidate);
+            }
           }
         } catch {
           // Transient frame decode errors are ignored so scanning continues smoothly.

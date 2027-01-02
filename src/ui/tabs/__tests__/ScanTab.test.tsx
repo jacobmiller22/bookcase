@@ -613,4 +613,35 @@ describe('ScanTab', () => {
     expect(screen.queryByText('Stop Scanning')).toBeNull();
     expect(stopMock).toHaveBeenCalledTimes(1);
   });
+
+  it('opens profile when scanning a Bookcase QR code and ignores unrelated QR codes', async () => {
+    const { container, startMock, stopMock, getCallbacks } = createTestHarness();
+    const onOpenProfile = vi.fn();
+
+    render(
+      <AppProvider container={container}>
+        <ScanTab
+          isScannerPaused={false}
+          onShowToast={vi.fn()}
+          onOpenDuplicate={vi.fn()}
+          onOpenManualBook={vi.fn()}
+          onOpenBookDetail={vi.fn()}
+          onOrganizeBook={vi.fn()}
+          onOpenProfile={onOpenProfile}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(startMock).toHaveBeenCalledTimes(1);
+    });
+
+    getCallbacks()?.onQrCode?.('https://example.com/u/not-bookcase');
+    expect(onOpenProfile).not.toHaveBeenCalled();
+    expect(stopMock).not.toHaveBeenCalled();
+
+    getCallbacks()?.onQrCode?.('https://bookcase.jacobmiller22.com/u/alice');
+    expect(stopMock).toHaveBeenCalledTimes(1);
+    expect(onOpenProfile).toHaveBeenCalledWith('alice');
+  });
 });

@@ -21,6 +21,7 @@ import {
 import { getThemeVisuals } from '../themes/themeVisuals';
 import { normalizeIsbn } from '../../domain/isbn';
 import { formatBookLocation } from '../../domain/libraryOperations';
+import { parseProfileHandleFromQrPayload } from '../../domain/social';
 import type { BookLocationSummary, CatalogBook, LibraryBook } from '../../domain/models';
 import type {
   BarcodeScanCandidate,
@@ -48,6 +49,7 @@ interface ScanTabProps {
   }) => void;
   onOpenBookDetail: (bookId: string) => void;
   onOrganizeBook: (book: LibraryBook) => void;
+  onOpenProfile?: (handle: string) => void;
 }
 
 const BARCODE_BARS: ReadonlyArray<{
@@ -132,6 +134,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   onOpenManualBook,
   onOpenBookDetail,
   onOrganizeBook,
+  onOpenProfile,
 }) => {
   useLibrary();
   const barcodeScanner = useBarcodeScanner();
@@ -450,6 +453,26 @@ export const ScanTab: React.FC<ScanTabProps> = ({
     };
   }, []);
 
+  const handleCameraQrRef = useRef<(rawValue: string) => void>(() => {});
+  useEffect(() => {
+    handleCameraQrRef.current = (rawValue: string) => {
+      if (isPausedRef.current || isProcessingRef.current || !onOpenProfile) {
+        return;
+      }
+      const currentOrigin =
+        typeof window !== 'undefined' ? window.location.origin : undefined;
+      const handle = parseProfileHandleFromQrPayload(rawValue, currentOrigin);
+      if (!handle) {
+        return;
+      }
+      isProcessingRef.current = true;
+      stopCamera();
+      haptics.triggerScanSuccess();
+      onOpenProfile(handle);
+      isProcessingRef.current = false;
+    };
+  }, [haptics, onOpenProfile, stopCamera]);
+
   const startCamera = useCallback(async () => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
@@ -474,24 +497,32 @@ export const ScanTab: React.FC<ScanTabProps> = ({
 
     let didError = false;
     try {
-      const session = await barcodeScanner.start(videoEl, {
-        onBarcode: (rawValue) => {
-          if (startRequestIdRef.current !== requestId) return;
-          handleCameraBarcodeRef.current(rawValue);
+      const session = await barcodeScanner.start(
+        videoEl,
+        {
+          onBarcode: (rawValue) => {
+            if (startRequestIdRef.current !== requestId) return;
+            handleCameraBarcodeRef.current(rawValue);
+          },
+          onQrCode: (rawValue) => {
+            if (startRequestIdRef.current !== requestId) return;
+            handleCameraQrRef.current(rawValue);
+          },
+          onCandidate: (candidate) => {
+            if (startRequestIdRef.current !== requestId) return;
+            handleCameraCandidateRef.current(candidate);
+          },
+          onError: (err) => {
+            didError = true;
+            if (startRequestIdRef.current !== requestId) return;
+            setScannerError(err);
+            setIsScanning(false);
+            setIsStartingCamera(false);
+            setLowConfidenceCandidate(null);
+          },
         },
-        onCandidate: (candidate) => {
-          if (startRequestIdRef.current !== requestId) return;
-          handleCameraCandidateRef.current(candidate);
-        },
-        onError: (err) => {
-          didError = true;
-          if (startRequestIdRef.current !== requestId) return;
-          setScannerError(err);
-          setIsScanning(false);
-          setIsStartingCamera(false);
-          setLowConfidenceCandidate(null);
-        },
-      });
+        { mode: onOpenProfile ? 'isbn_and_qr' : 'isbn' },
+      );
       if (startRequestIdRef.current !== requestId || didError) {
         session.stop();
         return;
@@ -509,7 +540,7 @@ export const ScanTab: React.FC<ScanTabProps> = ({
       setIsScanning(false);
       setIsStartingCamera(false);
     }
-  }, [barcodeScanner, haptics]);
+  }, [barcodeScanner, haptics, onOpenProfile]);
 
   useEffect(() => {
     void startCamera();

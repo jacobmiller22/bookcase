@@ -5,6 +5,7 @@ import {
   Copy,
   Globe,
   Lock,
+  QrCode,
   UserCheck,
   UserPlus,
   Clock,
@@ -35,6 +36,7 @@ interface PublicProfileViewProps {
   readonly handle: string;
   readonly onBack: () => void;
   readonly onOpenSettings?: () => void;
+  readonly onOpenQrCode?: () => void;
   readonly onShowToast?: (message: string, bookId?: string) => void;
   readonly onOpenMyBookDetail?: (bookId: string) => void;
   readonly onOrganizeMyBook?: (book: LibraryBook) => void;
@@ -44,6 +46,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   handle,
   onBack,
   onOpenSettings,
+  onOpenQrCode,
   onShowToast,
   onOpenMyBookDetail,
   onOrganizeMyBook,
@@ -289,24 +292,37 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             Back
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleCopyLink()}
-            data-testid="public-profile-copy-link"
-            className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-3"
-          >
-            {copiedLink ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[var(--theme-status-completed)]" />
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy Link
-              </>
+          <div className="flex items-center gap-2">
+            {profile.relationship === 'self' && onOpenQrCode && (
+              <button
+                type="button"
+                onClick={onOpenQrCode}
+                data-testid="public-profile-qr-code"
+                className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-3"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                QR Code
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              data-testid="public-profile-copy-link"
+              className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-3"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[var(--theme-status-completed)]" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Link
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="flex items-start justify-between gap-3">

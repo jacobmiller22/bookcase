@@ -127,6 +127,7 @@ describe('AppSidebar', () => {
     const onNavigateScan = vi.fn();
     const onNavigateSocial = vi.fn();
     const onNavigateBookClub = vi.fn();
+    const onNavigateQrCode = vi.fn();
     const onNavigateSettings = vi.fn();
     const onNavigateFeedback = vi.fn();
 
@@ -140,6 +141,7 @@ describe('AppSidebar', () => {
           onNavigateScan={onNavigateScan}
           onNavigateSocial={onNavigateSocial}
           onNavigateBookClub={onNavigateBookClub}
+          onNavigateQrCode={onNavigateQrCode}
           onNavigateSettings={onNavigateSettings}
           onNavigateFeedback={onNavigateFeedback}
         />
@@ -160,6 +162,9 @@ describe('AppSidebar', () => {
     );
     expect(screen.getByTestId('sidebar-nav-book-club').textContent).toContain(
       'Book Club',
+    );
+    expect(screen.getByTestId('sidebar-nav-qr-code').textContent).toContain(
+      'QR Code',
     );
     expect(screen.getByTestId('sidebar-settings-button').textContent).toContain(
       'Settings',
@@ -194,13 +199,17 @@ describe('AppSidebar', () => {
     expect(onNavigateBookClub).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(4);
 
+    fireEvent.click(screen.getByTestId('sidebar-nav-qr-code'));
+    expect(onNavigateQrCode).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(5);
+
     fireEvent.click(screen.getByTestId('sidebar-settings-button'));
     expect(onNavigateSettings).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(5);
+    expect(onClose).toHaveBeenCalledTimes(6);
 
     fireEvent.click(screen.getByTestId('sidebar-nav-feedback'));
     expect(onNavigateFeedback).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(6);
+    expect(onClose).toHaveBeenCalledTimes(7);
   });
 
   it('renders pending invite badge on Book Club when pendingInviteCount > 0', () => {
@@ -314,6 +323,26 @@ describe('AppSidebar', () => {
     expect(
       screen.getByTestId('sidebar-settings-button').getAttribute('aria-current'),
     ).toBeNull();
+
+    rerender(
+      <AppProvider container={createTestContainer(library)}>
+        <AppSidebar
+          isOpen={true}
+          activeView="qr-code"
+          onClose={vi.fn()}
+          onNavigateLibrary={vi.fn()}
+          onNavigateScan={vi.fn()}
+          onNavigateSocial={vi.fn()}
+          onNavigateQrCode={vi.fn()}
+          onNavigateSettings={vi.fn()}
+          onNavigateFeedback={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    expect(
+      screen.getByTestId('sidebar-nav-qr-code').getAttribute('aria-current'),
+    ).toBe('page');
   });
 
   it('closes on backdrop click and Escape key', () => {

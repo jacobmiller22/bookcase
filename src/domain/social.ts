@@ -54,6 +54,9 @@ export interface RemoteUserLibrary {
   readonly readingStats: ReadingStats;
 }
 
+export const BOOKCASE_CANONICAL_HOST = 'bookcase.jacobmiller22.com';
+export const BOOKCASE_CANONICAL_ORIGIN = `https://${BOOKCASE_CANONICAL_HOST}`;
+
 export function parseProfileHandleFromPath(pathname: string): string | null {
   const match = /^\/u\/([^/]+)\/?$/.exec(pathname.trim());
   if (!match) {
@@ -74,4 +77,68 @@ export function parseProfileHandleFromPath(pathname: string): string | null {
 
 export function buildProfilePath(handle: string): string {
   return `/u/${normalizeHandle(handle)}`;
+}
+
+export function buildProfileUrl(handle: string, origin?: string): string {
+  let resolvedOrigin = BOOKCASE_CANONICAL_ORIGIN;
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        resolvedOrigin = parsed.origin;
+      }
+    } catch {
+      // Fallback to canonical origin
+    }
+  }
+  return `${resolvedOrigin}${buildProfilePath(handle)}`;
+}
+
+export function parseProfileHandleFromQrPayload(
+  rawValue: string,
+  currentOrigin?: string,
+): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.startsWith('/u/')) {
+    return parseProfileHandleFromPath(trimmed);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  let matchesCurrentOrigin = false;
+  if (currentOrigin) {
+    try {
+      const current = new URL(currentOrigin);
+      matchesCurrentOrigin =
+        parsed.origin.toLowerCase() === current.origin.toLowerCase();
+    } catch {
+      matchesCurrentOrigin = false;
+    }
+  }
+
+  const isCanonicalHost = hostname === BOOKCASE_CANONICAL_HOST;
+  const isBookcasePreviewHost =
+    parsed.protocol === 'https:' &&
+    hostname.endsWith('.workers.dev') &&
+    hostname.includes('bookcase');
+
+  if (!isCanonicalHost && !matchesCurrentOrigin && !isBookcasePreviewHost) {
+    return null;
+  }
+
+  return parseProfileHandleFromPath(parsed.pathname);
 }

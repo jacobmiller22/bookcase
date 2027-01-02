@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   Lock,
+  QrCode,
   RefreshCw,
   Search,
   Share2,
@@ -44,6 +45,7 @@ interface SocialViewProps {
   readonly onBackToLibrary: () => void;
   readonly onOpenSettings?: () => void;
   readonly onOpenProfile?: (handle: string) => void;
+  readonly onOpenQrCode?: () => void;
   readonly onLogProgress?: () => void;
   readonly onShowToast?: (message: string, bookId?: string) => void;
   readonly onOpenMyBookDetail?: (bookId: string) => void;
@@ -56,6 +58,7 @@ export const SocialView: React.FC<SocialViewProps> = ({
   onBackToLibrary,
   onOpenSettings,
   onOpenProfile,
+  onOpenQrCode,
   onLogProgress,
   onShowToast,
   onOpenMyBookDetail,
@@ -393,14 +396,27 @@ export const SocialView: React.FC<SocialViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onBackToLibrary}
-          data-testid="social-back-to-library"
-          className="type-control-sm min-h-[36px] rounded-[var(--theme-radius-button)] px-3 text-[var(--theme-accent-primary)] hover:bg-[var(--theme-bg-elevated)]"
-        >
-          Back to {libraryName}
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onOpenQrCode && (
+            <button
+              type="button"
+              onClick={onOpenQrCode}
+              data-testid="social-open-qr-code"
+              className="theme-button-secondary type-control-sm flex min-h-[36px] items-center gap-1.5 px-2.5"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              QR Code
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onBackToLibrary}
+            data-testid="social-back-to-library"
+            className="type-control-sm min-h-[36px] rounded-[var(--theme-radius-button)] px-3 text-[var(--theme-accent-primary)] hover:bg-[var(--theme-bg-elevated)]"
+          >
+            Back to {libraryName}
+          </button>
+        </div>
       </div>
 
       <div

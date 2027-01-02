@@ -3,6 +3,7 @@ export type AppViewId =
   | 'scan'
   | 'social'
   | 'book-club'
+  | 'qr-code'
   | 'settings'
   | 'feedback';
 
@@ -11,5 +12,6 @@ export type SidebarDestinationId =
   | 'scan'
   | 'social'
   | 'book-club'
+  | 'qr-code'
   | 'settings'
   | 'feedback';
