@@ -187,6 +187,25 @@ test.describe('Social & Follow Graph', () => {
     await expect(page.getByTestId('friend-book-detail-reading')).toContainText(
       'Currently Reading',
     );
+    await expect(page.getByTestId('friend-book-add-to-library')).toBeVisible();
+    await expect(page.getByTestId('friend-book-ask-to-borrow')).toBeVisible();
+
+    await page.getByTestId('friend-book-add-to-library').click();
+    await expect(
+      page.getByTestId('friend-book-in-library-badge'),
+    ).toContainText('Added to your library');
+    await expect(page.getByTestId('toast-banner')).toContainText(
+      'Saved "Bob Secret Book"',
+    );
+
+    await page.getByTestId('friend-book-detail-sheet-close').click();
+    await page.getByTestId('shelf-selected-card').click();
+    await expect(
+      page.getByTestId('friend-book-in-library-badge'),
+    ).toContainText('Already in your library');
+    await expect(
+      page.getByTestId('friend-book-view-in-library'),
+    ).toBeVisible();
   });
 
   test('cold-start feed shows Log a Progress Note & Invite Friends card, and Discover shows shared-taste chips', async ({

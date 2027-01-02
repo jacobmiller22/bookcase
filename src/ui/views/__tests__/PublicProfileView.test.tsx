@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { AuthService } from '../../../application/AuthService';
+import { LibraryService } from '../../../application/LibraryService';
 import { ThemeService } from '../../../application/ThemeService';
 import type { PostsService } from '../../../application/PostsService';
 import type { SocialService } from '../../../application/SocialService';
@@ -14,6 +15,7 @@ import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { AuthUser } from '../../../domain/auth';
 import { addBookToLibrary, createEmptyLibrary } from '../../../domain/libraryOperations';
+import type { Library } from '../../../domain/models';
 import type { AuthPort } from '../../../ports/AuthPort';
 import { PublicProfileView } from '../PublicProfileView';
 
@@ -48,8 +50,25 @@ function createTestContainer(
     isLoading: false,
     lastError: null,
   };
+  let stored: Library | null = null;
+  let seq = 10;
   return {
-    libraryService: {} as AppContainer['libraryService'],
+    libraryService: new LibraryService({
+      repository: {
+        load: () => stored,
+        save: (lib) => {
+          stored = lib;
+        },
+        exportJson: (lib) => JSON.stringify(lib),
+        parseImportJson: (raw) => JSON.parse(raw) as Library,
+      },
+      catalog: {
+        lookupByIsbn: vi.fn(async () => ({ status: 'not_found' as const })),
+        searchByTitle: vi.fn(async () => ({ status: 'ok' as const, books: [] })),
+      },
+      clock: { nowIso: () => '2026-01-01T00:00:00.000Z' },
+      idGenerator: { nextId: () => `id-${++seq}` },
+    }),
     themeService: new ThemeService({
       preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
       entitlementPort: {
@@ -226,6 +245,13 @@ describe('PublicProfileView', () => {
       expect(screen.getByTestId('friend-book-detail-sheet')).toBeTruthy();
     });
     expect(screen.getByTestId('friend-book-detail-location')).toBeTruthy();
+    expect(screen.getByTestId('friend-book-add-to-library')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('friend-book-add-to-library'));
+    expect(container.libraryService.getLibrary().books).toHaveLength(1);
+    expect(
+      screen.getByTestId('friend-book-in-library-badge').textContent,
+    ).toContain('Added to your library');
 
     fireEvent.click(screen.getByTestId('friend-book-detail-sheet-close'));
     fireEvent.click(screen.getByTestId('public-profile-tab-activity'));

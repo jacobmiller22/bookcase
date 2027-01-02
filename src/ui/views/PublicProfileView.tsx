@@ -35,12 +35,18 @@ interface PublicProfileViewProps {
   readonly handle: string;
   readonly onBack: () => void;
   readonly onOpenSettings?: () => void;
+  readonly onShowToast?: (message: string, bookId?: string) => void;
+  readonly onOpenMyBookDetail?: (bookId: string) => void;
+  readonly onOrganizeMyBook?: (book: LibraryBook) => void;
 }
 
 export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   handle,
   onBack,
   onOpenSettings,
+  onShowToast,
+  onOpenMyBookDetail,
+  onOrganizeMyBook,
 }) => {
   const auth = useAuth();
   const socialService = useSocialService();
@@ -670,10 +676,16 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           <FriendBookDetailSheet
             book={selectedBook ?? selectedPostBook}
             library={selectedBook ? (remoteLibrary?.library ?? null) : null}
+            ownerHandle={profile.handle}
+            ownerDisplayName={profile.displayName}
+            isOwnProfile={profile.relationship === 'self'}
             onClose={() => {
               setSelectedBookId(null);
               setSelectedPostBook(null);
             }}
+            onShowToast={onShowToast}
+            onOpenMyBookDetail={onOpenMyBookDetail}
+            onOrganizeMyBook={onOrganizeMyBook}
           />
         </div>
       )}

@@ -7,12 +7,14 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { AuthService } from '../../../application/AuthService';
+import { LibraryService } from '../../../application/LibraryService';
 import { ThemeService } from '../../../application/ThemeService';
 import type { PostsService } from '../../../application/PostsService';
 import type { SocialService } from '../../../application/SocialService';
 import { AppProvider } from '../../../composition/AppContext';
 import type { AppContainer } from '../../../composition/createAppContainer';
 import type { AuthUser } from '../../../domain/auth';
+import type { Library } from '../../../domain/models';
 import type { ActivityPost } from '../../../domain/posts';
 import type { DiscoverUserSummary, UserSummary } from '../../../domain/social';
 import type { AuthPort } from '../../../ports/AuthPort';
@@ -155,8 +157,26 @@ function createTestContainer(
     lastError: null,
   };
 
+  let storedLibrary: Library | null = null;
+  let seq = 10;
+
   return {
-    libraryService: {} as AppContainer['libraryService'],
+    libraryService: new LibraryService({
+      repository: {
+        load: () => storedLibrary,
+        save: (lib) => {
+          storedLibrary = lib;
+        },
+        exportJson: (lib) => JSON.stringify(lib),
+        parseImportJson: (raw) => JSON.parse(raw) as Library,
+      },
+      catalog: {
+        lookupByIsbn: vi.fn(async () => ({ status: 'not_found' as const })),
+        searchByTitle: vi.fn(async () => ({ status: 'ok' as const, books: [] })),
+      },
+      clock: { nowIso: () => '2026-01-01T00:00:00.000Z' },
+      idGenerator: { nextId: () => `id-${++seq}` },
+    }),
     themeService: new ThemeService({
       preferencePort: { loadSelectedTheme: () => null, saveSelectedTheme: () => {} },
       entitlementPort: {
@@ -464,5 +484,137 @@ describe('SocialView', () => {
       expect(screen.getByTestId('activity-post-card-post-1')).toBeTruthy();
     });
     expect(screen.queryByTestId('social-invite-card')).toBeNull();
+  });
+
+  it('passes friend owner context on friend feed posts and hides capture/borrow on own feed posts', async () => {
+    const friendPost: ActivityPost = {
+      id: 'post-friend-1',
+      author: {
+        id: 'dev-carol',
+        handle: 'carol',
+        displayName: 'Carol Books',
+        avatarUrl: null,
+        bio: '',
+        visibility: 'public',
+        relationship: 'following',
+        followsViewer: true,
+      },
+      type: 'book_started',
+      libraryId: 'lib-carol',
+      libraryBookId: 'book-piranesi',
+      book: {
+        title: 'Piranesi',
+        authors: ['Susanna Clarke'],
+        coverUrl: null,
+        isbn13: '9781635575637',
+        pageCount: 245,
+      },
+      payload: { type: 'book_started', fromStatus: 'unread' },
+      note: 'Magical',
+      visibility: 'inherit',
+      clientSessionKey: null,
+      reactions: [],
+      commentCount: 0,
+      topComment: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const ownPost: ActivityPost = {
+      ...friendPost,
+      id: 'post-self-1',
+      author: {
+        id: 'dev-alice',
+        handle: 'alice',
+        displayName: 'Alice Reader',
+        avatarUrl: null,
+        bio: '',
+        visibility: 'public',
+        relationship: 'self',
+        followsViewer: false,
+      },
+      libraryId: 'lib-alice',
+      libraryBookId: 'book-dune',
+      book: {
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        coverUrl: null,
+        isbn13: '9780441172719',
+        pageCount: 412,
+      },
+    };
+
+    const writeTextMock = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'share', {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    const container = createTestContainer(
+      {
+        getUserLibrary: vi.fn(async () => ({
+          owner: {
+            ...friendPost.author,
+            followerCount: 1,
+            followingCount: 1,
+            bookCount: 1,
+            canViewLibrary: true,
+          },
+          library: null,
+          readingStats: {
+            total: 0,
+            reading: 0,
+            read: 0,
+            unread: 0,
+            dnf: 0,
+          },
+        })),
+      },
+      ALICE_USER,
+      {
+        posts: [friendPost, ownPost],
+      },
+    );
+
+    render(
+      <AppProvider container={container}>
+        <SocialView
+          libraryName="My Library"
+          onBackToLibrary={vi.fn()}
+          onShowToast={vi.fn()}
+          onOpenMyBookDetail={vi.fn()}
+          onOrganizeMyBook={vi.fn()}
+        />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('post-book-button-post-friend-1')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId('post-book-button-post-friend-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('friend-book-detail-sheet')).toBeTruthy();
+    });
+    expect(screen.getByTestId('friend-book-add-to-library')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('friend-book-ask-to-borrow'));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith(
+        'Hey Carol Books, could I borrow "Piranesi" by Susanna Clarke from your bookcase?',
+      );
+    });
+
+    fireEvent.click(screen.getByTestId('friend-book-detail-sheet-close'));
+
+    fireEvent.click(screen.getByTestId('post-book-button-post-self-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('friend-book-detail-sheet')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('friend-book-add-to-library')).toBeNull();
+    expect(screen.queryByTestId('friend-book-ask-to-borrow')).toBeNull();
   });
 });

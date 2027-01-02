@@ -17,6 +17,7 @@ import {
   deleteShelf,
   filterLibraryBooks,
   findDuplicateBooks,
+  findMatchingBooksInLibrary,
   formatBookLocation,
   getBooksByReadingStatus,
   getBooksOnShelf,
@@ -243,6 +244,43 @@ describe('libraryOperations', () => {
     ).toHaveLength(1);
     expect(
       findDuplicateBooks(lib, { title: 'Custom Zine', authors: ['Someone Else'] }),
+    ).toHaveLength(0);
+
+    expect(
+      findMatchingBooksInLibrary(lib, {
+        isbn13: '9780140283334',
+        title: 'Different Edition Title',
+        authors: ['Someone Else'],
+      }),
+    ).toHaveLength(1);
+    expect(
+      findMatchingBooksInLibrary(lib, {
+        isbn13: null,
+        isbn10: null,
+        title: '  custom zine ',
+        authors: ['jane doe'],
+      }),
+    ).toHaveLength(1);
+    expect(
+      findMatchingBooksInLibrary(lib, {
+        isbn13: '9780000000000',
+        title: 'The Odyssey',
+        authors: ['Homer'],
+      }),
+    ).toHaveLength(1);
+    expect(
+      findMatchingBooksInLibrary(lib, {
+        isbn13: null,
+        title: 'Custom Zine',
+        authors: [],
+      }),
+    ).toHaveLength(1);
+    expect(
+      findMatchingBooksInLibrary(lib, {
+        isbn13: null,
+        title: 'Custom Zine',
+        authors: ['Someone Else'],
+      }),
     ).toHaveLength(0);
 
     expect(searchLibraryBooks(lib, 'fagles')).toHaveLength(1);

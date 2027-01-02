@@ -634,6 +634,51 @@ export function findDuplicateBooks(
   return matches.map((b) => resolveBookLocation(library, b));
 }
 
+export function findMatchingBooksInLibrary(
+  library: Library,
+  criteria: {
+    readonly isbn13?: string | null;
+    readonly isbn10?: string | null;
+    readonly title: string;
+    readonly authors: readonly string[];
+  },
+): readonly BookLocationSummary[] {
+  const isbn13 = criteria.isbn13?.trim() || null;
+  const isbn10 = criteria.isbn10?.trim() || null;
+
+  if (isbn13 || isbn10) {
+    const isbnMatches = library.books.filter(
+      (b) =>
+        (isbn13 !== null && b.isbn13 === isbn13) ||
+        (isbn10 !== null && b.isbn10 === isbn10),
+    );
+    if (isbnMatches.length > 0) {
+      return isbnMatches.map((b) => resolveBookLocation(library, b));
+    }
+  }
+
+  const normalizedTitle = criteria.title.trim().toLowerCase();
+  if (!normalizedTitle) {
+    return [];
+  }
+  const normalizedFirstAuthor = criteria.authors[0]?.trim().toLowerCase() ?? '';
+
+  const fallbackMatches = library.books.filter((b) => {
+    const bookTitle = b.title.trim().toLowerCase();
+    if (bookTitle !== normalizedTitle) {
+      return false;
+    }
+    const bookFirstAuthor = b.authors[0]?.trim().toLowerCase() ?? '';
+    return (
+      !normalizedFirstAuthor ||
+      !bookFirstAuthor ||
+      bookFirstAuthor === normalizedFirstAuthor
+    );
+  });
+
+  return fallbackMatches.map((b) => resolveBookLocation(library, b));
+}
+
 function matchesBookQuery(book: LibraryBook, trimmedLowerQuery: string): boolean {
   const strippedIsbnQuery = trimmedLowerQuery.replace(/[-\s]/g, '');
   if (book.title.toLowerCase().includes(trimmedLowerQuery)) {

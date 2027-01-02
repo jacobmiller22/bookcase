@@ -45,7 +45,9 @@ interface SocialViewProps {
   readonly onOpenSettings?: () => void;
   readonly onOpenProfile?: (handle: string) => void;
   readonly onLogProgress?: () => void;
-  readonly onShowToast?: (message: string) => void;
+  readonly onShowToast?: (message: string, bookId?: string) => void;
+  readonly onOpenMyBookDetail?: (bookId: string) => void;
+  readonly onOrganizeMyBook?: (book: LibraryBook) => void;
 }
 
 export const SocialView: React.FC<SocialViewProps> = ({
@@ -56,6 +58,8 @@ export const SocialView: React.FC<SocialViewProps> = ({
   onOpenProfile,
   onLogProgress,
   onShowToast,
+  onOpenMyBookDetail,
+  onOrganizeMyBook,
 }) => {
   const auth = useAuth();
   const libraryService = useLibraryService();
@@ -75,6 +79,9 @@ export const SocialView: React.FC<SocialViewProps> = ({
   const [selectedPostBook, setSelectedPostBook] = useState<{
     readonly book: LibraryBook;
     readonly library: Library | null;
+    readonly ownerHandle: string;
+    readonly ownerDisplayName: string;
+    readonly isOwnProfile: boolean;
   } | null>(null);
   const libraryCacheRef = useRef<Map<string, Library | null>>(new Map());
   const bookRequestIdRef = useRef(0);
@@ -308,6 +315,9 @@ export const SocialView: React.FC<SocialViewProps> = ({
       setSelectedPostBook({
         book: matched ?? snapshotBook,
         library: matched ? localLib : null,
+        ownerHandle: post.author.handle,
+        ownerDisplayName: post.author.displayName,
+        isOwnProfile: isSelf,
       });
       return;
     }
@@ -318,12 +328,21 @@ export const SocialView: React.FC<SocialViewProps> = ({
       setSelectedPostBook({
         book: matched ?? snapshotBook,
         library: matched ? cachedLib : null,
+        ownerHandle: post.author.handle,
+        ownerDisplayName: post.author.displayName,
+        isOwnProfile: isSelf,
       });
       return;
     }
 
     const requestId = ++bookRequestIdRef.current;
-    setSelectedPostBook({ book: snapshotBook, library: null });
+    setSelectedPostBook({
+      book: snapshotBook,
+      library: null,
+      ownerHandle: post.author.handle,
+      ownerDisplayName: post.author.displayName,
+      isOwnProfile: isSelf,
+    });
 
     void socialService
       .getUserLibrary(post.author.handle)
@@ -332,7 +351,13 @@ export const SocialView: React.FC<SocialViewProps> = ({
         if (bookRequestIdRef.current !== requestId) return;
         const matched = findBookInLibrary(remote.library, post);
         if (matched) {
-          setSelectedPostBook({ book: matched, library: remote.library });
+          setSelectedPostBook({
+            book: matched,
+            library: remote.library,
+            ownerHandle: post.author.handle,
+            ownerDisplayName: post.author.displayName,
+            isOwnProfile: isSelf,
+          });
         }
       })
       .catch(() => {
@@ -997,10 +1022,16 @@ export const SocialView: React.FC<SocialViewProps> = ({
       <FriendBookDetailSheet
         book={selectedPostBook?.book ?? null}
         library={selectedPostBook?.library ?? null}
+        ownerHandle={selectedPostBook?.ownerHandle}
+        ownerDisplayName={selectedPostBook?.ownerDisplayName}
+        isOwnProfile={selectedPostBook?.isOwnProfile}
         onClose={() => {
           bookRequestIdRef.current += 1;
           setSelectedPostBook(null);
         }}
+        onShowToast={onShowToast}
+        onOpenMyBookDetail={onOpenMyBookDetail}
+        onOrganizeMyBook={onOrganizeMyBook}
       />
     </div>
   );

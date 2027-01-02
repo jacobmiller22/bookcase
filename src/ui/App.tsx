@@ -540,6 +540,11 @@ export const App: React.FC = () => {
             handle={profileHandle}
             onBack={handleCloseProfile}
             onOpenSettings={handleNavigateSettings}
+            onShowToast={showToast}
+            onOpenMyBookDetail={(bookId) => setDetailBookId(bookId)}
+            onOrganizeMyBook={(book) =>
+              setShelfPickerState({ mode: 'move-existing', books: [book] })
+            }
           />
         ) : clubInviteCode ? (
           <ClubInviteJoinView
@@ -597,6 +602,10 @@ export const App: React.FC = () => {
             onOpenProfile={handleOpenProfile}
             onLogProgress={() => setLogProgressOpen(true)}
             onShowToast={showToast}
+            onOpenMyBookDetail={(bookId) => setDetailBookId(bookId)}
+            onOrganizeMyBook={(book) =>
+              setShelfPickerState({ mode: 'move-existing', books: [book] })
+            }
           />
         ) : activeView === 'book-club' ? (
           <BookClubHubView
